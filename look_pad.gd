@@ -18,7 +18,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed and _finger == -1:
 			var vp := get_viewport_rect().size
-			var on_button := event.position.distance_to(vp - BUTTON_OFFSET) <= BUTTON_RADIUS * 1.3
+			var on_button: bool = event.position.distance_to(vp - BUTTON_OFFSET) <= BUTTON_RADIUS * 1.3
 			if event.position.x >= vp.x * 0.5 and not on_button:
 				_finger = event.index
 		elif not event.pressed and event.index == _finger:

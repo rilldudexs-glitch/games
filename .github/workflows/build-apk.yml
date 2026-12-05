@@ -40,7 +40,12 @@ jobs:
       - name: Import project and configure Godot
         run: |
           mkdir -p ~/.config/godot
-          godot --headless --path . --import || true
+          godot --headless --path . --import 2>&1 | tee import.log || true
+          # Gagalkan build kalau ada error skrip
+          if grep -q "SCRIPT ERROR" import.log; then
+            echo "Ada error skrip, build dihentikan."
+            exit 1
+          fi
           f=$(ls ~/.config/godot/editor_settings-*.tres 2>/dev/null | head -n1 || true)
           if [ -z "$f" ]; then
             f=~/.config/godot/editor_settings-4.7.tres
