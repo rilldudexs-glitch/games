@@ -15,6 +15,7 @@ const ATTACK_ANIM := "1H_Melee_Attack_Slice_Horizontal"
 
 # Diisi oleh main.gd
 var joystick = null
+var cam_yaw := 0.0
 
 var max_hp := MAX_HP
 var hp := MAX_HP
@@ -65,7 +66,10 @@ func _process(delta: float) -> void:
 	if joystick != null and joystick.output != Vector2.ZERO:
 		input = joystick.output
 
-	var dir := Vector3(input.x, 0.0, input.y)
+	# Arah gerak relatif terhadap arah kamera
+	var fwd := Vector3(-sin(cam_yaw), 0.0, -cos(cam_yaw))
+	var right := Vector3(cos(cam_yaw), 0.0, -sin(cam_yaw))
+	var dir := right * input.x + fwd * -input.y
 	if dir.length() > 0.05:
 		facing = dir.normalized()
 		position += dir * SPEED * delta
