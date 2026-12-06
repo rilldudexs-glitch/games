@@ -217,45 +217,207 @@ func _spawn_enemy() -> void:
 
 
 func _build_world() -> void:
+	# Langit malam gelap + kabut
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.45, 0.6, 0.8)
+	env.background_color = Color(0.04, 0.05, 0.09)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.75, 0.75, 0.8)
-	env.ambient_light_energy = 0.6
+	env.ambient_light_color = Color(0.32, 0.36, 0.52)
+	env.ambient_light_energy = 0.95
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.06, 0.07, 0.12)
+	env.fog_density = 0.028
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -30, 0)
-	sun.shadow_enabled = false
-	add_child(sun)
+	# Cahaya bulan
+	var moon := DirectionalLight3D.new()
+	moon.rotation_degrees = Vector3(-50, -35, 0)
+	moon.light_color = Color(0.55, 0.65, 1.0)
+	moon.light_energy = 1.0
+	add_child(moon)
 
+	# Lantai batu gelap
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.04
+	var tex := NoiseTexture2D.new()
+	tex.noise = noise
+	tex.width = 256
+	tex.height = 256
+	tex.seamless = true
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(60, 60)
+	plane.size = Vector2(120, 120)
 	ground.mesh = plane
 	var ground_mat := StandardMaterial3D.new()
-	ground_mat.albedo_color = Color(0.28, 0.4, 0.25)
+	ground_mat.albedo_color = Color(0.2, 0.2, 0.24)
+	ground_mat.albedo_texture = tex
+	ground_mat.uv1_scale = Vector3(14, 14, 1)
 	ground.material_override = ground_mat
 	add_child(ground)
 
-	# Pilar penanda supaya gerakan terasa
+	# Cincin arena berpendar redup
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 9.8
+	tm.outer_radius = 10.0
+	tm.rings = 48
+	tm.ring_segments = 6
+	ring.mesh = tm
+	ring.scale = Vector3(1, 0.03, 1)
+	ring.position.y = 0.02
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(0.5, 0.12, 0.08)
+	ring_mat.emission_enabled = true
+	ring_mat.emission = Color(0.9, 0.2, 0.1)
+	ring_mat.emission_energy_multiplier = 0.8
+	ring.material_override = ring_mat
+	add_child(ring)
+
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var pillar_mat := StandardMaterial3D.new()
-	pillar_mat.albedo_color = Color(0.5, 0.5, 0.55)
-	for i in 24:
-		var x := rng.randf_range(-27.0, 27.0)
-		var z := rng.randf_range(-27.0, 27.0)
-		if Vector2(x, z).length() < 5.0:
-			continue
-		var h := rng.randf_range(1.0, 3.0)
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.3, 0.3, 0.34)
+	stone.roughness = 1.0
+	var dark_stone := StandardMaterial3D.new()
+	dark_stone.albedo_color = Color(0.18, 0.18, 0.21)
+	dark_stone.roughness = 1.0
+
+	# Pilar reruntuhan melingkar, tingginya acak (ada yang patah)
+	for i in 14:
+		var ang := TAU * float(i) / 14.0
+		var pos := Vector3(cos(ang), 0.0, sin(ang)) * 22.0
+		var h := rng.randf_range(2.5, 7.0)
+		_add_pillar(pos, h, stone, rng)
+
+	# Dinding reruntuhan di tepi arena
+	for i in 44:
+		var side := i % 4
+		var t := rng.randf_range(-29.0, 29.0)
+		var p := Vector3.ZERO
+		match side:
+			0: p = Vector3(t, 0, -29.5)
+			1: p = Vector3(t, 0, 29.5)
+			2: p = Vector3(-29.5, 0, t)
+			_: p = Vector3(29.5, 0, t)
+		var w := rng.randf_range(2.0, 5.0)
+		var h2 := rng.randf_range(1.0, 4.5)
 		var box := BoxMesh.new()
-		box.size = Vector3(1.0, h, 1.0)
+		box.size = Vector3(w, h2, rng.randf_range(1.0, 1.8))
 		var mi := MeshInstance3D.new()
 		mi.mesh = box
-		mi.material_override = pillar_mat
-		mi.position = Vector3(x, h * 0.5, z)
+		mi.material_override = dark_stone
+		mi.position = p + Vector3(0, h2 * 0.5, 0)
+		mi.rotation.y = rng.randf_range(-0.3, 0.3) + (0.0 if side < 2 else PI * 0.5)
 		add_child(mi)
+
+	# Puing berserakan di lantai
+	for i in 26:
+		var x := rng.randf_range(-26.0, 26.0)
+		var z := rng.randf_range(-26.0, 26.0)
+		if Vector2(x, z).length() < 8.0:
+			continue
+		var rs := rng.randf_range(0.3, 1.0)
+		var rb := BoxMesh.new()
+		rb.size = Vector3(rs, rs * 0.7, rs * rng.randf_range(0.7, 1.4))
+		var rmi := MeshInstance3D.new()
+		rmi.mesh = rb
+		rmi.material_override = dark_stone
+		rmi.position = Vector3(x, rs * 0.3, z)
+		rmi.rotation = Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0, TAU), rng.randf_range(-0.3, 0.3))
+		add_child(rmi)
+
+	# Obor berapi di 4 sudut
+	for c in [Vector3(-14, 0, -14), Vector3(14, 0, -14), Vector3(-14, 0, 14), Vector3(14, 0, 14)]:
+		_add_brazier(c, stone)
+
+
+func _add_pillar(pos: Vector3, h: float, mat: Material, rng: RandomNumberGenerator) -> void:
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.75
+	cyl.bottom_radius = 0.9
+	cyl.height = h
+	cyl.radial_segments = 8
+	var mi := MeshInstance3D.new()
+	mi.mesh = cyl
+	mi.material_override = mat
+	mi.position = pos + Vector3(0, h * 0.5, 0)
+	add_child(mi)
+	var base := BoxMesh.new()
+	base.size = Vector3(2.0, 0.5, 2.0)
+	var bi := MeshInstance3D.new()
+	bi.mesh = base
+	bi.material_override = mat
+	bi.position = pos + Vector3(0, 0.25, 0)
+	add_child(bi)
+	# Pecahan jatuh di dekatnya
+	var chunk := BoxMesh.new()
+	chunk.size = Vector3(1.1, 0.6, 0.9)
+	var ci := MeshInstance3D.new()
+	ci.mesh = chunk
+	ci.material_override = mat
+	ci.position = pos + Vector3(rng.randf_range(-2.0, 2.0), 0.3, rng.randf_range(-2.0, 2.0))
+	ci.rotation.y = rng.randf_range(0, TAU)
+	add_child(ci)
+
+
+func _add_brazier(pos: Vector3, mat: Material) -> void:
+	var stand := CylinderMesh.new()
+	stand.top_radius = 0.5
+	stand.bottom_radius = 0.3
+	stand.height = 1.3
+	stand.radial_segments = 8
+	var si := MeshInstance3D.new()
+	si.mesh = stand
+	si.material_override = mat
+	si.position = pos + Vector3(0, 0.65, 0)
+	add_child(si)
+
+	var fire_mat := StandardMaterial3D.new()
+	fire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fire_mat.albedo_color = Color(1.0, 0.5, 0.12)
+	fire_mat.emission_enabled = true
+	fire_mat.emission = Color(1.0, 0.45, 0.1)
+	var fire_mesh := SphereMesh.new()
+	fire_mesh.radius = 0.38
+	fire_mesh.height = 0.9
+	fire_mesh.radial_segments = 8
+	fire_mesh.rings = 4
+	var fi := MeshInstance3D.new()
+	fi.mesh = fire_mesh
+	fi.material_override = fire_mat
+	fi.position = pos + Vector3(0, 1.6, 0)
+	add_child(fi)
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.55, 0.2)
+	light.light_energy = 2.2
+	light.omni_range = 11.0
+	light.position = pos + Vector3(0, 2.0, 0)
+	add_child(light)
+	var tw := create_tween().set_loops()
+	tw.tween_property(light, "light_energy", 1.5, randf_range(0.15, 0.3))
+	tw.tween_property(light, "light_energy", 2.5, randf_range(0.15, 0.3))
+
+	# Percikan api naik
+	var sparks := CPUParticles3D.new()
+	sparks.amount = 14
+	sparks.lifetime = 2.2
+	sparks.direction = Vector3.UP
+	sparks.spread = 20.0
+	sparks.gravity = Vector3(0, 0.6, 0)
+	sparks.initial_velocity_min = 0.8
+	sparks.initial_velocity_max = 1.8
+	sparks.scale_amount_min = 0.5
+	sparks.scale_amount_max = 1.0
+	var pm := SphereMesh.new()
+	pm.radius = 0.04
+	pm.height = 0.08
+	pm.radial_segments = 4
+	pm.rings = 2
+	pm.material = fire_mat
+	sparks.mesh = pm
+	sparks.position = pos + Vector3(0, 1.9, 0)
+	add_child(sparks)
+
