@@ -39,6 +39,7 @@ func _ready() -> void:
 	_player.hit_landed.connect(_on_hit_landed)
 	_player.got_hit.connect(_on_got_hit)
 	_player.perfect_dodge.connect(_on_perfect_dodge)
+	_player.style_changed.connect(func(_i): _style.register("switch", 5.0))
 	add_child(_player)
 
 	_style = StyleMeter.new()
@@ -66,13 +67,15 @@ func _ready() -> void:
 	var jump_btn = _make_button(layer, Vector2(110, 285), 52.0, "LOMPAT", Color(0.4, 0.9, 0.4))
 	var launch_btn = _make_button(layer, Vector2(270, 235), 50.0, "LAUNCH", Color(1.0, 0.8, 0.2))
 	var gun_btn = _make_button(layer, Vector2(440, 110), 48.0, "TEMBAK", Color(0.8, 0.5, 1.0))
+	var style_btn = _make_button(layer, Vector2(450, 245), 46.0, "GAYA", Color(0.9, 0.9, 0.9))
+	style_btn.pressed.connect(_player.cycle_style)
 	attack_btn.pressed.connect(_player.attack)
 	attack_btn.released.connect(_player.attack_released)
 	dodge_btn.pressed.connect(_player.dodge)
 	jump_btn.pressed.connect(_player.jump)
 	launch_btn.pressed.connect(_player.launcher)
 	gun_btn.pressed.connect(_player.shoot)
-	look.buttons = [attack_btn, dodge_btn, jump_btn, launch_btn, gun_btn]
+	look.buttons = [attack_btn, dodge_btn, jump_btn, launch_btn, gun_btn, style_btn]
 
 	var hud := Hud.new()
 	layer.add_child(hud)

@@ -24,6 +24,11 @@ func _draw() -> void:
 		draw_rect(Rect2(hp_pos, Vector2(hp_size.x * ratio, hp_size.y)), Color(0.3, 0.9, 0.4))
 		draw_rect(Rect2(hp_pos, hp_size), Color(1, 1, 1, 0.7), false, 2.0)
 
+	if player != null:
+		var f := get_theme_default_font()
+		var names: Array = player.STYLE_NAMES
+		draw_string(f, Vector2(30, 82), "GAYA: " + String(names[player.style_idx]), HORIZONTAL_ALIGNMENT_LEFT, 300.0, 26, Color(1, 1, 1, 0.9))
+
 	if style != null:
 		var idx: int = style.rank_index()
 		if idx >= 0:

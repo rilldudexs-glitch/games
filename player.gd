@@ -1,5 +1,6 @@
 extends Node3D
 
+signal style_changed(index)
 signal died
 signal hit_landed(kind: String, strong: bool)
 signal got_hit
@@ -66,6 +67,36 @@ const HEAVY := {"kind": "heavy", "anim": "Sword_Heavy_Combo", "from": 0.3, "to":
 	"hits": [[0.09, 8, 0.4, false, 0.0], [0.41, 8, 0.4, false, 40.0], [0.72, 8, 0.4, false, -40.0], [1.06, 16, 3.0, true, 90.0]]}
 const HOLD_TIME := 0.45
 
+# Gaya tarung: 0 = pedang, 1 = tinju, 2 = tembak
+const STYLE_NAMES := ["PEDANG", "TINJU", "TEMBAK"]
+const STYLE_IDLE := ["Sword_Idle", "Idle", "Pistol_Idle"]
+const FIST_COLOR := Color(1.0, 0.65, 0.3)
+const FIST_COMBO := [
+	{"kind": "jab", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.3, "range": 2.3, "lunge": 0.9, "cancel": 0.62, "color": FIST_COLOR, "size": 0.7,
+		"hits": [[0.14, 7, 0.4, false, 0.0]]},
+	{"kind": "cross", "anim": "Punch_Cross", "from": 0.1, "to": 0.65, "time": 0.3, "range": 2.3, "lunge": 0.9, "cancel": 0.62, "color": FIST_COLOR, "size": 0.7,
+		"hits": [[0.15, 8, 0.5, false, 15.0]]},
+	{"kind": "jab", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.28, "range": 2.3, "lunge": 1.4, "cancel": 0.62, "color": FIST_COLOR, "size": 0.7,
+		"hits": [[0.13, 8, 0.5, false, -15.0]]},
+	{"kind": "hook", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.5, "range": 2.6, "lunge": 1.2, "cancel": 0.9, "color": FIST_COLOR, "size": 1.0,
+		"hits": [[0.22, 22, 3.0, true, 55.0]]},
+]
+const FIST_AIR := [
+	{"kind": "air_jab", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.3, "range": 2.6, "lunge": 0.0, "cancel": 0.62, "color": FIST_COLOR, "size": 0.7,
+		"hits": [[0.14, 6, 0.0, false, 0.0]]},
+	{"kind": "air_cross", "anim": "Punch_Cross", "from": 0.1, "to": 0.65, "time": 0.3, "range": 2.6, "lunge": 0.0, "cancel": 0.62, "color": FIST_COLOR, "size": 0.7,
+		"hits": [[0.15, 6, 0.0, false, 15.0]]},
+	{"kind": "airslam", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.45, "range": 2.8, "lunge": 0.0, "cancel": 1.0, "slam": true, "color": FIST_COLOR, "size": 1.0,
+		"hits": [[0.25, 20, 2.0, true, 80.0]]},
+]
+# Maju + SERANG: tabrakan bahu. Mundur + SERANG: pukulan naik yang melempar musuh. Tahan: pukulan penuh.
+const FIST_DASH := {"kind": "dash", "anim": "Shield_Dash", "from": 0.0, "to": 0.8, "time": 0.5, "range": 3.4, "lunge": 5.0, "cancel": 0.8, "color": FIST_COLOR, "size": 1.1,
+	"hits": [[0.2, 16, 2.5, true, 0.0]]}
+const FIST_UPPER := {"kind": "upper", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.45, "range": 2.6, "lunge": 1.0, "cancel": 1.0, "launch": true, "color": FIST_COLOR, "size": 1.0,
+	"hits": [[0.2, 18, 0.3, true, 75.0]]}
+const FIST_HEAVY := {"kind": "heavy", "anim": "Punch_Cross", "from": 0.1, "to": 0.7, "time": 0.55, "range": 2.8, "lunge": 2.0, "cancel": 1.0, "color": FIST_COLOR, "size": 1.3,
+	"hits": [[0.28, 34, 4.0, true, 20.0]]}
+
 # Diisi oleh main.gd
 var joystick = null
 var cam_yaw := 0.0
@@ -106,6 +137,7 @@ var _dodge_dir := Vector3.ZERO
 var _dodge_noted := false
 
 var _gun_left := 0.0
+var style_idx := 0
 var _gun_cd := 0.0
 
 var _invuln := 0.0
@@ -120,7 +152,7 @@ func _ready() -> void:
 	_pistol = Util.attach_hand(_model, Util.make_pistol())
 	_pistol.visible = false
 	_anim = Util.find_anim_player(_model)
-	Util.play(_anim, "Sword_Idle")
+	Util.play(_anim, STYLE_IDLE[style_idx])
 
 
 func is_airborne() -> bool:
@@ -140,8 +172,10 @@ func notify_hit(kind: String) -> void:
 # ---------------------------------------------------------------- loop
 
 func _process(delta: float) -> void:
-	_sword.visible = _gun_left <= 0.0
-	_pistol.visible = _gun_left > 0.0
+	_sword.visible = style_idx == 0 and _gun_left <= 0.0
+	_pistol.visible = style_idx == 2 or _gun_left > 0.0
+	if _btn_down and style_idx == 2:
+		shoot()  # tahan SERANG = tembak terus
 	_apply_gravity(delta)
 	if _dead:
 		return
@@ -156,9 +190,9 @@ func _process(delta: float) -> void:
 
 	if _btn_down:
 		_btn_hold += delta
-		if _btn_hold >= HOLD_TIME and not _heavy_done and _grounded and _stun <= 0.0 and _dodge_left <= 0.0 and _launch_left <= 0.0:
+		if style_idx != 2 and _btn_hold >= HOLD_TIME and not _heavy_done and _grounded and _stun <= 0.0 and _dodge_left <= 0.0 and _launch_left <= 0.0:
 			_heavy_done = true
-			_begin_attack(HEAVY)
+			_begin_attack(HEAVY if style_idx == 0 else FIST_HEAVY)
 
 	if _stun > 0.0:
 		_stun -= delta
@@ -229,7 +263,7 @@ func _process_move(delta: float) -> void:
 			_air_pose()
 	else:
 		if _grounded:
-			Util.play(_anim, "Sword_Idle")
+			Util.play(_anim, STYLE_IDLE[style_idx])
 		else:
 			_air_pose()
 
@@ -282,11 +316,28 @@ func _cancel_actions() -> void:
 
 # ---------------------------------------------------------------- serangan
 
+func cycle_style() -> void:
+	if _dead:
+		return
+	style_idx = (style_idx + 1) % STYLE_NAMES.size()
+	_cancel_actions()
+	_combo = 0
+	_air_combo = 0
+	_btn_down = false
+	Util.play(_anim, STYLE_IDLE[style_idx])
+	Fx.spark(get_parent(), global_position + Vector3(0.0, 1.0, 0.0), Color(0.5, 0.8, 1.0), 18, 5.0)
+	Sfx.play(self, "swing", -6.0, 1.4)
+	style_changed.emit(style_idx)
+
+
 func attack() -> void:
 	_btn_down = true
 	_btn_hold = 0.0
 	_heavy_done = false
 	if _dead or _stun > 0.0 or _dodge_left > 0.0 or _launch_left > 0.0:
+		return
+	if style_idx == 2:
+		shoot()
 		return
 	var special := _special_step()
 	if _attack_left > 0.0:
@@ -312,6 +363,8 @@ func _special_step() -> Dictionary:
 		v = joystick.output
 	if v.length() < 0.7 or absf(v.x) > 0.55:
 		return {}
+	if style_idx == 1:
+		return FIST_DASH if v.y < 0.0 else FIST_UPPER
 	return DASH if v.y < 0.0 else CHAIN
 
 
@@ -321,11 +374,13 @@ func _begin_next_attack() -> void:
 		step = _queued_step
 		_queued_step = {}
 	elif _grounded:
-		step = COMBO[_combo]
-		_combo = (_combo + 1) % COMBO.size()
+		var combo: Array = COMBO if style_idx == 0 else FIST_COMBO
+		step = combo[_combo % combo.size()]
+		_combo = (_combo + 1) % combo.size()
 	else:
-		step = AIR_COMBO[_air_combo]
-		_air_combo = (_air_combo + 1) % AIR_COMBO.size()
+		var air: Array = AIR_COMBO if style_idx == 0 else FIST_AIR
+		step = air[_air_combo % air.size()]
+		_air_combo = (_air_combo + 1) % air.size()
 	_begin_attack(step)
 
 
@@ -379,9 +434,9 @@ func _do_hit(step: Dictionary, h: Array) -> void:
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e = node
 		if _in_cone(e, rng):
-			e.take_damage(int(h[1]), global_position, float(h[2]), false)
+			e.take_damage(int(h[1]), global_position, float(h[2]), bool(step.get("launch", false)))
 			landed = true
-	Fx.slash(get_parent(), global_position, facing, float(h[4]), float(step.get("size", 1.0)))
+	Fx.slash(get_parent(), global_position, facing, float(h[4]), float(step.get("size", 1.0)), step.get("color", Color(0.85, 0.9, 1.0)))
 	if landed:
 		hit_landed.emit(String(step["kind"]), bool(h[3]))
 
@@ -470,7 +525,7 @@ func shoot() -> void:
 		return
 	if _attack_left > 0.0 or _launch_left > 0.0 or _dodge_left > 0.0:
 		return
-	_gun_cd = GUN_COOLDOWN
+	_gun_cd = GUN_COOLDOWN if style_idx != 2 else 0.16
 	_gun_left = 0.4
 	_aim_at_nearest(25.0)
 	Util.restart(_anim, "Pistol_Shoot", 1.5)
@@ -478,7 +533,7 @@ func shoot() -> void:
 	var b := Bullet.new()
 	b.shooter = self
 	b.direction = facing
-	b.damage = GUN_DAMAGE
+	b.damage = GUN_DAMAGE if style_idx != 2 else 6
 	get_parent().add_child(b)
 	b.global_position = global_position + Vector3(0.0, 1.2, 0.0) + facing * 0.8
 
