@@ -2,6 +2,7 @@ extends Control
 # Tombol bulat di layar sentuh. Posisi diukur dari pojok kanan bawah.
 
 signal pressed
+signal released
 
 var btn_offset := Vector2(130, 130)
 var btn_radius := 70.0
@@ -31,6 +32,7 @@ func _input(event: InputEvent) -> void:
 			queue_redraw()
 		elif not event.pressed and event.index == _finger:
 			_finger = -1
+			released.emit()
 			queue_redraw()
 
 

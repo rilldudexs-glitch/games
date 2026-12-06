@@ -127,8 +127,10 @@ static func play(ap: AnimationPlayer, anim: String, blend: float = 0.15) -> void
 
 
 # Putar animasi dari awal (untuk serangan/kena hit/mati)
-static func restart(ap: AnimationPlayer, anim: String, speed: float = 1.0) -> void:
+static func restart(ap: AnimationPlayer, anim: String, speed: float = 1.0, start: float = 0.0, blend: float = 0.04) -> void:
 	if ap == null or not ap.has_animation(anim):
 		return
 	ap.stop()
-	ap.play(anim, 0.08, speed)
+	ap.play(anim, blend, speed)
+	if start > 0.0:
+		ap.seek(start, true)

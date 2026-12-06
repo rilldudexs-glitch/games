@@ -26,6 +26,8 @@ var _pitch := 0.4
 var _focus := Vector3.ZERO
 var _shake := 0.0
 var _stopping := false
+var _kills := 0
+var _bosses := 0
 
 
 func _ready() -> void:
@@ -65,6 +67,7 @@ func _ready() -> void:
 	var launch_btn = _make_button(layer, Vector2(270, 235), 50.0, "LAUNCH", Color(1.0, 0.8, 0.2))
 	var gun_btn = _make_button(layer, Vector2(440, 110), 48.0, "TEMBAK", Color(0.8, 0.5, 1.0))
 	attack_btn.pressed.connect(_player.attack)
+	attack_btn.released.connect(_player.attack_released)
 	dodge_btn.pressed.connect(_player.dodge)
 	jump_btn.pressed.connect(_player.jump)
 	launch_btn.pressed.connect(_player.launcher)
@@ -165,7 +168,10 @@ func _on_perfect_dodge() -> void:
 	_style.register("dodge", 14.0)
 
 
-func _on_enemy_killed(_enemy) -> void:
+func _on_enemy_killed(enemy) -> void:
+	_kills += 1
+	if enemy.kind == "boss":
+		_shake = 0.8
 	_style.register("kill", 14.0)
 	_player.heal(4)
 
@@ -178,10 +184,25 @@ func _on_player_died() -> void:
 
 # ---------------------------------------------------------------- dunia
 
+func _pick_kind() -> String:
+	# Boss muncul tiap 12 kill kalau belum ada
+	if _kills >= 12 and floori(_kills / 12.0) > _bosses and get_tree().get_nodes_in_group("boss").is_empty():
+		_bosses += 1
+		return "boss"
+	var r := randf()
+	if r < 0.4:
+		return "minion"
+	if r < 0.6:
+		return "runner"
+	if r < 0.8:
+		return "warrior"
+	return "thrower"
+
+
 func _spawn_enemy() -> void:
 	var enemy := Enemy.new()
 	enemy.target = _player
-	enemy.kind = "warrior" if randf() < 0.25 else "minion"
+	enemy.kind = _pick_kind()
 	enemy.killed.connect(_on_enemy_killed)
 	var angle := randf() * TAU
 	var pos: Vector3 = _player.position + Vector3(cos(angle), 0.0, sin(angle)) * SPAWN_RADIUS

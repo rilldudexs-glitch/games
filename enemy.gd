@@ -3,25 +3,45 @@ extends Node3D
 signal killed(enemy)
 
 const Util = preload("res://util.gd")
+const Fx = preload("res://fx.gd")
+const Sfx = preload("res://sfx.gd")
+const Bolt = preload("res://enemy_bolt.gd")
 
 const GRAVITY := 18.0
 const LAUNCH_SPEED := 10.0
-const ATTACK_RANGE := 1.7
 const HIT_RATIO := 0.5
-const ATTACK_COOLDOWN := 1.6
-const BAR_W := 1.2
 
-# Jenis musuh: tubuh berbeda (male/female), warna kulit pucat, senjata
+# Jenis musuh: tubuh berbeda (male/female), warna kulit, senjata, cara menyerang
 const KINDS := {
 	"minion": {
 		"genders": ["male", "female"], "tints": [Color(0.62, 0.68, 0.6), Color(0.72, 0.62, 0.58), Color(0.55, 0.6, 0.66)],
 		"hp": 30, "speed": 2.8, "damage": 8, "scale": 1.0, "armor": false,
-		"attack": "Zombie_Scratch", "attack_time": 0.9, "idle": "Zombie_Idle", "walk": "Zombie_Walk_Fwd", "sword": false,
+		"attack": "Zombie_Scratch", "attack_time": 0.9, "idle": "Zombie_Idle", "walk": "Zombie_Walk_Fwd",
+		"walk_speed": 1.0, "sword": false, "range": 1.7, "cooldown": 1.6, "ranged": false,
+	},
+	"runner": {
+		"genders": ["female", "male"], "tints": [Color(0.75, 0.5, 0.5)],
+		"hp": 20, "speed": 5.4, "damage": 6, "scale": 0.95, "armor": false,
+		"attack": "Zombie_Scratch", "attack_time": 0.6, "idle": "Zombie_Idle", "walk": "Zombie_Walk_Fwd",
+		"walk_speed": 2.2, "sword": false, "range": 1.6, "cooldown": 1.0, "ranged": false,
 	},
 	"warrior": {
 		"genders": ["male"], "tints": [Color(0.45, 0.4, 0.42)],
 		"hp": 70, "speed": 2.4, "damage": 15, "scale": 1.12, "armor": true,
-		"attack": "Sword_Regular_C", "attack_time": 1.0, "idle": "Sword_Idle", "walk": "Jog_Fwd", "sword": true,
+		"attack": "Sword_Regular_C", "attack_time": 1.0, "idle": "Sword_Idle", "walk": "Jog_Fwd",
+		"walk_speed": 0.8, "sword": true, "range": 2.0, "cooldown": 1.6, "ranged": false,
+	},
+	"thrower": {
+		"genders": ["female"], "tints": [Color(0.55, 0.5, 0.7)],
+		"hp": 25, "speed": 2.6, "damage": 10, "scale": 1.0, "armor": false,
+		"attack": "OverhandThrow", "attack_time": 0.9, "idle": "Idle", "walk": "Walk",
+		"walk_speed": 1.2, "sword": false, "range": 11.0, "cooldown": 2.6, "ranged": true,
+	},
+	"boss": {
+		"genders": ["male"], "tints": [Color(0.5, 0.3, 0.3)],
+		"hp": 400, "speed": 2.3, "damage": 28, "scale": 1.5, "armor": true,
+		"attack": "Sword_Regular_C", "attack_time": 1.4, "idle": "Sword_Idle", "walk": "Jog_Fwd",
+		"walk_speed": 0.7, "sword": true, "range": 2.9, "cooldown": 1.8, "ranged": false,
 	},
 }
 
@@ -35,6 +55,11 @@ var hp := 30
 var _speed := 2.8
 var _damage := 8
 var _armor := false
+var _atk_range := 1.7
+var _cooldown_time := 1.6
+var _ranged := false
+var _walk_speed := 1.0
+var _bar_w := 1.2
 var _attack_anim := "Zombie_Scratch"
 var _attack_time := 0.9
 var _idle_anim := "Zombie_Idle"
@@ -62,11 +87,16 @@ func _ready() -> void:
 	_damage = int(cfg["damage"])
 	_armor = bool(cfg["armor"])
 	var s := float(cfg["scale"])
-	_bar_y = 2.1 * s
+	_bar_y = 2.1 * s + (0.3 if kind == "boss" else 0.0)
 
 	_attack_anim = String(cfg["attack"])
 	_walk_anim = String(cfg["walk"])
 	_attack_time = float(cfg["attack_time"])
+	_atk_range = float(cfg["range"])
+	_cooldown_time = float(cfg["cooldown"])
+	_ranged = bool(cfg["ranged"])
+	_walk_speed = float(cfg["walk_speed"])
+	_bar_w = 1.2 * s
 	_idle_anim = String(cfg["idle"])
 	var genders: Array = cfg["genders"]
 	var tints: Array = cfg["tints"]
@@ -74,7 +104,9 @@ func _ready() -> void:
 	_model.scale = Vector3(s, s, s)
 	add_child(_model)
 	if bool(cfg["sword"]):
-		Util.attach_hand(_model, Util.make_sword(0.9))
+		Util.attach_hand(_model, Util.make_sword(1.2 if kind == "boss" else 0.9))
+	if kind == "boss":
+		add_to_group("boss")
 	_anim = Util.find_anim_player(_model)
 	Util.play(_anim, _idle_anim)
 	_bar_bg = _make_quad(Color(0.15, 0.15, 0.15), 0)
@@ -83,7 +115,7 @@ func _ready() -> void:
 
 func _make_quad(color: Color, prio: int) -> MeshInstance3D:
 	var mesh := QuadMesh.new()
-	mesh.size = Vector2(BAR_W, 0.14)
+	mesh.size = Vector2(_bar_w, 0.14)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -103,7 +135,7 @@ func _make_quad(color: Color, prio: int) -> MeshInstance3D:
 func _update_bar() -> void:
 	var ratio := clampf(float(hp) / float(max_hp), 0.001, 1.0)
 	_bar_fill.scale.x = ratio
-	_bar_fill.position.x = -(1.0 - ratio) * BAR_W * 0.5
+	_bar_fill.position.x = -(1.0 - ratio) * _bar_w * 0.5
 
 
 func _popup(amount: int) -> void:
@@ -169,20 +201,55 @@ func _process(delta: float) -> void:
 		_attack_left -= delta
 		if _hit_pending and _attack_left <= _attack_time * (1.0 - HIT_RATIO):
 			_hit_pending = false
-			if dist <= ATTACK_RANGE + 0.7 and target.position.y < 1.5:
+			if _ranged:
+				_throw_bolt()
+			elif dist <= _atk_range + 0.7 and target.position.y < 1.5:
 				target.take_damage(_damage)
 		return
 
-	if dist > ATTACK_RANGE:
-		position += to.normalized() * _speed * delta
-		Util.play(_anim, _walk_anim)
+	_anim.speed_scale = 1.0
+	if _ranged:
+		# Jaga jarak: dekati kalau jauh, mundur kalau terlalu dekat, lempar kalau pas
+		if dist > _atk_range:
+			_walk(to, 1.0, delta)
+		elif dist < 5.0:
+			_walk(to, -0.8, delta)
+		elif _cooldown <= 0.0:
+			_start_attack()
+		else:
+			Util.play(_anim, _idle_anim)
+		return
+
+	if dist > _atk_range:
+		_walk(to, 1.0, delta)
 	elif _cooldown <= 0.0:
-		_attack_left = _attack_time
-		_hit_pending = true
-		_cooldown = ATTACK_COOLDOWN
-		Util.restart(_anim, _attack_anim, Util.length(_anim, _attack_anim) / _attack_time)
+		_start_attack()
 	else:
 		Util.play(_anim, _idle_anim)
+
+
+func _walk(to: Vector3, dir_sign: float, delta: float) -> void:
+	position += to.normalized() * _speed * dir_sign * delta
+	position.x = clampf(position.x, -28.0, 28.0)
+	position.z = clampf(position.z, -28.0, 28.0)
+	_anim.speed_scale = _walk_speed
+	Util.play(_anim, _walk_anim)
+
+
+func _start_attack() -> void:
+	_attack_left = _attack_time
+	_hit_pending = true
+	_cooldown = _cooldown_time
+	Util.restart(_anim, _attack_anim, Util.length(_anim, _attack_anim) / _attack_time)
+
+
+func _throw_bolt() -> void:
+	var b := Bolt.new()
+	b.target = target
+	b.damage = _damage
+	get_parent().add_child(b)
+	var fwd := Vector3(sin(_model.rotation.y), 0.0, cos(_model.rotation.y))
+	b.global_position = global_position + Vector3(0.0, 1.4, 0.0) + fwd * 0.5
 
 
 func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, launch: bool = false) -> void:
@@ -191,6 +258,10 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 	hp -= amount
 	_update_bar()
 	_popup(amount)
+	var strong := launch or kb >= 2.5
+	Fx.spark(get_parent(), global_position + Vector3(0.0, 1.1, 0.0), Color(1.0, 0.7, 0.3), 16 if strong else 9, 6.0 if strong else 4.0)
+	Sfx.play(self, "hit_heavy" if strong else "hit", -3.0)
+	_anim.speed_scale = 1.0
 
 	var away := global_position - source
 	away.y = 0.0
@@ -206,6 +277,8 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 	if hp <= 0:
 		_dead = true
 		remove_from_group("enemies")
+		Fx.spark(get_parent(), global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.4, 0.2), 28, 7.0)
+		Sfx.play(self, "death", -4.0)
 		_bar_bg.visible = false
 		_bar_fill.visible = false
 		Util.restart(_anim, "Death01")

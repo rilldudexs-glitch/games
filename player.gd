@@ -7,6 +7,8 @@ signal perfect_dodge
 
 const Util = preload("res://util.gd")
 const Bullet = preload("res://bullet.gd")
+const Fx = preload("res://fx.gd")
+const Sfx = preload("res://sfx.gd")
 
 const SPEED := 6.5
 const MAX_HP := 100
@@ -31,17 +33,38 @@ const GUN_COOLDOWN := 0.18
 const GUN_DAMAGE := 4
 
 # Combo di tanah: tebas, tebas, tusuk (maju jauh), tebasan penutup (kuat)
+# Tiap serangan: anim dimainkan dari "from" sampai "to" selama "time" detik.
+# hits = [waktu, damage, knockback, kuat?, kemiringan efek tebasan]
+# cancel = bagian durasi saat serangan berikutnya boleh langsung dimulai.
 const COMBO := [
-	{"kind": "slash1", "anim": "Sword_Regular_A", "time": 0.45, "hit": 0.26, "dmg": 12, "range": 2.8, "lunge": 1.2, "kb": 0.6, "strong": false},
-	{"kind": "slash2", "anim": "Sword_Regular_B", "time": 0.5, "hit": 0.28, "dmg": 12, "range": 2.8, "lunge": 1.2, "kb": 0.6, "strong": false},
-	{"kind": "slash3", "anim": "Sword_Regular_A", "time": 0.4, "hit": 0.23, "dmg": 14, "range": 3.0, "lunge": 2.0, "kb": 0.7, "strong": false},
-	{"kind": "finisher", "anim": "Sword_Regular_C", "time": 1.1, "hit": 0.5, "dmg": 26, "range": 3.2, "lunge": 1.5, "kb": 3.0, "strong": true},
+	{"kind": "slash1", "anim": "Sword_Regular_A", "from": 0.05, "to": 0.43, "time": 0.34, "range": 2.8, "lunge": 1.2, "cancel": 0.62,
+		"hits": [[0.19, 12, 0.6, false, 0.0]]},
+	{"kind": "slash2", "anim": "Sword_Regular_B", "from": 0.05, "to": 0.53, "time": 0.4, "range": 2.8, "lunge": 1.2, "cancel": 0.62,
+		"hits": [[0.22, 12, 0.6, false, 65.0]]},
+	{"kind": "slash3", "anim": "Sword_Regular_A", "from": 0.05, "to": 0.43, "time": 0.32, "range": 3.0, "lunge": 2.4, "cancel": 0.62,
+		"hits": [[0.18, 14, 0.7, false, -25.0]]},
+	{"kind": "finisher", "anim": "Sword_Regular_C", "from": 0.25, "to": 1.5, "time": 0.8, "range": 3.2, "lunge": 1.5, "cancel": 0.95, "size": 1.3,
+		"hits": [[0.4, 26, 3.0, true, 90.0]]},
 ]
-# Serangan di udara
+# Serangan di udara (yang ketiga menghantam ke bawah)
 const AIR_COMBO := [
-	{"kind": "air1", "anim": "Sword_Regular_A", "time": 0.45, "hit": 0.26, "dmg": 10, "range": 3.0, "lunge": 0.0, "kb": 0.0, "strong": false},
-	{"kind": "air2", "anim": "Sword_Regular_B", "time": 0.5, "hit": 0.28, "dmg": 10, "range": 3.0, "lunge": 0.0, "kb": 0.0, "strong": false},
+	{"kind": "air1", "anim": "Sword_Regular_A", "from": 0.05, "to": 0.43, "time": 0.34, "range": 3.0, "lunge": 0.0, "cancel": 0.62,
+		"hits": [[0.19, 10, 0.0, false, 0.0]]},
+	{"kind": "air2", "anim": "Sword_Regular_B", "from": 0.05, "to": 0.53, "time": 0.4, "range": 3.0, "lunge": 0.0, "cancel": 0.62,
+		"hits": [[0.22, 10, 0.0, false, 65.0]]},
+	{"kind": "airslam", "anim": "Sword_Regular_C", "from": 0.25, "to": 1.2, "time": 0.6, "range": 3.2, "lunge": 0.0, "cancel": 1.0, "size": 1.3, "slam": true,
+		"hits": [[0.3, 22, 2.0, true, 90.0]]},
 ]
+# Maju + SERANG: terjang
+const DASH := {"kind": "dash", "anim": "Sword_Dash", "from": 0.25, "to": 1.0, "time": 0.45, "range": 3.8, "lunge": 5.0, "cancel": 0.8, "size": 1.2,
+	"hits": [[0.2, 18, 1.5, true, 0.0]]}
+# Mundur + SERANG: rangkaian tiga tebasan
+const CHAIN := {"kind": "chain", "anim": "Sword_Regular_Combo", "from": 0.2, "to": 2.2, "time": 1.3, "range": 3.0, "lunge": 1.5, "cancel": 1.0,
+	"hits": [[0.33, 9, 0.5, false, 30.0], [0.6, 9, 0.5, false, -40.0], [0.87, 13, 2.0, true, 80.0]]}
+# Tahan SERANG: tebasan berat empat kali
+const HEAVY := {"kind": "heavy", "anim": "Sword_Heavy_Combo", "from": 0.3, "to": 2.4, "time": 1.3, "range": 3.0, "lunge": 1.0, "cancel": 1.0, "size": 1.2,
+	"hits": [[0.09, 8, 0.4, false, 0.0], [0.41, 8, 0.4, false, 40.0], [0.72, 8, 0.4, false, -40.0], [1.06, 16, 3.0, true, 90.0]]}
+const HOLD_TIME := 0.45
 
 # Diisi oleh main.gd
 var joystick = null
@@ -63,8 +86,13 @@ var _jumps_left := MAX_JUMPS
 var _attack_left := 0.0
 var _attack_len := 0.1
 var _attack_step: Dictionary = {}
-var _hit_pending := false
+var _hit_idx := 99
 var _queued := false
+var _queued_step: Dictionary = {}
+var _slam_started := false
+var _btn_down := false
+var _btn_hold := 0.0
+var _heavy_done := false
 var _combo := 0
 var _air_combo := 0
 var _combo_timer := 0.0
@@ -126,6 +154,12 @@ func _process(delta: float) -> void:
 		if _combo_timer <= 0.0:
 			_combo = 0
 
+	if _btn_down:
+		_btn_hold += delta
+		if _btn_hold >= HOLD_TIME and not _heavy_done and _grounded and _stun <= 0.0 and _dodge_left <= 0.0 and _launch_left <= 0.0:
+			_heavy_done = true
+			_begin_attack(HEAVY)
+
 	if _stun > 0.0:
 		_stun -= delta
 		return
@@ -146,7 +180,7 @@ func _process(delta: float) -> void:
 
 func _apply_gravity(delta: float) -> void:
 	var g := GRAVITY
-	var floating := _attack_left > 0.0 and not _grounded
+	var floating := _attack_left > 0.0 and not _grounded and not bool(_attack_step.get("slam", false))
 	if floating:
 		g *= 0.12
 	_vy -= g * delta
@@ -192,12 +226,21 @@ func _process_move(delta: float) -> void:
 		if _grounded:
 			Util.play(_anim, "Jog_Fwd")
 		else:
-			Util.play(_anim, "Jump")
+			_air_pose()
 	else:
 		if _grounded:
 			Util.play(_anim, "Sword_Idle")
 		else:
-			Util.play(_anim, "Jump")
+			_air_pose()
+
+
+# Pose melayang: pakai bagian akhir Jump_Start (kaki lurus), ditahan saat turun
+func _air_pose() -> void:
+	if _anim.current_animation != "Jump_Start":
+		_anim.play("Jump_Start", 0.08, 1.4)
+		_anim.seek(0.45, true)
+	elif _anim.is_playing() and _anim.current_animation_position >= 1.12:
+		_anim.pause()
 
 
 func _aim_at_nearest(max_dist: float) -> void:
@@ -229,8 +272,9 @@ func _in_cone(e, rng: float) -> bool:
 
 func _cancel_actions() -> void:
 	_attack_left = 0.0
-	_hit_pending = false
+	_hit_idx = 99
 	_queued = false
+	_queued_step = {}
 	_launch_left = 0.0
 	_launch_hit_pending = false
 	_gun_left = 0.0
@@ -239,31 +283,67 @@ func _cancel_actions() -> void:
 # ---------------------------------------------------------------- serangan
 
 func attack() -> void:
+	_btn_down = true
+	_btn_hold = 0.0
+	_heavy_done = false
 	if _dead or _stun > 0.0 or _dodge_left > 0.0 or _launch_left > 0.0:
 		return
+	var special := _special_step()
 	if _attack_left > 0.0:
-		_queued = true  # disimpan, dijalankan setelah serangan sekarang selesai
+		_queued = true  # disimpan, dijalankan setelah serangan sekarang boleh dibatalkan
+		_queued_step = special
 		return
-	_begin_next_attack()
+	if not special.is_empty():
+		_begin_attack(special)
+	else:
+		_begin_next_attack()
+
+
+func attack_released() -> void:
+	_btn_down = false
+
+
+# Joystick lurus ke depan = terjang, lurus ke belakang = rangkaian tebasan
+func _special_step() -> Dictionary:
+	if not _grounded:
+		return {}
+	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if joystick != null and joystick.output != Vector2.ZERO:
+		v = joystick.output
+	if v.length() < 0.7 or absf(v.x) > 0.55:
+		return {}
+	return DASH if v.y < 0.0 else CHAIN
 
 
 func _begin_next_attack() -> void:
 	var step: Dictionary
-	if _grounded:
+	if not _queued_step.is_empty():
+		step = _queued_step
+		_queued_step = {}
+	elif _grounded:
 		step = COMBO[_combo]
 		_combo = (_combo + 1) % COMBO.size()
 	else:
 		step = AIR_COMBO[_air_combo]
 		_air_combo = (_air_combo + 1) % AIR_COMBO.size()
+	_begin_attack(step)
+
+
+func _begin_attack(step: Dictionary) -> void:
 	_aim_at_nearest(5.0)
 	_model.rotation.y = atan2(facing.x, facing.z)
 	_attack_step = step
 	_attack_len = float(step["time"])
 	_attack_left = _attack_len
-	_hit_pending = true
+	_hit_idx = 0
 	_queued = false
-	var anim_name: String = step["anim"]
-	Util.restart(_anim, anim_name, Util.length(_anim, anim_name) / _attack_len)
+	_slam_started = false
+	_gun_left = 0.0
+	var from := float(step["from"])
+	var speed := (float(step["to"]) - from) / _attack_len
+	Util.restart(_anim, String(step["anim"]), speed, from)
+	var heavy := String(step["kind"]) in ["finisher", "airslam", "heavy", "chain", "dash"]
+	Sfx.play(self, "swing_heavy" if heavy else "swing", -5.0)
 
 
 func _process_attack(delta: float) -> void:
@@ -274,27 +354,36 @@ func _process_attack(delta: float) -> void:
 	if lunge > 0.0 and _grounded:
 		position += facing * (lunge / _attack_len) * delta
 		_clamp_arena()
-	if _hit_pending and elapsed >= float(_attack_step["hit"]):
-		_hit_pending = false
-		_do_hit(_attack_step)
+	var hits: Array = _attack_step["hits"]
+	# Serangan hantam: meluncur ke bawah sebelum kena
+	if bool(_attack_step.get("slam", false)) and not _slam_started and elapsed >= float(hits[0][0]) - 0.12:
+		_slam_started = true
+		_vy = -18.0
+	while _hit_idx < hits.size() and elapsed >= float(hits[_hit_idx][0]):
+		_do_hit(_attack_step, hits[_hit_idx])
+		_hit_idx += 1
+	# Boleh langsung lanjut ke serangan berikutnya sebelum ayunan habis
+	if _queued and _hit_idx >= hits.size() and elapsed >= float(_attack_step["cancel"]) * _attack_len:
+		_begin_next_attack()
+		return
 	if _attack_left <= 0.0:
 		_attack_left = 0.0
 		_combo_timer = COMBO_WINDOW
 		if _queued:
-			_queued = false
 			_begin_next_attack()
 
 
-func _do_hit(step: Dictionary) -> void:
+func _do_hit(step: Dictionary, h: Array) -> void:
 	var rng := float(step["range"])
 	var landed := false
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e = node
 		if _in_cone(e, rng):
-			e.take_damage(int(step["dmg"]), global_position, float(step["kb"]), false)
+			e.take_damage(int(h[1]), global_position, float(h[2]), false)
 			landed = true
+	Fx.slash(get_parent(), global_position, facing, float(h[4]), float(step.get("size", 1.0)))
 	if landed:
-		hit_landed.emit(String(step["kind"]), bool(step["strong"]))
+		hit_landed.emit(String(step["kind"]), bool(h[3]))
 
 
 # ---------------------------------------------------------------- launcher
@@ -306,7 +395,8 @@ func launcher() -> void:
 	_aim_at_nearest(5.0)
 	_launch_left = LAUNCH_TIME
 	_launch_hit_pending = true
-	Util.restart(_anim, LAUNCH_ANIM, Util.length(_anim, LAUNCH_ANIM) / LAUNCH_TIME)
+	Util.restart(_anim, LAUNCH_ANIM, (Util.length(_anim, LAUNCH_ANIM) - 0.05) / LAUNCH_TIME, 0.05)
+	Sfx.play(self, "swing_heavy", -5.0)
 
 
 func _process_launch(delta: float) -> void:
@@ -325,7 +415,9 @@ func _process_launch(delta: float) -> void:
 			_vy = JUMP_SPEED + 0.5
 			_grounded = false
 			_jumps_left = MAX_JUMPS - 1
+			_air_combo = 0
 			hit_landed.emit("launcher", true)
+		Fx.slash(get_parent(), global_position, facing, 70.0, 1.1)
 	if _launch_left <= 0.0:
 		_launch_left = 0.0
 
@@ -345,6 +437,7 @@ func dodge() -> void:
 	_dodge_cd = DODGE_COOLDOWN
 	_dodge_noted = false
 	Util.restart(_anim, "Roll", Util.length(_anim, "Roll") / DODGE_TIME)
+	Sfx.play(self, "roll", -4.0)
 
 
 func _process_dodge(delta: float) -> void:
@@ -366,7 +459,8 @@ func jump() -> void:
 	_grounded = false
 	_jumps_left -= 1
 	_gun_left = 0.0
-	Util.play(_anim, "Jump", 0.05)
+	_air_pose()
+	Sfx.play(self, "jump", -6.0)
 
 
 # ---------------------------------------------------------------- tembak
@@ -380,6 +474,7 @@ func shoot() -> void:
 	_gun_left = 0.4
 	_aim_at_nearest(25.0)
 	Util.restart(_anim, "Pistol_Shoot", 1.5)
+	Sfx.play(self, "shoot", -8.0)
 	var b := Bullet.new()
 	b.shooter = self
 	b.direction = facing
@@ -409,8 +504,10 @@ func take_damage(amount: int) -> void:
 		hp = 0
 		_dead = true
 		Util.restart(_anim, "Death01")
+		Sfx.play(self, "death")
 		await get_tree().create_timer(2.0).timeout
 		died.emit()
 	else:
 		_stun = 0.28
 		Util.restart(_anim, "Hit_Chest")
+		Sfx.play(self, "hurt", -2.0)
