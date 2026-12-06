@@ -87,3 +87,30 @@ static func slash(parent: Node, pos: Vector3, facing: Vector3, tilt_deg: float, 
 	tw.tween_property(mi, "scale", Vector3(size, size, size) * 1.1, 0.16)
 	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.16)
 	tw.tween_callback(mi.queue_free)
+
+
+# Lidah api yang naik (untuk pukulan/tebasan ke atas)
+static func flame(parent: Node, pos: Vector3, color: Color = Color(1.0, 0.55, 0.2)) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = 26
+	p.lifetime = 0.45
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 22.0
+	p.initial_velocity_min = 4.0
+	p.initial_velocity_max = 8.0
+	p.gravity = Vector3(0, 3.0, 0)
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.8
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.09, 0.09, 0.09)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = mat
+	p.mesh = mesh
+	parent.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	parent.get_tree().create_timer(1.0).timeout.connect(p.queue_free)

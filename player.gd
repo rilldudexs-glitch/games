@@ -109,6 +109,7 @@ var _model: Node3D
 var _anim: AnimationPlayer
 var _sword: Node3D
 var _pistol: Node3D
+var _gauntlets: Array = []
 
 var _vy := 0.0
 var _grounded := true
@@ -151,6 +152,7 @@ func _ready() -> void:
 	_sword = Util.attach_hand(_model, Util.make_sword())
 	_pistol = Util.attach_hand(_model, Util.make_pistol())
 	_pistol.visible = false
+	_gauntlets = [Util.attach_hand(_model, Util.make_gauntlet(), "hand_r"), Util.attach_hand(_model, Util.make_gauntlet(), "hand_l")]
 	_anim = Util.find_anim_player(_model)
 	Util.play(_anim, STYLE_IDLE[style_idx])
 
@@ -174,6 +176,8 @@ func notify_hit(kind: String) -> void:
 func _process(delta: float) -> void:
 	_sword.visible = style_idx == 0 and _gun_left <= 0.0
 	_pistol.visible = style_idx == 2 or _gun_left > 0.0
+	for g in _gauntlets:
+		g.visible = style_idx == 1
 	if _btn_down and style_idx == 2:
 		shoot()  # tahan SERANG = tembak terus
 	_apply_gravity(delta)
@@ -450,7 +454,11 @@ func launcher() -> void:
 	_aim_at_nearest(5.0)
 	_launch_left = LAUNCH_TIME
 	_launch_hit_pending = true
-	Util.restart(_anim, LAUNCH_ANIM, (Util.length(_anim, LAUNCH_ANIM) - 0.05) / LAUNCH_TIME, 0.05)
+	if style_idx == 0:
+		# Pedang: tebasan naik dari bawah
+		Util.restart(_anim, "Sword_Regular_B", 0.48 / LAUNCH_TIME, 0.05)
+	else:
+		Util.restart(_anim, LAUNCH_ANIM, (Util.length(_anim, LAUNCH_ANIM) - 0.05) / LAUNCH_TIME, 0.05)
 	Sfx.play(self, "swing_heavy", -5.0)
 
 
@@ -467,12 +475,14 @@ func _process_launch(delta: float) -> void:
 				landed = true
 		if landed:
 			# Ikut melompat supaya bisa lanjut serang di udara
-			_vy = JUMP_SPEED + 0.5
+			_vy = JUMP_SPEED + 2.5
 			_grounded = false
 			_jumps_left = MAX_JUMPS - 1
 			_air_combo = 0
 			hit_landed.emit("launcher", true)
-		Fx.slash(get_parent(), global_position, facing, 70.0, 1.1)
+		var up_color := Color(0.85, 0.9, 1.0) if style_idx == 0 else FIST_COLOR
+		Fx.slash(get_parent(), global_position, facing, 80.0, 1.5, up_color)
+		Fx.flame(get_parent(), global_position + facing * 1.0, up_color)
 	if _launch_left <= 0.0:
 		_launch_left = 0.0
 

@@ -8,7 +8,7 @@ const Sfx = preload("res://sfx.gd")
 const Bolt = preload("res://enemy_bolt.gd")
 
 const GRAVITY := 18.0
-const LAUNCH_SPEED := 10.0
+const LAUNCH_SPEED := 12.0
 const HIT_RATIO := 0.5
 
 # Jenis musuh: tubuh berbeda (male/female), warna kulit, senjata, cara menyerang

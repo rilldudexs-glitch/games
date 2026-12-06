@@ -89,6 +89,22 @@ static func make_pistol() -> Node3D:
 	return n
 
 
+# Sarung tangan besi: kepalan logam gelap dengan garis menyala
+static func make_gauntlet() -> Node3D:
+	var n := Node3D.new()
+	var dark := _metal(Color(0.14, 0.13, 0.15), 0.4)
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(1.0, 0.5, 0.15)
+	glow.emission_enabled = true
+	glow.emission = Color(1.0, 0.45, 0.1)
+	glow.emission_energy_multiplier = 2.0
+	_box(n, Vector3(0.14, 0.12, 0.13), Vector3(0, 0.1, 0.0), dark)   # kepalan
+	_box(n, Vector3(0.16, 0.14, 0.16), Vector3(0, -0.04, 0.0), dark)  # pergelangan
+	_box(n, Vector3(0.145, 0.025, 0.135), Vector3(0, 0.1, 0.0), glow)  # garis menyala
+	_box(n, Vector3(0.165, 0.02, 0.165), Vector3(0, -0.02, 0.0), glow)
+	return n
+
+
 # Pasang node ke tulang tangan kanan; kembalikan BoneAttachment3D
 static func attach_hand(model: Node3D, item: Node3D, bone: String = "hand_r") -> Node3D:
 	var skel := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
