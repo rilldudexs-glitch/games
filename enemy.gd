@@ -7,7 +7,6 @@ const Util = preload("res://util.gd")
 const GRAVITY := 18.0
 const LAUNCH_SPEED := 10.0
 const ATTACK_RANGE := 1.7
-const ATTACK_TIME := 0.9
 const HIT_RATIO := 0.5
 const ATTACK_COOLDOWN := 1.6
 const BAR_W := 1.2
@@ -17,12 +16,12 @@ const KINDS := {
 	"minion": {
 		"genders": ["male", "female"], "tints": [Color(0.62, 0.68, 0.6), Color(0.72, 0.62, 0.58), Color(0.55, 0.6, 0.66)],
 		"hp": 30, "speed": 2.8, "damage": 8, "scale": 1.0, "armor": false,
-		"attack": "Punch_Cross", "walk": "Walk", "sword": false,
+		"attack": "Zombie_Scratch", "attack_time": 0.9, "idle": "Zombie_Idle", "walk": "Zombie_Walk_Fwd", "sword": false,
 	},
 	"warrior": {
 		"genders": ["male"], "tints": [Color(0.45, 0.4, 0.42)],
 		"hp": 70, "speed": 2.4, "damage": 15, "scale": 1.12, "armor": true,
-		"attack": "Sword_Attack", "walk": "Jog_Fwd", "sword": true,
+		"attack": "Sword_Regular_C", "attack_time": 1.0, "idle": "Sword_Idle", "walk": "Jog_Fwd", "sword": true,
 	},
 }
 
@@ -36,8 +35,10 @@ var hp := 30
 var _speed := 2.8
 var _damage := 8
 var _armor := false
-var _attack_anim := "Punch_Cross"
-var _walk_anim := "Walk"
+var _attack_anim := "Zombie_Scratch"
+var _attack_time := 0.9
+var _idle_anim := "Zombie_Idle"
+var _walk_anim := "Zombie_Walk_Fwd"
 var _model: Node3D
 var _anim: AnimationPlayer
 var _bar_bg: MeshInstance3D
@@ -65,6 +66,8 @@ func _ready() -> void:
 
 	_attack_anim = String(cfg["attack"])
 	_walk_anim = String(cfg["walk"])
+	_attack_time = float(cfg["attack_time"])
+	_idle_anim = String(cfg["idle"])
 	var genders: Array = cfg["genders"]
 	var tints: Array = cfg["tints"]
 	_model = Util.make_character(genders.pick_random(), tints.pick_random())
@@ -73,7 +76,7 @@ func _ready() -> void:
 	if bool(cfg["sword"]):
 		Util.attach_hand(_model, Util.make_sword(0.9))
 	_anim = Util.find_anim_player(_model)
-	Util.play(_anim, "Sword_Idle")
+	Util.play(_anim, _idle_anim)
 	_bar_bg = _make_quad(Color(0.15, 0.15, 0.15), 0)
 	_bar_fill = _make_quad(Color(0.9, 0.25, 0.25), 1)
 
@@ -134,7 +137,7 @@ func _apply_air(delta: float) -> void:
 		_air = false
 		if not _dead:
 			_stun = 0.5
-			Util.restart(_anim, "Hit_Head")
+			Util.restart(_anim, "Hit_Knockback")
 
 
 func _process(delta: float) -> void:
@@ -152,7 +155,7 @@ func _process(delta: float) -> void:
 		return
 
 	if target == null or not is_instance_valid(target):
-		Util.play(_anim, "Sword_Idle")
+		Util.play(_anim, _idle_anim)
 		return
 
 	var to: Vector3 = target.global_position - global_position
@@ -164,7 +167,7 @@ func _process(delta: float) -> void:
 	# Sedang menyerang
 	if _attack_left > 0.0:
 		_attack_left -= delta
-		if _hit_pending and _attack_left <= ATTACK_TIME * (1.0 - HIT_RATIO):
+		if _hit_pending and _attack_left <= _attack_time * (1.0 - HIT_RATIO):
 			_hit_pending = false
 			if dist <= ATTACK_RANGE + 0.7 and target.position.y < 1.5:
 				target.take_damage(_damage)
@@ -174,12 +177,12 @@ func _process(delta: float) -> void:
 		position += to.normalized() * _speed * delta
 		Util.play(_anim, _walk_anim)
 	elif _cooldown <= 0.0:
-		_attack_left = ATTACK_TIME
+		_attack_left = _attack_time
 		_hit_pending = true
 		_cooldown = ATTACK_COOLDOWN
-		Util.restart(_anim, _attack_anim, Util.length(_anim, _attack_anim) / ATTACK_TIME)
+		Util.restart(_anim, _attack_anim, Util.length(_anim, _attack_anim) / _attack_time)
 	else:
-		Util.play(_anim, "Sword_Idle")
+		Util.play(_anim, _idle_anim)
 
 
 func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, launch: bool = false) -> void:
@@ -217,7 +220,7 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		_attack_left = 0.0
 		_hit_pending = false
 		if _air:
-			Util.restart(_anim, "Hit_Head")
+			Util.restart(_anim, "Hit_Knockback")
 		else:
 			_stun = 0.35
 			Util.restart(_anim, "Hit_Chest")

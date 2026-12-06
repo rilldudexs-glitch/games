@@ -1,7 +1,10 @@
 extends RefCounted
 # Fungsi bantu untuk model 3D dan animasi (karakter Quaternius, CC0).
 
-const UAL := "res://assets/quaternius/anim/UAL1_Standard.glb"
+const UALS := [
+	"res://assets/quaternius/anim/UAL1_Standard.glb",
+	"res://assets/quaternius/anim/UAL2_Standard.glb",
+]
 const CHARS := {
 	"male": "res://assets/quaternius/Superhero_Male_FullBody.gltf",
 	"female": "res://assets/quaternius/Superhero_Female_FullBody.gltf",
@@ -13,11 +16,15 @@ static var _lib: AnimationLibrary
 # Perpustakaan animasi dibagi ke semua karakter (rangka sama)
 static func _get_lib() -> AnimationLibrary:
 	if _lib == null:
-		var scene := (load(UAL) as PackedScene).instantiate()
-		var ap := find_anim_player(scene)
-		var names := ap.get_animation_library_list()
-		_lib = ap.get_animation_library(names[0])
-		scene.free()
+		_lib = AnimationLibrary.new()
+		for path in UALS:
+			var scene := (load(path) as PackedScene).instantiate()
+			var ap := find_anim_player(scene)
+			var src := ap.get_animation_library(ap.get_animation_library_list()[0])
+			for n in src.get_animation_list():
+				if not _lib.has_animation(n):
+					_lib.add_animation(n, src.get_animation(n))
+			scene.free()
 		for n in ["Sword_Idle"]:
 			if _lib.has_animation(n):
 				_lib.get_animation(n).loop_mode = Animation.LOOP_LINEAR

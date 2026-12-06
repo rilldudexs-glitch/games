@@ -21,9 +21,9 @@ const DODGE_COOLDOWN := 0.45
 
 const COMBO_WINDOW := 0.4
 
-const LAUNCH_ANIM := "Punch_Cross"
-const LAUNCH_TIME := 0.55
-const LAUNCH_HIT := 0.3
+const LAUNCH_ANIM := "Melee_Hook"
+const LAUNCH_TIME := 0.5
+const LAUNCH_HIT := 0.2
 const LAUNCH_RANGE := 2.7
 const LAUNCH_DAMAGE := 8
 
@@ -32,15 +32,15 @@ const GUN_DAMAGE := 4
 
 # Combo di tanah: tebas, tebas, tusuk (maju jauh), tebasan penutup (kuat)
 const COMBO := [
-	{"kind": "slash1", "anim": "Sword_Attack", "time": 0.65, "hit": 0.28, "dmg": 12, "range": 2.8, "lunge": 1.2, "kb": 0.6, "strong": false, "spin": 0.0},
-	{"kind": "slash2", "anim": "Sword_Attack", "time": 0.6, "hit": 0.26, "dmg": 12, "range": 2.8, "lunge": 1.2, "kb": 0.6, "strong": false, "spin": 0.0},
-	{"kind": "thrust", "anim": "Sword_Attack", "time": 0.7, "hit": 0.3, "dmg": 16, "range": 3.4, "lunge": 3.0, "kb": 0.8, "strong": false, "spin": 0.0},
-	{"kind": "finisher", "anim": "Sword_Attack", "time": 1.0, "hit": 0.5, "dmg": 26, "range": 3.2, "lunge": 1.5, "kb": 3.0, "strong": true, "spin": 6.283},
+	{"kind": "slash1", "anim": "Sword_Regular_A", "time": 0.45, "hit": 0.26, "dmg": 12, "range": 2.8, "lunge": 1.2, "kb": 0.6, "strong": false},
+	{"kind": "slash2", "anim": "Sword_Regular_B", "time": 0.5, "hit": 0.28, "dmg": 12, "range": 2.8, "lunge": 1.2, "kb": 0.6, "strong": false},
+	{"kind": "slash3", "anim": "Sword_Regular_A", "time": 0.4, "hit": 0.23, "dmg": 14, "range": 3.0, "lunge": 2.0, "kb": 0.7, "strong": false},
+	{"kind": "finisher", "anim": "Sword_Regular_C", "time": 1.1, "hit": 0.5, "dmg": 26, "range": 3.2, "lunge": 1.5, "kb": 3.0, "strong": true},
 ]
 # Serangan di udara
 const AIR_COMBO := [
-	{"kind": "air1", "anim": "Sword_Attack", "time": 0.6, "hit": 0.26, "dmg": 10, "range": 3.0, "lunge": 0.0, "kb": 0.0, "strong": false, "spin": 0.0},
-	{"kind": "air2", "anim": "Sword_Attack", "time": 0.6, "hit": 0.26, "dmg": 10, "range": 3.0, "lunge": 0.0, "kb": 0.0, "strong": false, "spin": 6.283},
+	{"kind": "air1", "anim": "Sword_Regular_A", "time": 0.45, "hit": 0.26, "dmg": 10, "range": 3.0, "lunge": 0.0, "kb": 0.0, "strong": false},
+	{"kind": "air2", "anim": "Sword_Regular_B", "time": 0.5, "hit": 0.28, "dmg": 10, "range": 3.0, "lunge": 0.0, "kb": 0.0, "strong": false},
 ]
 
 # Diisi oleh main.gd
@@ -271,9 +271,6 @@ func _process_attack(delta: float) -> void:
 	var elapsed := _attack_len - _attack_left
 	# Maju sedikit saat menebas
 	var lunge := float(_attack_step["lunge"])
-	var spin := float(_attack_step["spin"])
-	if spin != 0.0:
-		_model.rotation.y += spin * delta / _attack_len
 	if lunge > 0.0 and _grounded:
 		position += facing * (lunge / _attack_len) * delta
 		_clamp_arena()
