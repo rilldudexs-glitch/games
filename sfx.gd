@@ -1,16 +1,35 @@
 extends RefCounted
-# Pemutar suara sederhana. Suara dibuat sendiri (assets/sfx).
+# Pemutar suara. Suara nyata: Kenney RPG Audio (CC0) dan StarNinjas sword (CC0).
+# Suara dengan variasi: nama_1..nama_N (acak tiap main).
+
+const VARIANTS := {
+	"swing": 6,
+	"swing_heavy": 4,
+	"hit": 5,
+	"hit_heavy": 5,
+	"roll": 5,
+	"jump": 4,
+}
 
 static var _cache := {}
+
+
+static func _load(sfx_name: String) -> AudioStream:
+	var path := ""
+	if VARIANTS.has(sfx_name):
+		path = "res://assets/sfx/%s_%d.ogg" % [sfx_name, randi_range(1, VARIANTS[sfx_name])]
+	else:
+		path = "res://assets/sfx/%s.wav" % sfx_name
+	if not _cache.has(path):
+		_cache[path] = load(path)
+	return _cache[path]
 
 
 static func play(from: Node, sfx_name: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if from == null or not from.is_inside_tree():
 		return
-	if not _cache.has(sfx_name):
-		_cache[sfx_name] = load("res://assets/sfx/%s.wav" % sfx_name)
 	var p := AudioStreamPlayer.new()
-	p.stream = _cache[sfx_name]
+	p.stream = _load(sfx_name)
 	p.volume_db = volume_db
 	p.pitch_scale = pitch * randf_range(0.94, 1.06)
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
