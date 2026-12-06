@@ -1,23 +1,95 @@
 extends RefCounted
-# Fungsi bantu untuk model 3D dan animasi.
+# Fungsi bantu untuk model 3D dan animasi (karakter Quaternius, CC0).
 
-const Slimmer = preload("res://slimmer.gd")
+const UAL := "res://assets/quaternius/anim/UAL1_Standard.glb"
+const CHARS := {
+	"male": "res://assets/quaternius/Superhero_Male_FullBody.gltf",
+	"female": "res://assets/quaternius/Superhero_Female_FullBody.gltf",
+}
 
-# Seberapa ramping model (x, z) dan seberapa tinggi (y)
-const SLIM_WIDTH := 0.93
-const SLIM_HEIGHT := 1.06
-# Naikkan sedikit karena kaki jadi lebih panjang
-const SLIM_LIFT := 0.06
+static var _lib: AnimationLibrary
 
 
-# Bikin karakter KayKit lebih ramping dan tidak chibi
-static func slim(model: Node3D) -> void:
-	var skels := model.find_children("*", "Skeleton3D", true, false)
-	if skels.is_empty():
-		return
-	skels[0].add_child(Slimmer.new())
-	model.scale *= Vector3(SLIM_WIDTH, SLIM_HEIGHT, SLIM_WIDTH)
-	model.position.y = SLIM_LIFT
+# Perpustakaan animasi dibagi ke semua karakter (rangka sama)
+static func _get_lib() -> AnimationLibrary:
+	if _lib == null:
+		var scene := (load(UAL) as PackedScene).instantiate()
+		var ap := find_anim_player(scene)
+		var names := ap.get_animation_library_list()
+		_lib = ap.get_animation_library(names[0])
+		scene.free()
+		for n in ["Sword_Idle"]:
+			if _lib.has_animation(n):
+				_lib.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	return _lib
+
+
+# Bikin karakter + AnimationPlayer berisi animasi UAL. tint mewarnai kulit/badan.
+static func make_character(gender: String, tint: Color = Color.WHITE) -> Node3D:
+	var model := (load(CHARS[gender]) as PackedScene).instantiate() as Node3D
+	var ap := AnimationPlayer.new()
+	ap.name = "AnimationPlayer"
+	model.add_child(ap)
+	ap.add_animation_library("", _get_lib())
+	if tint != Color.WHITE:
+		for mi in model.find_children("*", "MeshInstance3D", true, false):
+			if String(mi.name).to_lower().begins_with("super"):
+				var m := (mi as MeshInstance3D).get_active_material(0)
+				if m is StandardMaterial3D:
+					var d := m.duplicate() as StandardMaterial3D
+					d.albedo_color = tint
+					(mi as MeshInstance3D).set_surface_override_material(0, d)
+	return model
+
+
+static func _metal(c: Color, rough: float = 0.35) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.metallic = 0.8
+	m.roughness = rough
+	return m
+
+
+static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+
+
+# Pedang sederhana: gagang di titik 0, bilah ke arah +Y
+static func make_sword(blade_len: float = 1.0) -> Node3D:
+	var n := Node3D.new()
+	var steel := _metal(Color(0.62, 0.64, 0.7))
+	var dark := _metal(Color(0.12, 0.1, 0.1), 0.6)
+	_box(n, Vector3(0.05, 0.22, 0.05), Vector3(0, 0.0, 0), dark)
+	_box(n, Vector3(0.3, 0.05, 0.08), Vector3(0, 0.12, 0), dark)
+	_box(n, Vector3(0.075, blade_len, 0.018), Vector3(0, 0.14 + blade_len * 0.5, 0), steel)
+	_box(n, Vector3(0.05, 0.1, 0.014), Vector3(0, 0.14 + blade_len + 0.04, 0), steel)
+	n.rotation_degrees = Vector3(0, 0, -90)  # pas di genggaman tangan kanan
+	return n
+
+
+static func make_pistol() -> Node3D:
+	var n := Node3D.new()
+	var dark := _metal(Color(0.15, 0.15, 0.17), 0.5)
+	_box(n, Vector3(0.05, 0.12, 0.05), Vector3(0, 0, 0), dark)
+	_box(n, Vector3(0.05, 0.05, 0.28), Vector3(0, 0.08, 0.1), dark)
+	n.rotation_degrees = Vector3(-90, 0, 0)
+	return n
+
+
+# Pasang node ke tulang tangan kanan; kembalikan BoneAttachment3D
+static func attach_hand(model: Node3D, item: Node3D, bone: String = "hand_r") -> Node3D:
+	var skel := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var att := BoneAttachment3D.new()
+	att.bone_name = bone
+	skel.add_child(att)
+	att.add_child(item)
+	return att
 
 
 static func find_anim_player(root: Node) -> AnimationPlayer:
@@ -31,12 +103,6 @@ static func loop_anims(ap: AnimationPlayer, names: Array) -> void:
 		if ap.has_animation(n):
 			ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 
-
-static func hide_nodes(root: Node, names: Array) -> void:
-	for n in names:
-		var node = root.find_child(n, true, false)
-		if node != null and "visible" in node:
-			node.visible = false
 
 
 static func length(ap: AnimationPlayer, anim: String) -> float:

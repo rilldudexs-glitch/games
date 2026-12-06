@@ -11,17 +11,18 @@ const ATTACK_TIME := 0.9
 const HIT_RATIO := 0.5
 const ATTACK_COOLDOWN := 1.6
 const BAR_W := 1.2
-const ATTACK_ANIM := "1H_Melee_Attack_Chop"
 
-# Jenis musuh
+# Jenis musuh: tubuh berbeda (male/female), warna kulit pucat, senjata
 const KINDS := {
 	"minion": {
-		"model": "res://assets/characters/Skeleton_Minion.glb",
+		"genders": ["male", "female"], "tints": [Color(0.62, 0.68, 0.6), Color(0.72, 0.62, 0.58), Color(0.55, 0.6, 0.66)],
 		"hp": 30, "speed": 2.8, "damage": 8, "scale": 1.0, "armor": false,
+		"attack": "Punch_Cross", "walk": "Walk", "sword": false,
 	},
 	"warrior": {
-		"model": "res://assets/characters/Skeleton_Warrior.glb",
-		"hp": 70, "speed": 2.2, "damage": 15, "scale": 1.15, "armor": true,
+		"genders": ["male"], "tints": [Color(0.45, 0.4, 0.42)],
+		"hp": 70, "speed": 2.4, "damage": 15, "scale": 1.12, "armor": true,
+		"attack": "Sword_Attack", "walk": "Jog_Fwd", "sword": true,
 	},
 }
 
@@ -35,11 +36,13 @@ var hp := 30
 var _speed := 2.8
 var _damage := 8
 var _armor := false
+var _attack_anim := "Punch_Cross"
+var _walk_anim := "Walk"
 var _model: Node3D
 var _anim: AnimationPlayer
 var _bar_bg: MeshInstance3D
 var _bar_fill: MeshInstance3D
-var _bar_y := 2.4
+var _bar_y := 2.1
 var _vy := 0.0
 var _air := false
 var _cooldown := 0.0
@@ -58,16 +61,19 @@ func _ready() -> void:
 	_damage = int(cfg["damage"])
 	_armor = bool(cfg["armor"])
 	var s := float(cfg["scale"])
-	_bar_y = 2.4 * s
+	_bar_y = 2.1 * s
 
-	var scene := load(String(cfg["model"])) as PackedScene
-	_model = scene.instantiate() as Node3D
+	_attack_anim = String(cfg["attack"])
+	_walk_anim = String(cfg["walk"])
+	var genders: Array = cfg["genders"]
+	var tints: Array = cfg["tints"]
+	_model = Util.make_character(genders.pick_random(), tints.pick_random())
 	_model.scale = Vector3(s, s, s)
 	add_child(_model)
-	Util.slim(_model)
+	if bool(cfg["sword"]):
+		Util.attach_hand(_model, Util.make_sword(0.9))
 	_anim = Util.find_anim_player(_model)
-	Util.loop_anims(_anim, ["Idle_Combat", "Walking_D_Skeletons", "Jump_Idle"])
-	Util.play(_anim, "Idle_Combat")
+	Util.play(_anim, "Sword_Idle")
 	_bar_bg = _make_quad(Color(0.15, 0.15, 0.15), 0)
 	_bar_fill = _make_quad(Color(0.9, 0.25, 0.25), 1)
 
@@ -128,7 +134,7 @@ func _apply_air(delta: float) -> void:
 		_air = false
 		if not _dead:
 			_stun = 0.5
-			Util.restart(_anim, "Hit_B")
+			Util.restart(_anim, "Hit_Head")
 
 
 func _process(delta: float) -> void:
@@ -146,7 +152,7 @@ func _process(delta: float) -> void:
 		return
 
 	if target == null or not is_instance_valid(target):
-		Util.play(_anim, "Idle_Combat")
+		Util.play(_anim, "Sword_Idle")
 		return
 
 	var to: Vector3 = target.global_position - global_position
@@ -166,14 +172,14 @@ func _process(delta: float) -> void:
 
 	if dist > ATTACK_RANGE:
 		position += to.normalized() * _speed * delta
-		Util.play(_anim, "Walking_D_Skeletons")
+		Util.play(_anim, _walk_anim)
 	elif _cooldown <= 0.0:
 		_attack_left = ATTACK_TIME
 		_hit_pending = true
 		_cooldown = ATTACK_COOLDOWN
-		Util.restart(_anim, ATTACK_ANIM, Util.length(_anim, ATTACK_ANIM) / ATTACK_TIME)
+		Util.restart(_anim, _attack_anim, Util.length(_anim, _attack_anim) / ATTACK_TIME)
 	else:
-		Util.play(_anim, "Idle_Combat")
+		Util.play(_anim, "Sword_Idle")
 
 
 func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, launch: bool = false) -> void:
@@ -199,7 +205,7 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		remove_from_group("enemies")
 		_bar_bg.visible = false
 		_bar_fill.visible = false
-		Util.restart(_anim, "Death_A")
+		Util.restart(_anim, "Death01")
 		killed.emit(self)
 		await get_tree().create_timer(1.5).timeout
 		queue_free()
@@ -211,7 +217,7 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		_attack_left = 0.0
 		_hit_pending = false
 		if _air:
-			Util.restart(_anim, "Hit_B")
+			Util.restart(_anim, "Hit_Head")
 		else:
 			_stun = 0.35
-			Util.restart(_anim, "Hit_A")
+			Util.restart(_anim, "Hit_Chest")

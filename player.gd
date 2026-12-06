@@ -15,13 +15,13 @@ const GRAVITY := 26.0
 const JUMP_SPEED := 9.5
 const MAX_JUMPS := 2
 
-const DODGE_TIME := 0.28
-const DODGE_SPEED := 15.0
+const DODGE_TIME := 0.5
+const DODGE_SPEED := 11.0
 const DODGE_COOLDOWN := 0.45
 
 const COMBO_WINDOW := 0.4
 
-const LAUNCH_ANIM := "Unarmed_Melee_Attack_Kick"
+const LAUNCH_ANIM := "Punch_Cross"
 const LAUNCH_TIME := 0.55
 const LAUNCH_HIT := 0.3
 const LAUNCH_RANGE := 2.7
@@ -32,15 +32,15 @@ const GUN_DAMAGE := 4
 
 # Combo di tanah: tebas, tebas, tusuk (maju jauh), tebasan penutup (kuat)
 const COMBO := [
-	{"anim": "1H_Melee_Attack_Slice_Horizontal", "time": 0.45, "hit": 0.3, "dmg": 12, "range": 2.8, "lunge": 1.2, "kb": 0.6, "strong": false},
-	{"anim": "1H_Melee_Attack_Slice_Diagonal", "time": 0.45, "hit": 0.3, "dmg": 12, "range": 2.8, "lunge": 1.2, "kb": 0.6, "strong": false},
-	{"anim": "1H_Melee_Attack_Stab", "time": 0.5, "hit": 0.3, "dmg": 16, "range": 3.4, "lunge": 3.0, "kb": 0.8, "strong": false},
-	{"anim": "1H_Melee_Attack_Chop", "time": 0.7, "hit": 0.4, "dmg": 26, "range": 3.0, "lunge": 1.5, "kb": 3.0, "strong": true},
+	{"kind": "slash1", "anim": "Sword_Attack", "time": 0.65, "hit": 0.28, "dmg": 12, "range": 2.8, "lunge": 1.2, "kb": 0.6, "strong": false, "spin": 0.0},
+	{"kind": "slash2", "anim": "Sword_Attack", "time": 0.6, "hit": 0.26, "dmg": 12, "range": 2.8, "lunge": 1.2, "kb": 0.6, "strong": false, "spin": 0.0},
+	{"kind": "thrust", "anim": "Sword_Attack", "time": 0.7, "hit": 0.3, "dmg": 16, "range": 3.4, "lunge": 3.0, "kb": 0.8, "strong": false, "spin": 0.0},
+	{"kind": "finisher", "anim": "Sword_Attack", "time": 1.0, "hit": 0.5, "dmg": 26, "range": 3.2, "lunge": 1.5, "kb": 3.0, "strong": true, "spin": 6.283},
 ]
 # Serangan di udara
 const AIR_COMBO := [
-	{"anim": "1H_Melee_Attack_Slice_Horizontal", "time": 0.4, "hit": 0.25, "dmg": 10, "range": 3.0, "lunge": 0.0, "kb": 0.0, "strong": false},
-	{"anim": "1H_Melee_Attack_Slice_Diagonal", "time": 0.4, "hit": 0.25, "dmg": 10, "range": 3.0, "lunge": 0.0, "kb": 0.0, "strong": false},
+	{"kind": "air1", "anim": "Sword_Attack", "time": 0.6, "hit": 0.26, "dmg": 10, "range": 3.0, "lunge": 0.0, "kb": 0.0, "strong": false, "spin": 0.0},
+	{"kind": "air2", "anim": "Sword_Attack", "time": 0.6, "hit": 0.26, "dmg": 10, "range": 3.0, "lunge": 0.0, "kb": 0.0, "strong": false, "spin": 6.283},
 ]
 
 # Diisi oleh main.gd
@@ -53,6 +53,8 @@ var facing := Vector3(0, 0, 1)
 
 var _model: Node3D
 var _anim: AnimationPlayer
+var _sword: Node3D
+var _pistol: Node3D
 
 var _vy := 0.0
 var _grounded := true
@@ -84,18 +86,13 @@ var _dead := false
 
 
 func _ready() -> void:
-	var scene := load("res://assets/characters/Knight.glb") as PackedScene
-	_model = scene.instantiate() as Node3D
+	_model = Util.make_character("male")
 	add_child(_model)
-	Util.slim(_model)
-	# Sembunyikan aksesori yang tidak dipakai (perisai, pedang ekstra)
-	Util.hide_nodes(_model, [
-		"1H_Sword_Offhand", "2H_Sword",
-		"Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield",
-	])
+	_sword = Util.attach_hand(_model, Util.make_sword())
+	_pistol = Util.attach_hand(_model, Util.make_pistol())
+	_pistol.visible = false
 	_anim = Util.find_anim_player(_model)
-	Util.loop_anims(_anim, ["Idle", "Running_A", "Jump_Idle"])
-	Util.play(_anim, "Idle")
+	Util.play(_anim, "Sword_Idle")
 
 
 func is_airborne() -> bool:
@@ -115,6 +112,8 @@ func notify_hit(kind: String) -> void:
 # ---------------------------------------------------------------- loop
 
 func _process(delta: float) -> void:
+	_sword.visible = _gun_left <= 0.0
+	_pistol.visible = _gun_left > 0.0
 	_apply_gravity(delta)
 	if _dead:
 		return
@@ -191,14 +190,14 @@ func _process_move(delta: float) -> void:
 		_clamp_arena()
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(facing.x, facing.z), minf(1.0, 14.0 * delta))
 		if _grounded:
-			Util.play(_anim, "Running_A")
+			Util.play(_anim, "Jog_Fwd")
 		else:
-			Util.play(_anim, "Jump_Idle")
+			Util.play(_anim, "Jump")
 	else:
 		if _grounded:
-			Util.play(_anim, "Idle")
+			Util.play(_anim, "Sword_Idle")
 		else:
-			Util.play(_anim, "Jump_Idle")
+			Util.play(_anim, "Jump")
 
 
 func _aim_at_nearest(max_dist: float) -> void:
@@ -257,6 +256,7 @@ func _begin_next_attack() -> void:
 		step = AIR_COMBO[_air_combo]
 		_air_combo = (_air_combo + 1) % AIR_COMBO.size()
 	_aim_at_nearest(5.0)
+	_model.rotation.y = atan2(facing.x, facing.z)
 	_attack_step = step
 	_attack_len = float(step["time"])
 	_attack_left = _attack_len
@@ -271,6 +271,9 @@ func _process_attack(delta: float) -> void:
 	var elapsed := _attack_len - _attack_left
 	# Maju sedikit saat menebas
 	var lunge := float(_attack_step["lunge"])
+	var spin := float(_attack_step["spin"])
+	if spin != 0.0:
+		_model.rotation.y += spin * delta / _attack_len
 	if lunge > 0.0 and _grounded:
 		position += facing * (lunge / _attack_len) * delta
 		_clamp_arena()
@@ -294,8 +297,7 @@ func _do_hit(step: Dictionary) -> void:
 			e.take_damage(int(step["dmg"]), global_position, float(step["kb"]), false)
 			landed = true
 	if landed:
-		var anim_name: String = step["anim"]
-		hit_landed.emit(anim_name, bool(step["strong"]))
+		hit_landed.emit(String(step["kind"]), bool(step["strong"]))
 
 
 # ---------------------------------------------------------------- launcher
@@ -345,7 +347,7 @@ func dodge() -> void:
 	_dodge_left = DODGE_TIME
 	_dodge_cd = DODGE_COOLDOWN
 	_dodge_noted = false
-	Util.restart(_anim, "Dodge_Forward", Util.length(_anim, "Dodge_Forward") / DODGE_TIME)
+	Util.restart(_anim, "Roll", Util.length(_anim, "Roll") / DODGE_TIME)
 
 
 func _process_dodge(delta: float) -> void:
@@ -367,7 +369,7 @@ func jump() -> void:
 	_grounded = false
 	_jumps_left -= 1
 	_gun_left = 0.0
-	Util.play(_anim, "Jump_Idle", 0.05)
+	Util.play(_anim, "Jump", 0.05)
 
 
 # ---------------------------------------------------------------- tembak
@@ -378,9 +380,9 @@ func shoot() -> void:
 	if _attack_left > 0.0 or _launch_left > 0.0 or _dodge_left > 0.0:
 		return
 	_gun_cd = GUN_COOLDOWN
-	_gun_left = 0.18
+	_gun_left = 0.4
 	_aim_at_nearest(25.0)
-	Util.restart(_anim, "Spellcast_Shoot", 2.0)
+	Util.restart(_anim, "Pistol_Shoot", 1.5)
 	var b := Bullet.new()
 	b.shooter = self
 	b.direction = facing
@@ -409,9 +411,9 @@ func take_damage(amount: int) -> void:
 	if hp <= 0:
 		hp = 0
 		_dead = true
-		Util.restart(_anim, "Death_A")
+		Util.restart(_anim, "Death01")
 		await get_tree().create_timer(2.0).timeout
 		died.emit()
 	else:
 		_stun = 0.28
-		Util.restart(_anim, "Hit_A")
+		Util.restart(_anim, "Hit_Chest")

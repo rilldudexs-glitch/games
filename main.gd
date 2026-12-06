@@ -144,7 +144,7 @@ func _on_hit_landed(kind: String, strong: bool) -> void:
 	match kind:
 		"launcher":
 			base = 10.0
-		"1H_Melee_Attack_Chop":
+		"finisher":
 			base = 12.0
 		"gun":
 			base = 2.5

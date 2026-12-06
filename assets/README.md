@@ -1,10 +1,4 @@
-# Aset 3D
+# Aset
 
-Semua aset di sini dari Kay Lousberg (KayKit), lisensi CC0 (bebas dipakai).
-
-- `characters/Knight.glb`, `characters/Barbarian.glb`: kandidat karakter pemain (KayKit Character Pack: Adventurers)
-- `characters/Skeleton_Minion.glb`, `characters/Skeleton_Warrior.glb`: kandidat musuh (KayKit Character Pack: Skeletons)
-
-Sumber:
-- https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
-- https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0
+Karakter dan animasi: Quaternius (CC0) - Universal Base Characters + Universal Animation Library.
+Tekstur dimuat 1024px. T_Eye_* dan T_Hair_* adalah placeholder polos buatan sendiri.
