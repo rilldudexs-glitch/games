@@ -87,6 +87,7 @@ func _ready() -> void:
 	var scene := load("res://assets/characters/Knight.glb") as PackedScene
 	_model = scene.instantiate() as Node3D
 	add_child(_model)
+	Util.slim(_model)
 	# Sembunyikan aksesori yang tidak dipakai (perisai, pedang ekstra)
 	Util.hide_nodes(_model, [
 		"1H_Sword_Offhand", "2H_Sword",

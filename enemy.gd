@@ -64,6 +64,7 @@ func _ready() -> void:
 	_model = scene.instantiate() as Node3D
 	_model.scale = Vector3(s, s, s)
 	add_child(_model)
+	Util.slim(_model)
 	_anim = Util.find_anim_player(_model)
 	Util.loop_anims(_anim, ["Idle_Combat", "Walking_D_Skeletons", "Jump_Idle"])
 	Util.play(_anim, "Idle_Combat")

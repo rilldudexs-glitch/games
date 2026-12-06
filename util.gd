@@ -1,6 +1,24 @@
 extends RefCounted
 # Fungsi bantu untuk model 3D dan animasi.
 
+const Slimmer = preload("res://slimmer.gd")
+
+# Seberapa ramping model (x, z) dan seberapa tinggi (y)
+const SLIM_WIDTH := 0.93
+const SLIM_HEIGHT := 1.06
+# Naikkan sedikit karena kaki jadi lebih panjang
+const SLIM_LIFT := 0.06
+
+
+# Bikin karakter KayKit lebih ramping dan tidak chibi
+static func slim(model: Node3D) -> void:
+	var skels := model.find_children("*", "Skeleton3D", true, false)
+	if skels.is_empty():
+		return
+	skels[0].add_child(Slimmer.new())
+	model.scale *= Vector3(SLIM_WIDTH, SLIM_HEIGHT, SLIM_WIDTH)
+	model.position.y = SLIM_LIFT
+
 
 static func find_anim_player(root: Node) -> AnimationPlayer:
 	return root.find_child("AnimationPlayer", true, false) as AnimationPlayer
