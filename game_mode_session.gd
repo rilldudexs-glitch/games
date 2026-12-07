@@ -175,12 +175,16 @@ func eliminate_player(player_id: int) -> void:
 			_finish_match(0, "team_wiped")
 
 func _finish_round(winner_id: int) -> void:
-	if finished or winner_id not in [1, 2]:
+	if finished or winner_id not in [0, 1, 2]:
 		return
-	round_wins[winner_id] = int(round_wins.get(winner_id, 0)) + 1
+	if winner_id in [1, 2]:
+		round_wins[winner_id] = int(round_wins.get(winner_id, 0)) + 1
 	round_finished.emit(winner_id)
-	if int(round_wins[winner_id]) >= rounds_to_win:
+	if winner_id in [1, 2] and int(round_wins[winner_id]) >= rounds_to_win:
 		_finish_match(winner_id, "rounds_won")
+		return
+	if winner_id == 0 and round_number >= rounds_to_win + 2:
+		_finish_match(0, "repeated_round_draws")
 		return
 	round_number += 1
 	alive = {1: true, 2: true}
@@ -211,13 +215,11 @@ func _finish_by_objective(reason: String) -> void:
 					_finish_match(0, "race_draw")
 				else:
 					_finish_match(1 if da < db else 2, "closest_to_next_checkpoint")
-		"last_one_standing":
+		"last_one_standing", "slashing_duel", "chaos_arena", "random_weapon", "death_roulette":
 			var hp_a := float(player_health.get(1, 0.0))
 			var hp_b := float(player_health.get(2, 0.0))
-			if is_equal_approx(hp_a, hp_b):
-				_finish_match(0, reason + "_draw")
-			else:
-				_finish_match(1 if hp_a > hp_b else 2, "higher_remaining_hp")
+			var round_winner := 0 if is_equal_approx(hp_a, hp_b) else (1 if hp_a > hp_b else 2)
+			_finish_round(round_winner)
 		"monster_rush", "boss_hunter", "survival_coop":
 			_finish_match(0, "team_survived")
 		_:
