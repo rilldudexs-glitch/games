@@ -10,6 +10,7 @@ const Util = preload("res://util.gd")
 const Bullet = preload("res://bullet.gd")
 const Fx = preload("res://fx.gd")
 const Sfx = preload("res://sfx.gd")
+const Absurd = preload("res://absurd.gd")
 
 const SPEED := 6.5
 const MAX_HP := 100
@@ -162,6 +163,7 @@ func _ready() -> void:
 	_model = Util.make_character("male", Color.WHITE, true)
 	add_child(_model)
 	_sword = Util.attach_hand(_model, Util.make_sword())
+	Absurd.add_head(_model, "cone")
 	_pistol = Util.attach_hand(_model, Util.make_pistol())
 	_pistol.visible = false
 	_gauntlets = [Util.attach_hand(_model, Util.make_gauntlet(), "hand_r"), Util.attach_hand(_model, Util.make_gauntlet(), "hand_l")]
@@ -186,6 +188,8 @@ func notify_hit(kind: String) -> void:
 # ---------------------------------------------------------------- loop
 
 func _process(delta: float) -> void:
+	var gs := 1.0 + float(mini(_combo, 8)) * 0.3 if _combo_timer > 0.0 else 1.0
+	_sword.scale = _sword.scale.lerp(Vector3(gs, gs, gs), minf(delta * 10.0, 1.0))
 	_sword.visible = style_idx == 0 and _gun_left <= 0.0
 	_pistol.visible = style_idx == 2 or _gun_left > 0.0
 	for g in _gauntlets:

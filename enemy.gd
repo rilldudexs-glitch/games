@@ -6,6 +6,7 @@ const Util = preload("res://util.gd")
 const Fx = preload("res://fx.gd")
 const Sfx = preload("res://sfx.gd")
 const Bolt = preload("res://enemy_bolt.gd")
+const Absurd = preload("res://absurd.gd")
 
 const GRAVITY := 18.0
 const LAUNCH_SPEED := 12.0
@@ -36,6 +37,18 @@ const KINDS := {
 		"hp": 25, "speed": 2.6, "damage": 10, "scale": 1.0, "armor": false,
 		"attack": "OverhandThrow", "attack_time": 0.9, "idle": "Idle", "walk": "Walk",
 		"walk_speed": 1.2, "sword": false, "range": 11.0, "cooldown": 2.6, "ranged": true,
+	},
+	"chicken": {
+		"genders": ["male", "female"], "tints": [Color(0.85, 0.75, 0.5)], "prop": "chicken",
+		"hp": 15, "speed": 6.0, "damage": 5, "scale": 0.85, "armor": false,
+		"attack": "Zombie_Scratch", "attack_time": 0.5, "idle": "Zombie_Idle", "walk": "Zombie_Walk_Fwd",
+		"walk_speed": 2.4, "sword": false, "range": 1.5, "cooldown": 0.9, "ranged": false,
+	},
+	"box": {
+		"genders": ["male"], "tints": [Color(0.6, 0.55, 0.5)], "prop": "box",
+		"hp": 60, "speed": 2.2, "damage": 12, "scale": 1.2, "armor": true,
+		"attack": "Zombie_Scratch", "attack_time": 1.0, "idle": "Zombie_Idle", "walk": "Zombie_Walk_Fwd",
+		"walk_speed": 0.8, "sword": false, "range": 1.9, "cooldown": 1.7, "ranged": false,
 	},
 	"boss": {
 		"genders": ["male"], "tints": [Color(0.5, 0.3, 0.3)],
@@ -77,6 +90,7 @@ var _attack_left := 0.0
 var _hit_pending := false
 var _stun := 0.0
 var _dead := false
+var _hat: Node3D
 
 
 func _ready() -> void:
@@ -108,6 +122,11 @@ func _ready() -> void:
 		Util.attach_hand(_model, Util.make_sword(1.2 if kind == "boss" else 0.9))
 	if kind == "boss":
 		add_to_group("boss")
+	var prop := String(cfg.get("prop", ""))
+	if prop == "" and kind != "boss" and randf() < 0.6:
+		prop = Absurd.HATS.pick_random()
+	if prop != "":
+		_hat = Absurd.add_head(_model, prop)
 	_anim = Util.find_anim_player(_model)
 	Util.play(_anim, _idle_anim)
 	_bar_bg = _make_quad(Color(0.15, 0.15, 0.15), 0)
@@ -262,6 +281,12 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 	var strong := launch or kb >= 2.5
 	Fx.spark(get_parent(), global_position + Vector3(0.0, 1.1, 0.0), Color(1.0, 0.7, 0.3), 16 if strong else 9, 6.0 if strong else 4.0)
 	Sfx.play(self, "hit_heavy" if strong else "hit", -3.0)
+	if strong:
+		Sfx.play(self, ["boing", "boing", "honk", "quack", "squeak"].pick_random(), -5.0)
+		kb *= 1.7
+	elif randf() < 0.18:
+		Sfx.play(self, "squeak", -8.0, randf_range(0.8, 1.4))
+	_squash(strong)
 	_anim.speed_scale = 1.0
 
 	var away := global_position - source
@@ -281,6 +306,8 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		Fx.spark(get_parent(), global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.4, 0.2), 28, 7.0)
 		Fx.ring(get_parent(), global_position, Color(1.0, 0.35, 0.15), 3.5 if kind == "boss" else 2.4)
 		Sfx.play(self, "death", -4.0)
+		Sfx.play(self, ["honk", "quack", "boing"].pick_random(), -4.0)
+		Absurd.pop_hat(_hat, get_parent())
 		_bar_bg.visible = false
 		_bar_fill.visible = false
 		Util.restart(_anim, "Death01")
@@ -299,3 +326,14 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		else:
 			_stun = 0.35
 			Util.restart(_anim, "Hit_Chest")
+
+
+# Gepeng-lalu-membal saat kena pukul
+func _squash(strong: bool) -> void:
+	if _model == null:
+		return
+	var s := float(KINDS[kind]["scale"])
+	var k := 0.65 if strong else 0.85
+	var tw := create_tween()
+	tw.tween_property(_model, "scale", Vector3(s * (2.0 - k), s * k, s * (2.0 - k)), 0.06)
+	tw.tween_property(_model, "scale", Vector3(s, s, s), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

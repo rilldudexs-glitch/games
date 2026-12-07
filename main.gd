@@ -293,7 +293,11 @@ func _wave_kinds(w: int) -> Array:
 	for i in n:
 		var r := randf()
 		var kind := "minion"
-		if w >= 3 and r > 0.8:
+		if w >= 2 and r > 0.88:
+			kind = "box"
+		elif w >= 1 and r > 0.78:
+			kind = "chicken"
+		elif w >= 3 and r > 0.7:
 			kind = "warrior"
 		elif w >= 2 and r > 0.65:
 			kind = "thrower"
