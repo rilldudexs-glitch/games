@@ -13,6 +13,7 @@ const MAX_REMOTE_PLAYERS := 1
 var selected_mode := "slashing_duel"
 var room_name := "Slashing World Room"
 var is_host := false
+var room_active := false
 var local_ready := false
 var players: Dictionary = {}
 
@@ -32,6 +33,7 @@ func host_room(port: int = DEFAULT_PORT, name: String = "Slashing World Room") -
 		return result
 	multiplayer.multiplayer_peer = peer
 	is_host = true
+	room_active = true
 	room_name = name.strip_edges() if not name.strip_edges().is_empty() else "Slashing World Room"
 	local_ready = true
 	players = {1: {"name": "Host", "ready": true, "peer_id": 1}}
@@ -51,6 +53,7 @@ func join_room(host_ip: String, port: int = DEFAULT_PORT) -> Error:
 		return result
 	multiplayer.multiplayer_peer = peer
 	is_host = false
+	room_active = true
 	local_ready = false
 	connection_status_changed.emit("connecting")
 	return OK
@@ -60,6 +63,7 @@ func disconnect_room() -> void:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = null
 	is_host = false
+	room_active = false
 	local_ready = false
 	players.clear()
 	lobby_changed.emit(players.duplicate(true), selected_mode)
@@ -124,7 +128,6 @@ func _on_peer_disconnected(peer_id: int) -> void:
 
 func _on_connected_to_server() -> void:
 	connection_status_changed.emit("connected")
-	request_ready.rpc_id(1, false)
 
 func _on_connection_failed() -> void:
 	connection_status_changed.emit("connection_failed")
