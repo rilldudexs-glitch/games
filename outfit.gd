@@ -73,7 +73,7 @@ static func dress(model: Node3D) -> void:
 		var cnt := 0
 		for k in 3:
 			var p := verts[index[t * 3 + k]]
-			if absf(p.x) < 0.055 and p.z > 0.0 and p.y > 0.90 and p.y < 1.5:
+			if absf(p.x) < 0.03 and p.z > 0.0 and p.y > 0.90 and p.y < 1.34:
 				cnt += 1
 		return cnt == 3
 
@@ -112,7 +112,7 @@ static func dress(model: Node3D) -> void:
 					var wx := absf(verts[i].x)
 					off = lerpf(0.075, 0.025, clampf((wx - 0.50) / 0.14, 0.0, 1.0))
 				elif dom[i].begins_with("upperarm") or dom[i].begins_with("clavicle"):
-					off = 0.085
+					off = 0.06
 				else:
 					off = 0.085 + clampf((1.12 - verts[i].y) * 0.15, 0.0, 0.05)
 			v2[i] = verts[i] + norms[i] * off
@@ -121,12 +121,36 @@ static func dress(model: Node3D) -> void:
 			v2 = _loosen(verts, v2, dom, jacket)
 		var arr := []
 		arr.resize(Mesh.ARRAY_MAX)
-		arr[Mesh.ARRAY_VERTEX] = v2
-		arr[Mesh.ARRAY_NORMAL] = norms
-		arr[Mesh.ARRAY_COLOR] = cols
-		arr[Mesh.ARRAY_BONES] = bones
-		arr[Mesh.ARRAY_WEIGHTS] = weights
-		arr[Mesh.ARRAY_INDEX] = idx
+		if int(L["col"]) == 0:
+			# jaket: simpul dipisah per segitiga supaya warna krem bertepi tegas
+			var fv := PackedVector3Array(); var fn := PackedVector3Array()
+			var fc := PackedColorArray(); var fb := PackedInt32Array(); var fw := PackedFloat32Array()
+			for k in idx.size():
+				var vi := idx[k]
+				fv.append(v2[vi]); fn.append(norms[vi])
+				for j in 4:
+					fb.append(bones[vi * 4 + j]); fw.append(weights[vi * 4 + j])
+			for t in idx.size() / 3:
+				var c := (verts[idx[t * 3]] + verts[idx[t * 3 + 1]] + verts[idx[t * 3 + 2]]) / 3.0
+				var col := BROWN
+				if absf(c.x) < 0.075 and c.z > 0.0 and c.y > 0.95 and absf(verts[idx[t * 3]].x) < 0.11 and absf(verts[idx[t * 3 + 1]].x) < 0.11 and absf(verts[idx[t * 3 + 2]].x) < 0.11:
+					col = CREAM
+				elif dom[idx[t * 3]].begins_with("lowerarm") and absf(c.x) > 0.60:
+					col = CREAM
+				for j in 3:
+					fc.append(col)
+			arr[Mesh.ARRAY_VERTEX] = fv
+			arr[Mesh.ARRAY_NORMAL] = fn
+			arr[Mesh.ARRAY_COLOR] = fc
+			arr[Mesh.ARRAY_BONES] = fb
+			arr[Mesh.ARRAY_WEIGHTS] = fw
+		else:
+			arr[Mesh.ARRAY_VERTEX] = v2
+			arr[Mesh.ARRAY_NORMAL] = norms
+			arr[Mesh.ARRAY_COLOR] = cols
+			arr[Mesh.ARRAY_BONES] = bones
+			arr[Mesh.ARRAY_WEIGHTS] = weights
+			arr[Mesh.ARRAY_INDEX] = idx
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true
@@ -362,7 +386,7 @@ static func _loosen(orig: PackedVector3Array, cur: PackedVector3Array, dom: Arra
 		var zc: float = (e[2] + e[3]) * 0.5
 		var wx := absf(p.x)
 		# lengan atas longgar, lengan bawah menyempit ke manset
-		var m := lerpf(0.075, 0.03, clampf((wx - 0.42) / 0.22, 0.0, 1.0))
+		var m := lerpf(0.05, 0.03, clampf((wx - 0.42) / 0.22, 0.0, 1.0))
 		var ry := maxf((e[1] - e[0]) * 0.5 + m, 0.03)
 		var rz := maxf((e[3] - e[2]) * 0.5 + m, 0.03)
 		var dy := p.y - yc
@@ -418,7 +442,7 @@ static func _color(kind: int, p: Vector3, bone: String) -> Color:
 			# jaket coklat; bulu krem di manset, ujung bawah, dan tepi depan
 			if bone.begins_with("lowerarm") and absf(p.x) > 0.60:
 				return CREAM
-			if absf(p.x) < 0.10 and p.z > 0.0 and p.y > 0.95:
+			if absf(p.x) < 0.13 and p.z > 0.0 and p.y > 0.95:
 				return CREAM
 			return BROWN
 		1:
