@@ -16,7 +16,7 @@ const MODES := [
 	{"id":"boss_hunter","name":"Boss Hunter","category":"Co-op","players":2,"duration":300,"description":"Team up and defeat a boss with shared lives and a shared objective.","objective":"team_boss_clear","network_required":true},
 	{"id":"survival_coop","name":"Survival Co-op","category":"Co-op","players":2,"duration":300,"description":"Stay alive together for as long as possible against increasing pressure.","objective":"team_survival_time","network_required":true},
 	{"id":"target_practice","name":"Target Practice","category":"Challenge","players":2,"duration":60,"description":"Compete for accuracy, target streaks and time bonuses.","objective":"highest_score","network_required":true},
-	{"id":"race_arena","name":"Race Arena","category":"Challenge","players":2,"duration":120,"description":"Race through checkpoints and arena obstacles.","objective":"fastest_finish","network_required":true},
+	{"id":"obstacle_race","name":"Obstacle Race","category":"Challenge","players":2,"duration":180,"description":"Race to the finish through moving platforms, traps, collapsing paths and other chaotic obstacles. First across the finish line wins.","objective":"fastest_finish","network_required":true},
 	{"id":"death_roulette","name":"Death Roulette","category":"Chaos","players":2,"duration":150,"description":"Each round receives a random challenge rule. Win the most rounds.","objective":"round_wins","network_required":true}
 ]
 
