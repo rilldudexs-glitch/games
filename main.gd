@@ -249,8 +249,11 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 	_mode_time += delta
 	_update_mode_label()
-	if _solo_mode in ["time_attack", "kill_rush"] and _mode_time >= 180.0:
-		_finish_solo_mode(false, "Target belum tercapai.")
+	if _solo_mode == "time_attack" and _mode_time >= 180.0:
+		_finish_solo_mode(true, "Time Attack selesai. Total kill: %d" % _mode_kills)
+		return
+	if _solo_mode == "kill_rush" and _mode_time >= 180.0:
+		_finish_solo_mode(false, "Target 30 kill belum tercapai.")
 		return
 	if _solo_mode == "training":
 		_spawn_timer += delta
