@@ -153,7 +153,7 @@ func _start_solo_mode(mode_id: String) -> void:
 	_bosses = 0
 	_game_active = true
 	get_tree().paused = false
-	var menu := get_node_or_null("SoloModeMenu")
+	var menu := get_tree().root.find_child("SoloModeMenu", true, false)
 	if menu != null:
 		menu.queue_free()
 	_update_mode_label()
