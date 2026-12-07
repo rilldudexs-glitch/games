@@ -144,7 +144,7 @@ static func _add_collar(sk: Skeleton3D) -> void:
 	rng.seed = 11
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tufts := 340
+	var tufts := 1100
 	for i in tufts:
 		var ang := rng.randf() * TAU
 		var back := (1.0 - cos(ang)) * 0.5   # 0 depan, 1 belakang
@@ -152,11 +152,11 @@ static func _add_collar(sk: Skeleton3D) -> void:
 		if back < 0.12:
 			continue
 		var out := Vector3(sin(ang), 0.0, cos(ang))
-		var r := rng.randf_range(0.072, 0.10) + 0.012 * back
+		var r := rng.randf_range(0.075, 0.10) + 0.012 * back
 		var base := center + out * r + Vector3(0, rng.randf_range(-0.02, 0.035) + 0.01 * back, 0)
-		var dir := (out * rng.randf_range(0.35, 0.8) + Vector3(0, rng.randf_range(0.6, 1.0), 0) + Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))).normalized()
-		var length := rng.randf_range(0.045, 0.085) * (0.55 + 0.45 * back)
-		var w := rng.randf_range(0.011, 0.018)
+		var dir := (out * rng.randf_range(0.6, 1.0) + Vector3(0, rng.randf_range(0.5, 0.8), 0) + Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.15, 0.15))).normalized()
+		var length := rng.randf_range(0.028, 0.05) * (0.6 + 0.4 * back)
+		var w := rng.randf_range(0.006, 0.010)
 		var u := dir.cross(Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))).normalized()
 		var v := dir.cross(u)
 		var p0 := base + u * w
@@ -164,9 +164,9 @@ static func _add_collar(sk: Skeleton3D) -> void:
 		var p2 := base + (-u * 0.5 - v * 0.87) * w
 		var tip := base + dir * length
 		# warna: pangkal lebih gelap, ujung krem terang, tiap helai sedikit beda
-		var shade := rng.randf_range(0.82, 1.08)
-		var c_base := Color(0.55, 0.47, 0.34) * shade
-		var c_tip := CREAM.lightened(0.05) * shade
+		var shade := rng.randf_range(0.9, 1.05)
+		var c_base := Color(0.66, 0.58, 0.44) * shade
+		var c_tip := CREAM * shade
 		c_base.a = 1.0
 		c_tip.a = 1.0
 		for tri in [[p0, p1], [p1, p2], [p2, p0]]:
@@ -190,7 +190,7 @@ static func _add_collar(sk: Skeleton3D) -> void:
 	torus.rings = 20
 	torus.ring_segments = 6
 	var tmat := StandardMaterial3D.new()
-	tmat.albedo_color = Color(0.5, 0.43, 0.31)
+	tmat.albedo_color = Color(0.62, 0.54, 0.41)
 	tmat.roughness = 1.0
 	var tm := MeshInstance3D.new()
 	tm.mesh = torus
