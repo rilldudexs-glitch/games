@@ -106,16 +106,19 @@ static func dress(model: Node3D) -> void:
 			if int(L["col"]) == 2 and dom[i].begins_with("thigh") and absf(norms[i].x) > 0.55 and verts[i].y > 0.48 and verts[i].y < 0.78:
 				off += 0.028
 				col = PANTS.lightened(0.07)
-			# jaket longgar: lebih tebal di dada/lengan atas, melebar ke bawah
+			# jaket longgar: jauh dari badan, nanti dihaluskan supaya otot tidak tercetak
 			if int(L["col"]) == 0:
 				if dom[i].begins_with("lowerarm"):
-					off = 0.034
+					var wx := absf(verts[i].x)
+					off = lerpf(0.075, 0.025, clampf((wx - 0.50) / 0.14, 0.0, 1.0))
 				elif dom[i].begins_with("upperarm") or dom[i].begins_with("clavicle"):
-					off = 0.052
+					off = 0.085
 				else:
-					off = 0.050 + clampf((1.12 - verts[i].y) * 0.12, 0.0, 0.04)
+					off = 0.085 + clampf((1.12 - verts[i].y) * 0.15, 0.0, 0.05)
 			v2[i] = verts[i] + norms[i] * off
 			cols[i] = col
+		if int(L["col"]) == 0:
+			v2 = _loosen(verts, v2, dom, jacket)
 		var arr := []
 		arr.resize(Mesh.ARRAY_MAX)
 		arr[Mesh.ARRAY_VERTEX] = v2
@@ -286,6 +289,127 @@ static func _add_collar(sk: Skeleton3D) -> void:
 	tm.material_override = tmat
 	tm.transform = Transform3D(inv.basis, inv * center) * Transform3D(Basis().scaled(Vector3(1, 0.7, 1)), Vector3.ZERO)
 	ba.add_child(tm)
+
+
+# Jaket longgar: badan dan lengan diproyeksikan ke tabung/elips halus di sekitar tubuh,
+# jadi otot tidak tercetak. Tiap tinggi (badan) atau jarak (lengan) punya ukuran sendiri.
+static func _loosen(orig: PackedVector3Array, cur: PackedVector3Array, dom: Array[String], sel: PackedByteArray) -> PackedVector3Array:
+	var out := cur.duplicate()
+	var step := 0.03
+	# --- badan: bin menurut y ---
+	var tmin := {}   # bin -> [xmax, zmax, zmin]
+	for i in orig.size():
+		if sel[i] == 0 or _is_arm(dom[i]):
+			continue
+		var p := orig[i]
+		var bi := int(floorf(p.y / step))
+		if not tmin.has(bi):
+			tmin[bi] = [absf(p.x), p.z, p.z]
+		else:
+			var e: Array = tmin[bi]
+			e[0] = maxf(e[0], absf(p.x))
+			e[1] = maxf(e[1], p.z)
+			e[2] = minf(e[2], p.z)
+	var torso := _smooth_bins(tmin, 3)
+	for i in orig.size():
+		if sel[i] == 0 or _is_arm(dom[i]):
+			continue
+		var p := orig[i]
+		var bi := int(floorf(p.y / step))
+		if not torso.has(bi):
+			continue
+		var e: Array = torso[bi]
+		var flare := clampf((1.12 - p.y) * 0.15, 0.0, 0.05)
+		var m := 0.075 + flare
+		var a := maxf(e[0] + m, 0.05)
+		var zc: float = (e[1] + e[2]) * 0.5
+		var zh := maxf((e[1] - e[2]) * 0.5 + m, 0.05)
+		var dx := p.x
+		var dz := p.z - zc
+		var rv := sqrt((dx / a) * (dx / a) + (dz / zh) * (dz / zh))
+		if rv < 0.25:
+			continue
+		# arahkan ke elips; titik yang sudah di luar elips tetap di luar
+		var f := 1.0 / rv
+		var tgt := Vector3(dx * f, p.y, zc + dz * f)
+		out[i] = tgt
+	# --- lengan: bin menurut |x| per sisi ---
+	var armb := {}   # (sisi*100 + bin) -> [ymin, ymax, zmin, zmax]
+	var bin_x := 0.04
+	for i in orig.size():
+		if sel[i] == 0 or not _is_arm(dom[i]):
+			continue
+		var p := orig[i]
+		var key := (1 if p.x >= 0.0 else -1) * 1000 + int(floorf(absf(p.x) / bin_x))
+		if not armb.has(key):
+			armb[key] = [p.y, p.y, p.z, p.z]
+		else:
+			var e: Array = armb[key]
+			e[0] = minf(e[0], p.y)
+			e[1] = maxf(e[1], p.y)
+			e[2] = minf(e[2], p.z)
+			e[3] = maxf(e[3], p.z)
+	var armsm := _smooth_arm(armb, 2)
+	for i in orig.size():
+		if sel[i] == 0 or not _is_arm(dom[i]):
+			continue
+		var p := orig[i]
+		var key := (1 if p.x >= 0.0 else -1) * 1000 + int(floorf(absf(p.x) / bin_x))
+		if not armsm.has(key):
+			continue
+		var e: Array = armsm[key]
+		var yc: float = (e[0] + e[1]) * 0.5
+		var zc: float = (e[2] + e[3]) * 0.5
+		var wx := absf(p.x)
+		# lengan atas longgar, lengan bawah menyempit ke manset
+		var m := lerpf(0.075, 0.03, clampf((wx - 0.42) / 0.22, 0.0, 1.0))
+		var ry := maxf((e[1] - e[0]) * 0.5 + m, 0.03)
+		var rz := maxf((e[3] - e[2]) * 0.5 + m, 0.03)
+		var dy := p.y - yc
+		var dz := p.z - zc
+		var rv := sqrt((dy / ry) * (dy / ry) + (dz / rz) * (dz / rz))
+		if rv < 0.25:
+			continue
+		var f := 1.0 / rv
+		out[i] = Vector3(p.x, yc + dy * f, zc + dz * f)
+	return out
+
+
+static func _is_arm(b: String) -> bool:
+	return b.begins_with("upperarm") or b.begins_with("lowerarm")
+
+
+static func _smooth_bins(d: Dictionary, w: int) -> Dictionary:
+	var res := {}
+	for k in d.keys():
+		var sx := 0.0
+		var sz1 := 0.0
+		var sz2 := 0.0
+		var c := 0
+		for o in range(-w, w + 1):
+			if d.has(k + o):
+				var e: Array = d[k + o]
+				sx += e[0]
+				sz1 += e[1]
+				sz2 += e[2]
+				c += 1
+		res[k] = [sx / c, sz1 / c, sz2 / c]
+	return res
+
+
+static func _smooth_arm(d: Dictionary, w: int) -> Dictionary:
+	var res := {}
+	for k in d.keys():
+		var acc := [0.0, 0.0, 0.0, 0.0]
+		var c := 0
+		for o in range(-w, w + 1):
+			if d.has(k + o):
+				var e: Array = d[k + o]
+				for j in 4:
+					acc[j] += e[j]
+				c += 1
+		res[k] = [acc[0] / c, acc[1] / c, acc[2] / c, acc[3] / c]
+	return res
 
 
 static func _color(kind: int, p: Vector3, bone: String) -> Color:
