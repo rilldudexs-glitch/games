@@ -145,12 +145,21 @@ func _add_mode_button(parent: VBoxContainer, title: String, mode_id: String, des
 
 
 func _start_solo_mode(mode_id: String) -> void:
+	_game_active = false
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		enemy.queue_free()
+	for boss in get_tree().get_nodes_in_group("boss"):
+		boss.queue_free()
+	await get_tree().process_frame
 	_solo_mode = mode_id
 	_mode_time = 0.0
 	_mode_kills = 0
 	_boss_kills = 0
 	_kills = 0
 	_bosses = 0
+	_spawn_timer = 0.0
+	_player.hp = _player.max_hp
+	_player.position = Vector3.ZERO
 	_game_active = true
 	get_tree().paused = false
 	var menu := get_tree().root.find_child("SoloModeMenu", true, false)
