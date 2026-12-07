@@ -2,11 +2,12 @@ extends RefCounted
 # Pakaian dibuat dari mesh badan itu sendiri: segitiga tiap bagian disalin,
 # digeser sedikit keluar (searah normal), diberi warna. Ikut tulang, jadi ikut animasi.
 
-const BROWN := Color(0.30, 0.17, 0.08)
+const BROWN := Color(0.36, 0.15, 0.09)
 const CREAM := Color(0.86, 0.80, 0.66)
-const SHIRT := Color(0.26, 0.28, 0.32)
-const PANTS := Color(0.20, 0.21, 0.19)
-const BOOT := Color(0.07, 0.05, 0.04)
+const SHIRT := Color(0.32, 0.06, 0.09)
+const PANTS := Color(0.07, 0.07, 0.08)
+const METAL := Color(0.55, 0.56, 0.60)
+const BOOT := Color(0.045, 0.045, 0.05)
 
 const SPINE := ["spine_01", "spine_02", "spine_03"]
 const ARM := ["clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r"]
@@ -72,12 +73,12 @@ static func dress(model: Node3D) -> void:
 		var cnt := 0
 		for k in 3:
 			var p := verts[index[t * 3 + k]]
-			if absf(p.x) < 0.045 and p.z > 0.0 and p.y > 0.95 and p.y < 1.5:
+			if absf(p.x) < 0.055 and p.z > 0.0 and p.y > 0.90 and p.y < 1.5:
 				cnt += 1
 		return cnt == 3
 
 	var layers := [
-		{"sel": jacket, "off": 0.020, "col": 0, "skip_front": true},
+		{"sel": jacket, "off": 0.040, "col": 0, "skip_front": true},
 		{"sel": shirt, "off": 0.008, "col": 1},
 		{"sel": pants, "off": 0.022, "col": 2},
 		{"sel": boots, "off": 0.016, "col": 3},
@@ -104,7 +105,15 @@ static func dress(model: Node3D) -> void:
 			# kantong cargo: tonjolan di sisi paha
 			if int(L["col"]) == 2 and dom[i].begins_with("thigh") and absf(norms[i].x) > 0.55 and verts[i].y > 0.48 and verts[i].y < 0.78:
 				off += 0.028
-				col = PANTS.darkened(0.25)
+				col = PANTS.lightened(0.07)
+			# jaket longgar: lebih tebal di dada/lengan atas, melebar ke bawah
+			if int(L["col"]) == 0:
+				if dom[i].begins_with("lowerarm"):
+					off = 0.034
+				elif dom[i].begins_with("upperarm") or dom[i].begins_with("clavicle"):
+					off = 0.052
+				else:
+					off = 0.050 + clampf((1.12 - verts[i].y) * 0.12, 0.0, 0.04)
 			v2[i] = verts[i] + norms[i] * off
 			cols[i] = col
 		var arr := []
@@ -126,6 +135,86 @@ static func dress(model: Node3D) -> void:
 	cloth.mesh = out
 	body.get_parent().add_child(cloth)
 	_add_collar(sk)
+	_add_flaps(sk, verts, dom)
+
+
+# Tiga segitiga kain menjuntai di pinggang jaket: kiri, kanan, belakang
+static func _add_flaps(sk: Skeleton3D, verts: PackedVector3Array, dom: Array[String]) -> void:
+	var pelvis := sk.find_bone("pelvis")
+	if pelvis < 0:
+		return
+	# ukur lebar dan kedalaman badan di tinggi pinggang
+	var half_w := 0.0
+	var back_z := 0.0
+	var mid_z := 0.0
+	var cnt := 0
+	for i in verts.size():
+		var p := verts[i]
+		if p.y > 0.88 and p.y < 0.96 and not ARM.has(dom[i]) and not dom[i].begins_with("thigh"):
+			half_w = maxf(half_w, absf(p.x))
+			back_z = minf(back_z, p.z)
+			mid_z += p.z
+			cnt += 1
+	if cnt > 0:
+		mid_z /= float(cnt)
+	var pad := 0.06
+	var top := 1.0
+	var inv := sk.get_bone_global_rest(pelvis).affine_inverse()
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "pelvis"
+	sk.add_child(ba)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# (pusat atas, arah lebar, arah keluar)
+	var flaps := [
+		[Vector3(-(half_w + pad), top, mid_z), Vector3(0, 0, 1), Vector3(-1, 0, 0)],
+		[Vector3(half_w + pad, top, mid_z), Vector3(0, 0, 1), Vector3(1, 0, 0)],
+		[Vector3(0, top, back_z - pad), Vector3(1, 0, 0), Vector3(0, 0, -1)],
+	]
+	for f in flaps:
+		var c: Vector3 = f[0]
+		var wd: Vector3 = f[1]
+		var ot: Vector3 = f[2]
+		var hw := 0.125
+		var drop := 0.40
+		var a := c - wd * hw
+		var b := c + wd * hw
+		var tip := c + Vector3(0, -drop, 0) + ot * 0.09
+		# krem (lebih besar) di belakang, coklat sedikit lebih kecil di depannya
+		_tri(st, a, b, tip, CREAM, Vector3.ZERO)
+		var ctr := (a + b + tip) / 3.0
+		var k := 0.78
+		var a2 := ctr + (a - ctr) * k
+		var b2 := ctr + (b - ctr) * k
+		var t2 := ctr + (tip - ctr) * k
+		_tri(st, a2, b2, t2, BROWN, ot * 0.004)
+		_tri(st, a2, b2, t2, BROWN, -ot * 0.004)
+	st.generate_normals()
+	var mesh := st.commit()
+	var arrays := mesh.surface_get_arrays(0)
+	var vv: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in vv.size():
+		vv[i] = inv * vv[i]
+	arrays[Mesh.ARRAY_VERTEX] = vv
+	var m2 := ArrayMesh.new()
+	m2.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.mesh = m2
+	mi.material_override = mat
+	ba.add_child(mi)
+
+
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color, shift: Vector3) -> void:
+	st.set_color(col)
+	st.add_vertex(a + shift)
+	st.set_color(col)
+	st.add_vertex(b + shift)
+	st.set_color(col)
+	st.add_vertex(c + shift)
 
 
 # Kerah bulu: ratusan helai bulu runcing di pangkal leher, menempel ke tulang punggung atas
@@ -205,8 +294,6 @@ static func _color(kind: int, p: Vector3, bone: String) -> Color:
 			# jaket coklat; bulu krem di manset, ujung bawah, dan tepi depan
 			if bone.begins_with("lowerarm") and absf(p.x) > 0.60:
 				return CREAM
-			if p.y < 1.00:
-				return CREAM
 			if absf(p.x) < 0.10 and p.z > 0.0 and p.y > 0.95:
 				return CREAM
 			return BROWN
@@ -215,6 +302,9 @@ static func _color(kind: int, p: Vector3, bone: String) -> Color:
 		2:
 			return PANTS
 		3:
+			# tali logam di boots
+			if p.y > 0.30 and p.y < 0.335:
+				return METAL
 			return BOOT
 		_:
 			return CREAM
