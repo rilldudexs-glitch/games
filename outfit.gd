@@ -153,8 +153,10 @@ static func _add_collar(sk: Skeleton3D) -> void:
 	for i in count:
 		var ang := TAU * float(i) / float(count)
 		var back := (1.0 - cos(ang)) * 0.5   # 0 di depan (+Z), 1 di belakang
-		var r := 0.085 + 0.012 * back
-		var size := 0.075 + 0.045 * back + rng.randf_range(-0.008, 0.008)
+		if back < 0.1:
+			continue   # depan dibiarkan terbuka
+		var r := 0.082 + 0.014 * back
+		var size := 0.048 + 0.075 * back + rng.randf_range(-0.006, 0.006)
 		var p := center + Vector3(sin(ang) * r, 0.0 + 0.012 * back, cos(ang) * r)
 		var mi := MeshInstance3D.new()
 		mi.mesh = sm
