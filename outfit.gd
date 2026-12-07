@@ -81,7 +81,6 @@ static func dress(model: Node3D) -> void:
 		{"sel": shirt, "off": 0.008, "col": 1},
 		{"sel": pants, "off": 0.022, "col": 2},
 		{"sel": boots, "off": 0.016, "col": 3},
-		{"sel": collar, "off": 0.05, "col": 4},
 	]
 	var out := ArrayMesh.new()
 	for L in layers:
@@ -126,6 +125,43 @@ static func dress(model: Node3D) -> void:
 	cloth.name = "Pakaian"
 	cloth.mesh = out
 	body.get_parent().add_child(cloth)
+	_add_collar(sk)
+
+
+# Kerah bulu: cincin gumpalan krem di pangkal leher, menempel ke tulang punggung atas
+static func _add_collar(sk: Skeleton3D) -> void:
+	var neck := sk.find_bone("neck_01")
+	var spine := sk.find_bone("spine_03")
+	if neck < 0 or spine < 0:
+		return
+	var center := sk.get_bone_global_rest(neck).origin + Vector3(0, 0.005, 0.0)
+	var inv := sk.get_bone_global_rest(spine).affine_inverse()
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "spine_03"
+	sk.add_child(ba)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = CREAM
+	mat.roughness = 1.0
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 8
+	sm.rings = 4
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var count := 16
+	for i in count:
+		var ang := TAU * float(i) / float(count)
+		var back := (1.0 - cos(ang)) * 0.5   # 0 di depan (+Z), 1 di belakang
+		var r := 0.085 + 0.012 * back
+		var size := 0.075 + 0.045 * back + rng.randf_range(-0.008, 0.008)
+		var p := center + Vector3(sin(ang) * r, 0.0 + 0.012 * back, cos(ang) * r)
+		var mi := MeshInstance3D.new()
+		mi.mesh = sm
+		mi.material_override = mat
+		mi.position = inv * p
+		mi.scale = Vector3(size, size * 0.8, size)
+		ba.add_child(mi)
 
 
 static func _color(kind: int, p: Vector3, bone: String) -> Color:
