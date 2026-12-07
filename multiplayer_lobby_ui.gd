@@ -71,7 +71,7 @@ func _build_ui() -> void:
 	_mode = OptionButton.new()
 	for item in Catalog.all_modes():
 		_mode.add_item("%s — %s" % [item.name, item.category])
-		_mode.set_item_metadata(_mode.item_count - 1, item.id)
+		_mode.set_item_metadata(_mode.get_item_count() - 1, item.id)
 	_mode.item_selected.connect(_on_mode_selected)
 	column.add_child(_mode)
 
@@ -154,7 +154,7 @@ func _on_lobby_changed(snapshot: Dictionary, mode_id: String) -> void:
 		var ready_text := "READY" if bool(player.get("ready", false)) else "NOT READY"
 		lines.append("• %s — %s" % [String(player.get("name", "Player")), ready_text])
 	_players.text = "\n".join(lines)
-	for i in _mode.item_count:
+	for i in _mode.get_item_count():
 		if String(_mode.get_item_metadata(i)) == mode_id:
 			_mode.select(i)
 			break
@@ -165,7 +165,7 @@ func _on_match_requested(mode_id: String) -> void:
 	_status.text = "Mode selected: %s. Connect this signal to the match scene." % mode_id.replace("_", " ").capitalize()
 
 func _refresh_buttons() -> void:
-	var connected := multiplayer.multiplayer_peer != null
+	var connected := lobby.room_active
 	_ready_button.disabled = not connected
 	_start_button.disabled = not lobby.is_host or lobby.players.size() < 2
 	_mode.disabled = not lobby.is_host
