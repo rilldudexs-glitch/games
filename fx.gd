@@ -138,3 +138,9 @@ static func flame(parent: Node, pos: Vector3, color: Color = Color(1.0, 0.55, 0.
 	p.global_position = pos
 	p.emitting = true
 	parent.get_tree().create_timer(1.0).timeout.connect(p.queue_free)
+
+
+# Ledakan confetti warna-warni
+static func confetti(parent: Node, pos: Vector3) -> void:
+	for c in [Color(1, 0.2, 0.3), Color(0.2, 0.8, 1), Color(1, 0.9, 0.1), Color(0.4, 1, 0.3), Color(1, 0.4, 0.9)]:
+		spark(parent, pos, c, 10, randf_range(6.0, 10.0))

@@ -82,7 +82,7 @@ static func make_prop(kind: String) -> Node3D:
 
 
 # Pasang ke tulang kepala; kembalikan nodenya (atau null)
-static func add_head(model: Node3D, kind: String) -> Node3D:
+static func add_head(model: Node3D, kind: String, lift: float = 0.0, big: float = 1.0) -> Node3D:
 	var found := model.find_children("*", "Skeleton3D", true, false)
 	if found.is_empty():
 		return null
@@ -98,6 +98,8 @@ static func add_head(model: Node3D, kind: String) -> Node3D:
 	att.bone_name = bone
 	sk.add_child(att)
 	var prop := make_prop(kind)
+	prop.position.y = lift
+	prop.scale = Vector3(big, big, big)
 	att.add_child(prop)
 	return att
 
@@ -107,6 +109,8 @@ static func pop_hat(att: Node3D, world: Node) -> void:
 	if att == null or not is_instance_valid(att) or att.get_child_count() == 0:
 		return
 	var prop := att.get_child(0)
+	if prop == null:
+		return
 	var gt := (prop as Node3D).global_transform
 	att.remove_child(prop)
 	world.add_child(prop)

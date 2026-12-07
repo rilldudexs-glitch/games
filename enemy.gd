@@ -90,7 +90,12 @@ var _attack_left := 0.0
 var _hit_pending := false
 var _stun := 0.0
 var _dead := false
-var _hat: Node3D
+var _hats: Array = []
+var _fly := Vector3.ZERO
+var _bowl_cd := 0.0
+var _base_scale := 1.0
+static var ev := ""
+const WORDS := ["BONK!", "WKWK", "DUAR!", "AWOK", "BOING!", "CIAKK", "YAHAHA", "PLAK!", "HONK!", "ANJAY"]
 
 
 func _ready() -> void:
@@ -102,6 +107,13 @@ func _ready() -> void:
 	_damage = int(cfg["damage"])
 	_armor = bool(cfg["armor"])
 	var s := float(cfg["scale"])
+	if ev == "giant" and kind != "boss":
+		s *= 1.5
+		max_hp = int(max_hp * 1.5)
+		hp = max_hp
+	elif ev == "mini" and kind != "boss":
+		s *= 0.6
+	_base_scale = s
 	_bar_y = 2.1 * s + (0.3 if kind == "boss" else 0.0)
 
 	_attack_anim = String(cfg["attack"])
@@ -123,10 +135,24 @@ func _ready() -> void:
 	if kind == "boss":
 		add_to_group("boss")
 	var prop := String(cfg.get("prop", ""))
-	if prop == "" and kind != "boss" and randf() < 0.6:
+	if kind == "boss":
+		prop = "chicken"
+	if prop == "" and randf() < 0.6:
 		prop = Absurd.HATS.pick_random()
 	if prop != "":
-		_hat = Absurd.add_head(_model, prop)
+		var big := 1.5 if kind == "boss" else 1.0
+		var n := 1
+		if ev == "hats":
+			n = 3
+		elif randf() < 0.3:
+			n = 2
+		var lift := 0.0
+		for i in n:
+			var kk: String = prop if i == 0 else String(Absurd.HATS.pick_random())
+			var h := Absurd.add_head(_model, kk, lift, big)
+			if h != null:
+				_hats.append(h)
+			lift += 0.55 * big
 	_anim = Util.find_anim_player(_model)
 	Util.play(_anim, _idle_anim)
 	_bar_bg = _make_quad(Color(0.15, 0.15, 0.15), 0)
@@ -179,9 +205,23 @@ func _popup(amount: int) -> void:
 
 
 func _apply_air(delta: float) -> void:
+	_bowl_cd = maxf(_bowl_cd - delta, 0.0)
+	if _fly.length() > 1.0:
+		position += _fly * delta
+		position.x = clampf(position.x, -28.0, 28.0)
+		position.z = clampf(position.z, -28.0, 28.0)
+		_fly *= maxf(1.0 - 2.2 * delta, 0.0)
+		# bowling: menabrak musuh lain
+		if _bowl_cd <= 0.0:
+			for o in get_tree().get_nodes_in_group("enemies"):
+				if o != self and is_instance_valid(o) and o.global_position.distance_to(global_position) < 1.4:
+					_bowl_cd = 0.5
+					o.take_damage(12, global_position, 2.8, true)
+					_fly *= 0.6
+					break
 	if not _air:
 		return
-	_vy -= GRAVITY * delta
+	_vy -= GRAVITY * (0.3 if ev == "gravity" else 1.0) * delta
 	position.y += _vy * delta
 	if position.y <= 0.0:
 		position.y = 0.0
@@ -284,9 +324,14 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 	if strong:
 		Sfx.play(self, ["boing", "boing", "honk", "quack", "squeak"].pick_random(), -5.0)
 		kb *= 1.7
+		var dir := global_position - source
+		dir.y = 0.0
+		if dir.length() > 0.01:
+			_fly = dir.normalized() * 13.0
 	elif randf() < 0.18:
 		Sfx.play(self, "squeak", -8.0, randf_range(0.8, 1.4))
 	_squash(strong)
+	_word(strong)
 	_anim.speed_scale = 1.0
 
 	var away := global_position - source
@@ -307,7 +352,10 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		Fx.ring(get_parent(), global_position, Color(1.0, 0.35, 0.15), 3.5 if kind == "boss" else 2.4)
 		Sfx.play(self, "death", -4.0)
 		Sfx.play(self, ["honk", "quack", "boing"].pick_random(), -4.0)
-		Absurd.pop_hat(_hat, get_parent())
+		for h in _hats:
+			Absurd.pop_hat(h, get_parent())
+		if kind == "chicken" or kind == "box" or kind == "boss" or randf() < 0.3:
+			Fx.confetti(get_parent(), global_position + Vector3(0, 1.0, 0))
 		_bar_bg.visible = false
 		_bar_fill.visible = false
 		Util.restart(_anim, "Death01")
@@ -332,8 +380,31 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 func _squash(strong: bool) -> void:
 	if _model == null:
 		return
-	var s := float(KINDS[kind]["scale"])
+	var s := _base_scale
 	var k := 0.65 if strong else 0.85
 	var tw := create_tween()
 	tw.tween_property(_model, "scale", Vector3(s * (2.0 - k), s * k, s * (2.0 - k)), 0.06)
 	tw.tween_property(_model, "scale", Vector3(s, s, s), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+# Tulisan konyol saat kena pukul
+func _word(strong: bool) -> void:
+	var parent := get_parent()
+	if parent == null or (not strong and randf() > 0.4):
+		return
+	var label := Label3D.new()
+	label.text = String(WORDS.pick_random())
+	label.font_size = 140 if strong else 96
+	label.pixel_size = 0.01
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.modulate = Color.from_hsv(randf(), 0.85, 1.0)
+	label.outline_size = 24
+	label.outline_modulate = Color(0, 0, 0)
+	parent.add_child(label)
+	label.global_position = global_position + Vector3(randf_range(-0.6, 0.6), _bar_y + 0.3, 0.0)
+	label.rotation.z = randf_range(-0.4, 0.4)
+	var tw := label.create_tween()
+	tw.tween_property(label, "position:y", label.position.y + 1.4, 0.7)
+	tw.parallel().tween_property(label, "modulate:a", 0.0, 0.7)
+	tw.tween_callback(label.queue_free)

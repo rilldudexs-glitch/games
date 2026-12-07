@@ -220,12 +220,25 @@ func _on_perfect_dodge() -> void:
 
 func _on_enemy_killed(enemy) -> void:
 	_kills += 1
+	if _kills % 8 == 0:
+		_boom()
 	if enemy.kind == "boss":
 		_shake = 0.8
 	_style.register("kill", 14.0)
 	_player.heal(4)
 	var mult := maxi(_style.rank_index(), 0) + 1
 	_score += (500 if enemy.kind == "boss" else 100) * mult
+
+
+# Ledakan besar tiap 8 kill: semua musuh di sekitar terlempar
+func _boom() -> void:
+	_shake = 0.9
+	Fx.ring(self, _player.global_position, Color(1.0, 0.8, 0.2), 9.0)
+	Fx.confetti(self, _player.global_position + Vector3(0, 1.2, 0))
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and e.global_position.distance_to(_player.global_position) < 9.0:
+			e.take_damage(10, _player.global_position, 3.0, true)
+	_show_banner("LEDAKAN!!!", 1.2)
 
 
 func _on_player_died() -> void:
@@ -264,7 +277,17 @@ func _next_wave() -> void:
 	_wave += 1
 	_wave_gap = 2.5
 	_hp_mult = 1.0 + 0.12 * float(_wave - 1)
-	_show_banner("GELOMBANG %d" % _wave, 2.4)
+	Enemy.ev = ""
+	var title := "GELOMBANG %d" % _wave
+	if _wave >= 2 and randf() < 0.6:
+		var evs := {
+			"gravity": "GRAVITASI RENDAH", "giant": "MUSUH RAKSASA", "mini": "MUSUH MINI",
+			"hats": "BANJIR TOPI", "rain": "HUJAN AYAM",
+		}
+		var key: String = evs.keys().pick_random()
+		Enemy.ev = key
+		title += "\n" + String(evs[key])
+	_show_banner(title, 3.0)
 
 
 func _begin_wave() -> void:
@@ -304,6 +327,9 @@ func _wave_kinds(w: int) -> Array:
 		elif w >= 2 and r > 0.45:
 			kind = "runner"
 		list.append(kind)
+	if Enemy.ev == "rain":
+		for i in 8:
+			list.append("chicken")
 	if w % 4 == 0:
 		list.resize(maxi(n / 2, 4))
 		list.insert(maxi(list.size() / 2, 1), "boss")
