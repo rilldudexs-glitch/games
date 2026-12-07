@@ -1,5 +1,6 @@
 extends RefCounted
 # Fungsi bantu untuk model 3D dan animasi (karakter Quaternius, CC0).
+const Outfit = preload("res://outfit.gd")
 
 const UALS := [
 	"res://assets/quaternius/anim/UAL1_Standard.glb",
@@ -32,7 +33,7 @@ static func _get_lib() -> AnimationLibrary:
 
 
 # Bikin karakter + AnimationPlayer berisi animasi UAL. tint mewarnai kulit/badan.
-static func make_character(gender: String, tint: Color = Color.WHITE) -> Node3D:
+static func make_character(gender: String, tint: Color = Color.WHITE, outfit: bool = false) -> Node3D:
 	var model := (load(CHARS[gender]) as PackedScene).instantiate() as Node3D
 	var ap := AnimationPlayer.new()
 	ap.name = "AnimationPlayer"
@@ -46,6 +47,8 @@ static func make_character(gender: String, tint: Color = Color.WHITE) -> Node3D:
 					var d := m.duplicate() as StandardMaterial3D
 					d.albedo_color = tint
 					(mi as MeshInstance3D).set_surface_override_material(0, d)
+	if outfit:
+		Outfit.dress(model)
 	return model
 
 

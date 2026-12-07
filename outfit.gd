@@ -1,0 +1,149 @@
+extends RefCounted
+# Pakaian dibuat dari mesh badan itu sendiri: segitiga tiap bagian disalin,
+# digeser sedikit keluar (searah normal), diberi warna. Ikut tulang, jadi ikut animasi.
+
+const BROWN := Color(0.30, 0.17, 0.08)
+const CREAM := Color(0.86, 0.80, 0.66)
+const SHIRT := Color(0.26, 0.28, 0.32)
+const PANTS := Color(0.20, 0.21, 0.19)
+const BOOT := Color(0.07, 0.05, 0.04)
+
+const SPINE := ["spine_01", "spine_02", "spine_03"]
+const ARM := ["clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r"]
+const LEG := ["pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r"]
+const FOOT := ["foot_l", "foot_r", "ball_l", "ball_r", "ball_leaf_l", "ball_leaf_r"]
+
+
+static func dress(model: Node3D) -> void:
+	var body: MeshInstance3D = null
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		if String(mi.name).to_lower().begins_with("super"):
+			body = mi
+	if body == null:
+		return
+	var sk := body.get_node(body.skeleton) as Skeleton3D
+	var src: ArrayMesh = body.mesh
+	var a := src.surface_get_arrays(0)
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var n := verts.size()
+
+	# tulang dominan tiap titik
+	var dom: Array[String] = []
+	dom.resize(n)
+	for i in n:
+		var best := 0
+		var bw := -1.0
+		for k in 4:
+			var w := weights[i * 4 + k]
+			if w > bw:
+				bw = w
+				best = bones[i * 4 + k]
+		dom[i] = sk.get_bone_name(best)
+
+	# titik masuk kategori (true/false)
+	var jacket := PackedByteArray(); jacket.resize(n)
+	var shirt := PackedByteArray(); shirt.resize(n)
+	var pants := PackedByteArray(); pants.resize(n)
+	var boots := PackedByteArray(); boots.resize(n)
+	var collar := PackedByteArray(); collar.resize(n)
+	for i in n:
+		var b := dom[i]
+		var p := verts[i]
+		var is_spine := SPINE.has(b)
+		var is_arm := ARM.has(b)
+		if is_spine or is_arm or (b == "pelvis" and p.y > 0.86):
+			jacket[i] = 1
+		if is_spine or b == "clavicle_l" or b == "clavicle_r" or b.begins_with("upperarm"):
+			shirt[i] = 1
+		if LEG.has(b) and not (b.begins_with("calf") and p.y < 0.36):
+			pants[i] = 1
+		if FOOT.has(b) or (b.begins_with("calf") and p.y < 0.40):
+			boots[i] = 1
+		if (b == "neck_01" and p.y < 1.58 and absf(p.x) < 0.12) or (b == "spine_03" and p.y > 1.46 and absf(p.x) < 0.13):
+			collar[i] = 1
+
+	var tris := index.size() / 3
+	# bagian depan terbuka (garis tengah dada) tidak ditutup jaket
+	var open_front := func(t: int) -> bool:
+		var cnt := 0
+		for k in 3:
+			var p := verts[index[t * 3 + k]]
+			if absf(p.x) < 0.045 and p.z > 0.0 and p.y > 0.95 and p.y < 1.5:
+				cnt += 1
+		return cnt == 3
+
+	var layers := [
+		{"sel": jacket, "off": 0.020, "col": 0, "skip_front": true},
+		{"sel": shirt, "off": 0.008, "col": 1},
+		{"sel": pants, "off": 0.022, "col": 2},
+		{"sel": boots, "off": 0.016, "col": 3},
+		{"sel": collar, "off": 0.05, "col": 4},
+	]
+	var out := ArrayMesh.new()
+	for L in layers:
+		var sel: PackedByteArray = L["sel"]
+		var idx := PackedInt32Array()
+		for t in tris:
+			var i0 := index[t * 3]
+			var i1 := index[t * 3 + 1]
+			var i2 := index[t * 3 + 2]
+			if sel[i0] == 1 and sel[i1] == 1 and sel[i2] == 1:
+				if L.get("skip_front", false) and open_front.call(t):
+					continue
+				idx.append_array([i0, i1, i2])
+		if idx.is_empty():
+			continue
+		var v2 := PackedVector3Array(); v2.resize(n)
+		var cols := PackedColorArray(); cols.resize(n)
+		for i in n:
+			var off := float(L["off"])
+			var col := _color(int(L["col"]), verts[i], dom[i])
+			# kantong cargo: tonjolan di sisi paha
+			if int(L["col"]) == 2 and dom[i].begins_with("thigh") and absf(norms[i].x) > 0.55 and verts[i].y > 0.48 and verts[i].y < 0.78:
+				off += 0.028
+				col = PANTS.darkened(0.25)
+			v2[i] = verts[i] + norms[i] * off
+			cols[i] = col
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v2
+		arr[Mesh.ARRAY_NORMAL] = norms
+		arr[Mesh.ARRAY_COLOR] = cols
+		arr[Mesh.ARRAY_BONES] = bones
+		arr[Mesh.ARRAY_WEIGHTS] = weights
+		arr[Mesh.ARRAY_INDEX] = idx
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 0.95
+		out.surface_set_material(out.get_surface_count() - 1, m)
+
+	var cloth := body.duplicate() as MeshInstance3D
+	cloth.name = "Pakaian"
+	cloth.mesh = out
+	body.get_parent().add_child(cloth)
+
+
+static func _color(kind: int, p: Vector3, bone: String) -> Color:
+	match kind:
+		0:
+			# jaket coklat; bulu krem di manset, ujung bawah, dan tepi depan
+			if bone.begins_with("lowerarm") and absf(p.x) > 0.60:
+				return CREAM
+			if p.y < 1.00:
+				return CREAM
+			if absf(p.x) < 0.10 and p.z > 0.0 and p.y > 0.95:
+				return CREAM
+			return BROWN
+		1:
+			return SHIRT
+		2:
+			return PANTS
+		3:
+			return BOOT
+		_:
+			return CREAM

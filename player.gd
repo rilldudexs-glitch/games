@@ -147,7 +147,7 @@ var _dead := false
 
 
 func _ready() -> void:
-	_model = Util.make_character("male")
+	_model = Util.make_character("male", Color.WHITE, true)
 	add_child(_model)
 	_sword = Util.attach_hand(_model, Util.make_sword())
 	_pistol = Util.attach_hand(_model, Util.make_pistol())
