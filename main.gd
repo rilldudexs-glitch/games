@@ -7,9 +7,11 @@ const TouchButton = preload("res://touch_button.gd")
 const Hud = preload("res://hud.gd")
 const LookPad = preload("res://look_pad.gd")
 const StyleMeter = preload("res://style_meter.gd")
+const Overlay = preload("res://overlay.gd")
+const Fx = preload("res://fx.gd")
+const SAVE_PATH := "user://save.cfg"
 
 const MAX_ENEMIES := 7
-const SPAWN_EVERY := 3.0
 const SPAWN_RADIUS := 12.0
 const CAM_DIST := 6.0
 const CAM_HEIGHT := 1.5
@@ -27,7 +29,18 @@ var _focus := Vector3.ZERO
 var _shake := 0.0
 var _stopping := false
 var _kills := 0
-var _bosses := 0
+var _state := "menu"
+var _wave := 0
+var _score := 0
+var _best := 0
+var _to_spawn: Array = []
+var _wave_gap := 0.0
+var _hp_mult := 1.0
+var _hud
+var _overlay
+var _banner_t := 0.0
+
+static var autostart := false
 
 
 func _ready() -> void:
@@ -81,9 +94,22 @@ func _ready() -> void:
 	layer.add_child(hud)
 	hud.player = _player
 	hud.style = _style
+	_hud = hud
 
-	for i in 3:
-		_spawn_enemy()
+	_best = _load_best()
+	var top := CanvasLayer.new()
+	top.layer = 20
+	add_child(top)
+	_overlay = Overlay.new()
+	top.add_child(_overlay)
+	_overlay.start_pressed.connect(_start_game)
+	_overlay.retry_pressed.connect(_on_retry)
+	if autostart:
+		autostart = false
+		_overlay.visible = false
+		_start_game()
+	else:
+		_overlay.show_menu(_best)
 
 
 func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: String, color: Color):
@@ -97,12 +123,33 @@ func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: Stri
 
 
 func _process(delta: float) -> void:
+	if _state == "menu":
+		_yaw += delta * 0.15
 	_update_camera(delta)
+
+	# Teks banner memudar
+	if _banner_t > 0.0:
+		_banner_t -= delta
+		_hud.banner_alpha = clampf(_banner_t / 0.8, 0.0, 1.0)
+	_hud.wave = _wave
+	_hud.score = _score
+
+	if _state != "play":
+		return
+	if _wave_gap > 0.0:
+		_wave_gap -= delta
+		if _wave_gap <= 0.0:
+			_begin_wave()
+		return
+
+	var alive := get_tree().get_nodes_in_group("enemies").size()
 	_spawn_timer += delta
-	if _spawn_timer >= SPAWN_EVERY:
-		_spawn_timer = 0.0
-		if get_tree().get_nodes_in_group("enemies").size() < MAX_ENEMIES:
-			_spawn_enemy()
+	if not _to_spawn.is_empty():
+		if _spawn_timer >= 0.9 and alive < MAX_ENEMIES:
+			_spawn_timer = 0.0
+			_spawn_enemy(String(_to_spawn.pop_front()))
+	elif alive == 0:
+		_wave_clear()
 
 
 # ---------------------------------------------------------------- kamera
@@ -162,6 +209,7 @@ func _on_hit_landed(kind: String, strong: bool) -> void:
 
 
 func _on_got_hit() -> void:
+	_hud.flash = 1.0
 	_style.penalty()
 	_shake = 0.5
 
@@ -176,35 +224,109 @@ func _on_enemy_killed(enemy) -> void:
 		_shake = 0.8
 	_style.register("kill", 14.0)
 	_player.heal(4)
+	var mult := maxi(_style.rank_index(), 0) + 1
+	_score += (500 if enemy.kind == "boss" else 100) * mult
 
 
 func _on_player_died() -> void:
-	# Mati = mulai ulang
+	if _state != "play":
+		return
+	_state = "over"
 	Engine.time_scale = 1.0
+	var record := _score > _best
+	if record:
+		_best = _score
+		_save_best(_best)
+	_overlay.show_gameover(_score, _best, _wave, record)
+
+
+func _on_retry() -> void:
+	Engine.time_scale = 1.0
+	autostart = true
 	get_tree().reload_current_scene.call_deferred()
+
+
+# ---------------------------------------------------------------- alur game
+
+func _start_game() -> void:
+	_state = "play"
+	_wave = 0
+	_score = 0
+	_kills = 0
+	_hp_mult = 1.0
+	_to_spawn.clear()
+	for e in get_tree().get_nodes_in_group("enemies"):
+		e.queue_free()
+	_next_wave()
+
+
+func _next_wave() -> void:
+	_wave += 1
+	_wave_gap = 2.5
+	_hp_mult = 1.0 + 0.12 * float(_wave - 1)
+	_show_banner("GELOMBANG %d" % _wave, 2.4)
+
+
+func _begin_wave() -> void:
+	_to_spawn = _wave_kinds(_wave)
+	_spawn_timer = 0.0
+
+
+func _wave_clear() -> void:
+	_score += 300 * _wave
+	_player.heal(25)
+	Fx.ring(self, _player.global_position, Color(0.4, 0.8, 1.0), 6.0)
+	_style.register("kill", 20.0)
+	_next_wave()
+
+
+func _show_banner(text: String, secs: float) -> void:
+	_hud.banner = text
+	_banner_t = secs
+	_hud.banner_alpha = 1.0
+
+
+# Susunan musuh tiap gelombang; boss tiap kelipatan 4
+func _wave_kinds(w: int) -> Array:
+	var n := mini(4 + w * 2, 18)
+	var list: Array = []
+	for i in n:
+		var r := randf()
+		var kind := "minion"
+		if w >= 3 and r > 0.8:
+			kind = "warrior"
+		elif w >= 2 and r > 0.65:
+			kind = "thrower"
+		elif w >= 2 and r > 0.45:
+			kind = "runner"
+		list.append(kind)
+	if w % 4 == 0:
+		list.resize(maxi(n / 2, 4))
+		list.insert(maxi(list.size() / 2, 1), "boss")
+	return list
+
+
+func _load_best() -> int:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) == OK:
+		return int(cfg.get_value("score", "best", 0))
+	return 0
+
+
+func _save_best(v: int) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("score", "best", v)
+	cfg.save(SAVE_PATH)
 
 
 # ---------------------------------------------------------------- dunia
 
-func _pick_kind() -> String:
-	# Boss muncul tiap 12 kill kalau belum ada
-	if _kills >= 12 and floori(_kills / 12.0) > _bosses and get_tree().get_nodes_in_group("boss").is_empty():
-		_bosses += 1
-		return "boss"
-	var r := randf()
-	if r < 0.4:
-		return "minion"
-	if r < 0.6:
-		return "runner"
-	if r < 0.8:
-		return "warrior"
-	return "thrower"
-
-
-func _spawn_enemy() -> void:
+func _spawn_enemy(kind: String) -> void:
 	var enemy := Enemy.new()
 	enemy.target = _player
-	enemy.kind = _pick_kind()
+	enemy.kind = kind
+	enemy.hp_mult = _hp_mult
 	enemy.killed.connect(_on_enemy_killed)
 	var angle := randf() * TAU
 	var pos: Vector3 = _player.position + Vector3(cos(angle), 0.0, sin(angle)) * SPAWN_RADIUS

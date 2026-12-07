@@ -9,6 +9,9 @@ const VARIANTS := {
 	"hit_heavy": 5,
 	"roll": 5,
 	"jump": 4,
+	"death": 3,
+	"hurt": 3,
+	"footstep": 6,
 }
 
 static var _cache := {}

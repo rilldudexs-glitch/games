@@ -5,13 +5,19 @@ const StyleMeter = preload("res://style_meter.gd")
 
 var player = null
 var style = null
+var wave := 0
+var score := 0
+var banner := ""
+var banner_alpha := 0.0
+var flash := 0.0
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	flash = maxf(flash - delta * 2.2, 0.0)
 	queue_redraw()
 
 
@@ -42,3 +48,22 @@ func _draw() -> void:
 			var progress: float = style.rank_progress()
 			draw_rect(Rect2(bar_pos, bar_size), Color(0.1, 0.1, 0.1, 0.8))
 			draw_rect(Rect2(bar_pos, Vector2(bar_size.x * progress, bar_size.y)), col)
+
+	# Gelombang dan skor di tengah atas
+	var vp2 := get_viewport_rect().size
+	var f2 := get_theme_default_font()
+	if wave > 0:
+		draw_string(f2, Vector2(0, 50), "GELOMBANG %d" % wave, HORIZONTAL_ALIGNMENT_CENTER, vp2.x, 30, Color(1, 1, 1, 0.9))
+		draw_string(f2, Vector2(0, 86), "SKOR %d" % score, HORIZONTAL_ALIGNMENT_CENTER, vp2.x, 26, Color(1.0, 0.85, 0.4, 0.95))
+	if banner != "" and banner_alpha > 0.0:
+		draw_string(f2, Vector2(0, vp2.y * 0.36), banner, HORIZONTAL_ALIGNMENT_CENTER, vp2.x, 72, Color(1.0, 0.9, 0.7, banner_alpha))
+
+	# Layar berkedip merah saat terkena serangan
+	if flash > 0.0:
+		var vp3 := get_viewport_rect().size
+		var c := Color(0.9, 0.05, 0.05, flash * 0.35)
+		var t := 60.0
+		draw_rect(Rect2(0, 0, vp3.x, t), c)
+		draw_rect(Rect2(0, vp3.y - t, vp3.x, t), c)
+		draw_rect(Rect2(0, 0, t, vp3.y), c)
+		draw_rect(Rect2(vp3.x - t, 0, t, vp3.y), c)

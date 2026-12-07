@@ -29,6 +29,30 @@ static func spark(parent: Node, pos: Vector3, color: Color = Color(1.0, 0.75, 0.
 	parent.get_tree().create_timer(0.8).timeout.connect(p.queue_free)
 
 
+# Gelombang kejut melebar di lantai
+static func ring(parent: Node, pos: Vector3, color: Color = Color(1.0, 0.4, 0.2), size: float = 3.0) -> void:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.9
+	tm.outer_radius = 1.0
+	tm.rings = 24
+	tm.ring_segments = 4
+	mi.mesh = tm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = color
+	mi.material_override = mat
+	mi.scale = Vector3(0.3, 0.05, 0.3)
+	parent.add_child(mi)
+	mi.global_position = Vector3(pos.x, 0.08, pos.z)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(size, 0.05, size), 0.4).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.4)
+	tw.chain().tween_callback(mi.queue_free)
+
+
 static var _arc_mesh: ArrayMesh
 
 

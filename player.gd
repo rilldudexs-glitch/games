@@ -66,6 +66,14 @@ const CHAIN := {"kind": "chain", "anim": "Sword_Regular_Combo", "from": 0.2, "to
 const HEAVY := {"kind": "heavy", "anim": "Sword_Heavy_Combo", "from": 0.3, "to": 2.4, "time": 1.3, "range": 3.0, "lunge": 1.0, "cancel": 1.0, "size": 1.2,
 	"hits": [[0.09, 8, 0.4, false, 0.0], [0.41, 8, 0.4, false, 40.0], [0.72, 8, 0.4, false, -40.0], [1.06, 16, 3.0, true, 90.0]]}
 const HOLD_TIME := 0.45
+# Lanjutan khusus: SERANG lagi setelah terjang / rangkaian tebasan
+const DASH_CUT := {"kind": "dash_cut", "anim": "Sword_Regular_B", "from": 0.05, "to": 0.53, "time": 0.42, "range": 3.2, "lunge": 1.0, "cancel": 0.9, "launch": true, "size": 1.4,
+	"hits": [[0.2, 20, 0.3, true, 75.0]]}
+const CHAIN_END := {"kind": "chain_end", "anim": "Sword_Regular_C", "from": 0.25, "to": 1.5, "time": 0.8, "range": 3.4, "lunge": 1.8, "cancel": 1.0, "size": 1.5,
+	"hits": [[0.4, 30, 3.0, true, 90.0]]}
+# Samping + SERANG: tebasan memutar menghantam semua musuh di sekeliling
+const SWEEP := {"kind": "sweep", "anim": "Sword_Regular_C", "from": 0.2, "to": 1.2, "time": 0.6, "range": 3.4, "lunge": 0.0, "cancel": 0.95, "circle": true, "size": 1.5,
+	"hits": [[0.22, 14, 2.0, true, 0.0], [0.36, 16, 2.5, true, 180.0]]}
 
 # Gaya tarung: 0 = pedang, 1 = tinju, 2 = tembak
 const STYLE_NAMES := ["PEDANG", "TINJU", "TEMBAK"]
@@ -94,6 +102,8 @@ const FIST_DASH := {"kind": "dash", "anim": "Shield_Dash", "from": 0.0, "to": 0.
 	"hits": [[0.2, 16, 2.5, true, 0.0]]}
 const FIST_UPPER := {"kind": "upper", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.45, "range": 2.6, "lunge": 1.0, "cancel": 1.0, "launch": true, "color": FIST_COLOR, "size": 1.0,
 	"hits": [[0.2, 18, 0.3, true, 75.0]]}
+const FIST_SWEEP := {"kind": "fist_sweep", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.45, "range": 3.0, "lunge": 0.0, "cancel": 0.95, "circle": true, "color": FIST_COLOR, "size": 1.3,
+	"hits": [[0.22, 18, 3.0, true, 0.0]]}
 const FIST_HEAVY := {"kind": "heavy", "anim": "Punch_Cross", "from": 0.1, "to": 0.7, "time": 0.55, "range": 2.8, "lunge": 2.0, "cancel": 1.0, "color": FIST_COLOR, "size": 1.3,
 	"hits": [[0.28, 34, 4.0, true, 20.0]]}
 
@@ -128,6 +138,8 @@ var _heavy_done := false
 var _combo := 0
 var _air_combo := 0
 var _combo_timer := 0.0
+var _follow: Dictionary = {}
+var _step_timer := 0.0
 
 var _launch_left := 0.0
 var _launch_hit_pending := false
@@ -191,6 +203,7 @@ func _process(delta: float) -> void:
 		_combo_timer -= delta
 		if _combo_timer <= 0.0:
 			_combo = 0
+			_follow = {}
 
 	if _btn_down:
 		_btn_hold += delta
@@ -308,6 +321,17 @@ func _in_cone(e, rng: float) -> bool:
 	return d <= rng and (d < 0.9 or to.normalized().dot(facing) > 0.1)
 
 
+# Serangan memutar mengenai semua musuh di sekeliling, serangan lain hanya yang di depan
+func _in_step(e, step: Dictionary, rng: float) -> bool:
+	if not bool(step.get("circle", false)):
+		return _in_cone(e, rng)
+	var to: Vector3 = e.global_position - global_position
+	if absf(to.y) > 2.6:
+		return false
+	to.y = 0.0
+	return to.length() <= rng
+
+
 func _cancel_actions() -> void:
 	_attack_left = 0.0
 	_hit_idx = 99
@@ -316,6 +340,7 @@ func _cancel_actions() -> void:
 	_launch_left = 0.0
 	_launch_hit_pending = false
 	_gun_left = 0.0
+	_follow = {}
 
 
 # ---------------------------------------------------------------- serangan
@@ -358,18 +383,35 @@ func attack_released() -> void:
 	_btn_down = false
 
 
-# Joystick lurus ke depan = terjang, lurus ke belakang = rangkaian tebasan
+# Joystick lurus ke depan = terjang, ke belakang = rangkaian tebasan,
+# ke samping = tebasan memutar. Di udara, ke bawah = hantaman.
 func _special_step() -> Dictionary:
-	if not _grounded:
-		return {}
 	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if joystick != null and joystick.output != Vector2.ZERO:
 		v = joystick.output
-	if v.length() < 0.7 or absf(v.x) > 0.55:
+	if not _grounded:
+		if v.y > 0.7 and absf(v.x) < 0.5:
+			return AIR_COMBO[2] if style_idx == 0 else FIST_AIR[2]
+		return {}
+	if v.length() < 0.7:
+		return {}
+	if absf(v.x) > 0.55:
+		if v.length() >= 0.9 and absf(v.y) < 0.6:
+			return SWEEP if style_idx == 0 else FIST_SWEEP
 		return {}
 	if style_idx == 1:
 		return FIST_DASH if v.y < 0.0 else FIST_UPPER
 	return DASH if v.y < 0.0 else CHAIN
+
+
+# Serangan lanjutan khusus setelah gerakan tertentu
+func _follow_for(step: Dictionary) -> Dictionary:
+	match String(step["kind"]):
+		"dash":
+			return DASH_CUT if style_idx == 0 else FIST_UPPER
+		"chain":
+			return CHAIN_END
+	return {}
 
 
 func _begin_next_attack() -> void:
@@ -377,6 +419,9 @@ func _begin_next_attack() -> void:
 	if not _queued_step.is_empty():
 		step = _queued_step
 		_queued_step = {}
+	elif _grounded and not _follow.is_empty():
+		step = _follow
+		_follow = {}
 	elif _grounded:
 		var combo: Array = COMBO if style_idx == 0 else FIST_COMBO
 		step = combo[_combo % combo.size()]
@@ -392,6 +437,7 @@ func _begin_attack(step: Dictionary) -> void:
 	_aim_at_nearest(5.0)
 	_model.rotation.y = atan2(facing.x, facing.z)
 	_attack_step = step
+	_follow = _follow_for(step)
 	_attack_len = float(step["time"])
 	_attack_left = _attack_len
 	_hit_idx = 0
@@ -401,7 +447,7 @@ func _begin_attack(step: Dictionary) -> void:
 	var from := float(step["from"])
 	var speed := (float(step["to"]) - from) / _attack_len
 	Util.restart(_anim, String(step["anim"]), speed, from)
-	var heavy := String(step["kind"]) in ["finisher", "airslam", "heavy", "chain", "dash"]
+	var heavy := String(step["kind"]) in ["finisher", "airslam", "heavy", "chain", "dash", "dash_cut", "chain_end", "sweep", "fist_sweep", "upper"]
 	Sfx.play(self, "swing_heavy" if heavy else "swing", -5.0)
 
 
@@ -437,7 +483,7 @@ func _do_hit(step: Dictionary, h: Array) -> void:
 	var landed := false
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e = node
-		if _in_cone(e, rng):
+		if _in_step(e, step, rng):
 			e.take_damage(int(h[1]), global_position, float(h[2]), bool(step.get("launch", false)))
 			landed = true
 	Fx.slash(get_parent(), global_position, facing, float(h[4]), float(step.get("size", 1.0)), step.get("color", Color(0.85, 0.9, 1.0)))

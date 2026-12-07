@@ -48,6 +48,7 @@ const KINDS := {
 # Diisi oleh main.gd
 var target = null
 var kind := "minion"
+var hp_mult := 1.0
 
 var max_hp := 30
 var hp := 30
@@ -81,7 +82,7 @@ var _dead := false
 func _ready() -> void:
 	add_to_group("enemies")
 	var cfg: Dictionary = KINDS[kind]
-	max_hp = int(cfg["hp"])
+	max_hp = int(float(cfg["hp"]) * hp_mult)
 	hp = max_hp
 	_speed = float(cfg["speed"])
 	_damage = int(cfg["damage"])
@@ -278,6 +279,7 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		_dead = true
 		remove_from_group("enemies")
 		Fx.spark(get_parent(), global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.4, 0.2), 28, 7.0)
+		Fx.ring(get_parent(), global_position, Color(1.0, 0.35, 0.15), 3.5 if kind == "boss" else 2.4)
 		Sfx.play(self, "death", -4.0)
 		_bar_bg.visible = false
 		_bar_fill.visible = false
