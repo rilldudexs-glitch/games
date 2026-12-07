@@ -28,12 +28,6 @@ var _shake := 0.0
 var _stopping := false
 var _kills := 0
 var _bosses := 0
-var _solo_mode := "endless"
-var _game_active := false
-var _mode_time := 0.0
-var _mode_kills := 0
-var _boss_kills := 0
-var _mode_label: Label
 
 
 func _ready() -> void:
@@ -88,158 +82,8 @@ func _ready() -> void:
 	hud.player = _player
 	hud.style = _style
 
-	_mode_label = Label.new()
-	_mode_label.position = Vector2(30, 112)
-	_mode_label.add_theme_font_size_override("font_size", 22)
-	layer.add_child(_mode_label)
-	_show_mode_menu(layer)
-
-
-func _show_mode_menu(layer: CanvasLayer) -> void:
-	var menu := Control.new()
-	menu.name = "SoloModeMenu"
-	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	menu.process_mode = Node.PROCESS_MODE_ALWAYS
-	layer.add_child(menu)
-	var shade := ColorRect.new()
-	shade.color = Color(0.015, 0.02, 0.04, 0.94)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(shade)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(center)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(560, 520)
-	center.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
-	panel.add_child(column)
-	var title := Label.new()
-	title.text = "SLASHING WORLD"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 34)
-	column.add_child(title)
-	var subtitle := Label.new()
-	subtitle.text = "PILIH MODE SOLO"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 20)
-	column.add_child(subtitle)
-	_add_mode_button(column, "ENDLESS SURVIVAL", "endless", "Bertahan selama mungkin. Musuh makin ramai.")
-	_add_mode_button(column, "TIME ATTACK", "time_attack", "Kalahkan musuh sebanyak mungkin dalam 3 menit.")
-	_add_mode_button(column, "KILL RUSH", "kill_rush", "Capai 30 kill sebelum waktu 3 menit habis.")
-	_add_mode_button(column, "BOSS RUSH", "boss_rush", "Hadapi 5 boss secara berurutan.")
-	_add_mode_button(column, "TRAINING", "training", "Latihan combo tanpa batas waktu.")
-	var note := Label.new()
-	note.text = "Semua mode memakai arena dan sistem combat utama."
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(note)
-	get_tree().paused = true
-
-
-func _add_mode_button(parent: VBoxContainer, title: String, mode_id: String, description: String) -> void:
-	var button := Button.new()
-	button.custom_minimum_size = Vector2(0, 54)
-	button.text = title + " — " + description
-	button.pressed.connect(_start_solo_mode.bind(mode_id))
-	parent.add_child(button)
-
-
-func _start_solo_mode(mode_id: String) -> void:
-	_game_active = false
-	for enemy in get_tree().get_nodes_in_group("enemies"):
-		enemy.queue_free()
-	for boss in get_tree().get_nodes_in_group("boss"):
-		boss.queue_free()
-	await get_tree().process_frame
-	_solo_mode = mode_id
-	_mode_time = 0.0
-	_mode_kills = 0
-	_boss_kills = 0
-	_kills = 0
-	_bosses = 0
-	_spawn_timer = 0.0
-	_player.hp = _player.max_hp
-	_player.position = Vector3.ZERO
-	_game_active = true
-	get_tree().paused = false
-	var menu := get_tree().root.find_child("SoloModeMenu", true, false)
-	if menu != null:
-		menu.queue_free()
-	_update_mode_label()
-	if _solo_mode == "boss_rush":
+	for i in 3:
 		_spawn_enemy()
-	else:
-		for i in 3:
-			_spawn_enemy()
-
-
-func _finish_solo_mode(won: bool, reason: String) -> void:
-	if not _game_active:
-		return
-	_game_active = false
-	get_tree().paused = true
-	var layer := get_children().filter(func(n): return n is CanvasLayer)[0] as CanvasLayer
-	var result := Control.new()
-	result.name = "SoloModeResult"
-	result.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	result.process_mode = Node.PROCESS_MODE_ALWAYS
-	layer.add_child(result)
-	var shade := ColorRect.new()
-	shade.color = Color(0.01, 0.015, 0.03, 0.88)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	result.add_child(shade)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	result.add_child(center)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(460, 260)
-	center.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	panel.add_child(column)
-	var title := Label.new()
-	title.text = "MODE SELESAI" if won else "WAKTU HABIS"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	column.add_child(title)
-	var detail := Label.new()
-	detail.text = "%s\nKill: %d\n%s" % [_mode_name(_solo_mode), _mode_kills, reason]
-	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(detail)
-	var again := Button.new()
-	again.text = "KEMBALI KE PILIHAN MODE"
-	again.pressed.connect(func():
-		result.queue_free()
-		_show_mode_menu(layer)
-	)
-	column.add_child(again)
-
-
-func _mode_name(mode_id: String) -> String:
-	match mode_id:
-		"endless": return "Endless Survival"
-		"time_attack": return "Time Attack"
-		"kill_rush": return "Kill Rush"
-		"boss_rush": return "Boss Rush"
-		"training": return "Training"
-	return mode_id
-
-
-func _update_mode_label() -> void:
-	if _mode_label == null:
-		return
-	var remaining := maxi(0, ceili(180.0 - _mode_time))
-	match _solo_mode:
-		"endless":
-			_mode_label.text = "ENDLESS SURVIVAL  |  KILL: %d" % _mode_kills
-		"time_attack":
-			_mode_label.text = "TIME ATTACK  |  %02d:%02d  |  KILL: %d" % [remaining / 60, remaining % 60, _mode_kills]
-		"kill_rush":
-			_mode_label.text = "KILL RUSH  |  %d/30  |  %02d:%02d" % [_mode_kills, remaining / 60, remaining % 60]
-		"boss_rush":
-			_mode_label.text = "BOSS RUSH  |  BOSS: %d/5" % _boss_kills
-		"training":
-			_mode_label.text = "TRAINING  |  KILL: %d" % _mode_kills
 
 
 func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: String, color: Color):
@@ -253,39 +97,11 @@ func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: Stri
 
 
 func _process(delta: float) -> void:
-	if not _game_active:
-		return
 	_update_camera(delta)
-	_mode_time += delta
-	_update_mode_label()
-	if _solo_mode == "time_attack" and _mode_time >= 180.0:
-		_finish_solo_mode(true, "Time Attack selesai. Total kill: %d" % _mode_kills)
-		return
-	if _solo_mode == "kill_rush" and _mode_time >= 180.0:
-		_finish_solo_mode(false, "Target 30 kill belum tercapai.")
-		return
-	if _solo_mode == "training":
-		_spawn_timer += delta
-		if _spawn_timer >= 5.0 and get_tree().get_nodes_in_group("enemies").size() < 4:
-			_spawn_timer = 0.0
-			_spawn_enemy()
-		return
-	if _solo_mode == "boss_rush":
-		if get_tree().get_nodes_in_group("boss").is_empty() and _boss_kills < 5 and get_tree().get_nodes_in_group("enemies").is_empty():
-			_spawn_enemy()
-		return
 	_spawn_timer += delta
-	var interval := SPAWN_EVERY
-	if _solo_mode == "time_attack":
-		interval = 2.3
-	elif _solo_mode == "kill_rush":
-		interval = 2.0
-	var cap := MAX_ENEMIES
-	if _solo_mode == "kill_rush":
-		cap = 9
-	if _spawn_timer >= interval:
+	if _spawn_timer >= SPAWN_EVERY:
 		_spawn_timer = 0.0
-		if get_tree().get_nodes_in_group("enemies").size() < cap:
+		if get_tree().get_nodes_in_group("enemies").size() < MAX_ENEMIES:
 			_spawn_enemy()
 
 
@@ -356,13 +172,6 @@ func _on_perfect_dodge() -> void:
 
 func _on_enemy_killed(enemy) -> void:
 	_kills += 1
-	_mode_kills += 1
-	if _solo_mode == "boss_rush" and enemy.kind == "boss":
-		_boss_kills += 1
-		if _boss_kills >= 5:
-			_finish_solo_mode(true, "Semua boss berhasil dikalahkan.")
-	elif _solo_mode == "kill_rush" and _mode_kills >= 30:
-		_finish_solo_mode(true, "30 kill tercapai!")
 	if enemy.kind == "boss":
 		_shake = 0.8
 	_style.register("kill", 14.0)
@@ -378,8 +187,6 @@ func _on_player_died() -> void:
 # ---------------------------------------------------------------- dunia
 
 func _pick_kind() -> String:
-	if _solo_mode == "boss_rush":
-		return "boss"
 	# Boss muncul tiap 12 kill kalau belum ada
 	if _kills >= 12 and floori(_kills / 12.0) > _bosses and get_tree().get_nodes_in_group("boss").is_empty():
 		_bosses += 1
