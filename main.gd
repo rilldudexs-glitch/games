@@ -9,6 +9,9 @@ const LookPad = preload("res://look_pad.gd")
 const StyleMeter = preload("res://style_meter.gd")
 const Overlay = preload("res://overlay.gd")
 const Fx = preload("res://fx.gd")
+const Course = preload("res://course.gd")
+const MODES := ["wave", "race", "wave", "survive", "boss"]
+const MODE_NAMES := {"wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
 const SAVE_PATH := "user://save.cfg"
 
 const MAX_ENEMIES := 7
@@ -31,6 +34,9 @@ var _stopping := false
 var _kills := 0
 var _state := "menu"
 var _wave := 0
+var _mode := "wave"
+var _course: Node3D
+var _mode_t := 0.0
 var _score := 0
 var _best := 0
 var _to_spawn: Array = []
@@ -132,6 +138,7 @@ func _process(delta: float) -> void:
 		_banner_t -= delta
 		_hud.banner_alpha = clampf(_banner_t / 0.8, 0.0, 1.0)
 	_hud.wave = _wave
+	_hud.round_text = "RONDE %d/5 · %s" % [(_wave - 1) % 5 + 1, MODE_NAMES[_mode]] if _wave > 0 else ""
 	_hud.score = _score
 
 	if _state != "play":
@@ -144,11 +151,29 @@ func _process(delta: float) -> void:
 
 	var alive := get_tree().get_nodes_in_group("enemies").size()
 	_spawn_timer += delta
+	if _mode == "race":
+		_mode_t -= delta
+		if _mode_t <= 0.0:
+			_player.take_damage(15)
+			_end_race()
+			return
+	if _mode == "survive":
+		_mode_t -= delta
+		if _to_spawn.is_empty() and _spawn_timer > 2.5:
+			_to_spawn = _wave_kinds(_wave).slice(0, 4)
+		if _mode_t <= 0.0:
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e):
+					Fx.confetti(self, e.global_position + Vector3(0, 1, 0))
+					e.queue_free()
+			_to_spawn.clear()
+			_wave_clear()
+			return
 	if not _to_spawn.is_empty():
 		if _spawn_timer >= 0.9 and alive < MAX_ENEMIES:
 			_spawn_timer = 0.0
 			_spawn_enemy(String(_to_spawn.pop_front()))
-	elif alive == 0:
+	elif alive == 0 and _mode != "race" and _mode != "survive":
 		_wave_clear()
 
 
@@ -278,21 +303,54 @@ func _next_wave() -> void:
 	_wave_gap = 2.5
 	_hp_mult = 1.0 + 0.12 * float(_wave - 1)
 	Enemy.ev = ""
-	var title := "GELOMBANG %d" % _wave
-	if _wave >= 2 and randf() < 0.6:
+	_mode = MODES[(_wave - 1) % MODES.size()]
+	var title := "RONDE %d/5\n%s" % [(_wave - 1) % 5 + 1, MODE_NAMES[_mode]]
+	if _mode == "wave" and _wave >= 2 and randf() < 0.6:
 		var evs := {
 			"gravity": "GRAVITASI RENDAH", "giant": "MUSUH RAKSASA", "mini": "MUSUH MINI",
 			"hats": "BANJIR TOPI", "rain": "HUJAN AYAM",
 		}
 		var key: String = evs.keys().pick_random()
 		Enemy.ev = key
-		title += "\n" + String(evs[key])
+		title += " - " + String(evs[key])
 	_show_banner(title, 3.0)
 
 
 func _begin_wave() -> void:
-	_to_spawn = _wave_kinds(_wave)
 	_spawn_timer = 0.0
+	_to_spawn.clear()
+	match _mode:
+		"race":
+			_course = Course.new()
+			_course.player = _player
+			_course.finished.connect(_end_race)
+			add_child(_course)
+			_player.position = Vector3(0.0, 0.0, 22.0)
+			_yaw = 0.0
+			_mode_t = 75.0
+			_to_spawn = ["chicken", "chicken", "chicken"]
+		"survive":
+			_mode_t = 35.0
+			_to_spawn = _wave_kinds(_wave).slice(0, 5)
+		"boss":
+			_to_spawn = ["boss", "chicken", "chicken", "minion", "minion"]
+		_:
+			_to_spawn = _wave_kinds(_wave)
+	if _mode != "race":
+		_player.position = Vector3(0.0, 0.0, 0.0)
+
+
+func _end_race() -> void:
+	if _mode != "race" or _wave_gap > 0.0:
+		return
+	if _course != null:
+		_course.queue_free()
+		_course = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e):
+			e.queue_free()
+	_to_spawn.clear()
+	_wave_clear()
 
 
 func _wave_clear() -> void:
@@ -330,9 +388,6 @@ func _wave_kinds(w: int) -> Array:
 	if Enemy.ev == "rain":
 		for i in 8:
 			list.append("chicken")
-	if w % 4 == 0:
-		list.resize(maxi(n / 2, 4))
-		list.insert(maxi(list.size() / 2, 1), "boss")
 	return list
 
 

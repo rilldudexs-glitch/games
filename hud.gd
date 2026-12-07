@@ -6,6 +6,7 @@ const StyleMeter = preload("res://style_meter.gd")
 var player = null
 var style = null
 var wave := 0
+var round_text := ""
 var score := 0
 var banner := ""
 var banner_alpha := 0.0
@@ -53,10 +54,12 @@ func _draw() -> void:
 	var vp2 := get_viewport_rect().size
 	var f2 := get_theme_default_font()
 	if wave > 0:
-		draw_string(f2, Vector2(0, 50), "GELOMBANG %d" % wave, HORIZONTAL_ALIGNMENT_CENTER, vp2.x, 30, Color(1, 1, 1, 0.9))
+		draw_string(f2, Vector2(0, 50), round_text if round_text != "" else "GELOMBANG %d" % wave, HORIZONTAL_ALIGNMENT_CENTER, vp2.x, 30, Color(1, 1, 1, 0.9))
 		draw_string(f2, Vector2(0, 86), "SKOR %d" % score, HORIZONTAL_ALIGNMENT_CENTER, vp2.x, 26, Color(1.0, 0.85, 0.4, 0.95))
 	if banner != "" and banner_alpha > 0.0:
-		draw_string(f2, Vector2(0, vp2.y * 0.36), banner, HORIZONTAL_ALIGNMENT_CENTER, vp2.x, 72, Color(1.0, 0.9, 0.7, banner_alpha))
+		var ln := banner.split("\n")
+		for i in ln.size():
+			draw_string(f2, Vector2(0, vp2.y * 0.34 + i * (76.0 if i == 0 else 56.0)), ln[i], HORIZONTAL_ALIGNMENT_CENTER, vp2.x, 72 if i == 0 else 44, Color(1.0, 0.9, 0.7, banner_alpha))
 
 	# Layar berkedip merah saat terkena serangan
 	if flash > 0.0:
