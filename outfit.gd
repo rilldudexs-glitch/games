@@ -128,7 +128,7 @@ static func dress(model: Node3D) -> void:
 	_add_collar(sk)
 
 
-# Kerah bulu: cincin gumpalan krem di pangkal leher, menempel ke tulang punggung atas
+# Kerah bulu: ratusan helai bulu runcing di pangkal leher, menempel ke tulang punggung atas
 static func _add_collar(sk: Skeleton3D) -> void:
 	var neck := sk.find_bone("neck_01")
 	var spine := sk.find_bone("spine_03")
@@ -139,31 +139,64 @@ static func _add_collar(sk: Skeleton3D) -> void:
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = "spine_03"
 	sk.add_child(ba)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = CREAM
-	mat.roughness = 1.0
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	sm.radial_segments = 8
-	sm.rings = 4
+
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 3
-	var count := 16
-	for i in count:
-		var ang := TAU * float(i) / float(count)
-		var back := (1.0 - cos(ang)) * 0.5   # 0 di depan (+Z), 1 di belakang
-		if back < 0.1:
-			continue   # depan dibiarkan terbuka
-		var r := 0.082 + 0.014 * back
-		var size := 0.048 + 0.075 * back + rng.randf_range(-0.006, 0.006)
-		var p := center + Vector3(sin(ang) * r, 0.0 + 0.012 * back, cos(ang) * r)
-		var mi := MeshInstance3D.new()
-		mi.mesh = sm
-		mi.material_override = mat
-		mi.position = inv * p
-		mi.scale = Vector3(size, size * 0.8, size)
-		ba.add_child(mi)
+	rng.seed = 11
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tufts := 340
+	for i in tufts:
+		var ang := rng.randf() * TAU
+		var back := (1.0 - cos(ang)) * 0.5   # 0 depan, 1 belakang
+		# depan jarang dan pendek
+		if back < 0.12:
+			continue
+		var out := Vector3(sin(ang), 0.0, cos(ang))
+		var r := rng.randf_range(0.072, 0.10) + 0.012 * back
+		var base := center + out * r + Vector3(0, rng.randf_range(-0.02, 0.035) + 0.01 * back, 0)
+		var dir := (out * rng.randf_range(0.35, 0.8) + Vector3(0, rng.randf_range(0.6, 1.0), 0) + Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))).normalized()
+		var length := rng.randf_range(0.045, 0.085) * (0.55 + 0.45 * back)
+		var w := rng.randf_range(0.011, 0.018)
+		var u := dir.cross(Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))).normalized()
+		var v := dir.cross(u)
+		var p0 := base + u * w
+		var p1 := base + (-u * 0.5 + v * 0.87) * w
+		var p2 := base + (-u * 0.5 - v * 0.87) * w
+		var tip := base + dir * length
+		# warna: pangkal lebih gelap, ujung krem terang, tiap helai sedikit beda
+		var shade := rng.randf_range(0.82, 1.08)
+		var c_base := Color(0.55, 0.47, 0.34) * shade
+		var c_tip := CREAM.lightened(0.05) * shade
+		c_base.a = 1.0
+		c_tip.a = 1.0
+		for tri in [[p0, p1], [p1, p2], [p2, p0]]:
+			st.set_color(c_base); st.add_vertex(inv * tri[0])
+			st.set_color(c_base); st.add_vertex(inv * tri[1])
+			st.set_color(c_tip); st.add_vertex(inv * tip)
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 1.0
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	ba.add_child(mi)
+
+	# alas bulu tipis supaya tidak ada celah ke kulit (terbuka di depan)
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.07
+	torus.outer_radius = 0.105
+	torus.rings = 20
+	torus.ring_segments = 6
+	var tmat := StandardMaterial3D.new()
+	tmat.albedo_color = Color(0.5, 0.43, 0.31)
+	tmat.roughness = 1.0
+	var tm := MeshInstance3D.new()
+	tm.mesh = torus
+	tm.material_override = tmat
+	tm.transform = Transform3D(inv.basis, inv * center) * Transform3D(Basis().scaled(Vector3(1, 0.7, 1)), Vector3.ZERO)
+	ba.add_child(tm)
 
 
 static func _color(kind: int, p: Vector3, bone: String) -> Color:
