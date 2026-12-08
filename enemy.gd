@@ -86,6 +86,10 @@ var _attack_time := 0.9
 var _idle_anim := "Zombie_Idle"
 var _walk_anim := "Zombie_Walk_Fwd"
 var _model: Node3D
+var _is_chicken := false
+var _hit_anim := "Hit_Chest"
+var _ko_anim := "Hit_Knockback"
+var _death_anim := "Death01"
 var _anim: AnimationPlayer
 var _bar_bg: MeshInstance3D
 var _bar_fill: MeshInstance3D
@@ -143,7 +147,21 @@ func _ready() -> void:
 	_idle_anim = String(cfg["idle"])
 	var genders: Array = cfg["genders"]
 	var tints: Array = cfg["tints"]
-	_model = Util.make_character(genders.pick_random(), tint_override if tint_override.a > 0.0 else tints.pick_random())
+	_is_chicken = kind == "chicken"
+	if _is_chicken:
+		_model = Node3D.new()
+		var cm: Node3D = (load("res://assets/chicken/chicken.glb") as PackedScene).instantiate()
+		cm.scale = Vector3.ONE * 0.1
+		_model.add_child(cm)
+		_idle_anim = "Idle1"
+		_walk_anim = "Walk"
+		_attack_anim = "Pecking1"
+		_hit_anim = ""
+		_ko_anim = ""
+		_death_anim = "Dying"
+		Util.loop_anims(Util.find_anim_player(_model), ["Idle1", "Walk", "Idle2"])
+	else:
+		_model = Util.make_character(genders.pick_random(), tint_override if tint_override.a > 0.0 else tints.pick_random())
 	_model.scale = Vector3(s, s, s)
 	add_child(_model)
 	if bool(cfg["sword"]):
@@ -153,7 +171,9 @@ func _ready() -> void:
 	var prop := String(cfg.get("prop", ""))
 	if kind == "boss":
 		prop = "chicken"
-	if prop == "" and randf() < 0.6:
+	if _is_chicken:
+		prop = ""
+	elif prop == "" and randf() < 0.6:
 		prop = Absurd.HATS.pick_random()
 	if prop != "":
 		var big := 1.5 if kind == "boss" else 1.0
@@ -248,7 +268,7 @@ func _apply_air(delta: float) -> void:
 		_air = false
 		if not _dead:
 			_stun = 0.5
-			Util.restart(_anim, "Hit_Knockback")
+			Util.restart(_anim, _ko_anim)
 
 
 func _process(delta: float) -> void:
@@ -414,7 +434,7 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 			Fx.confetti(get_parent(), global_position + Vector3(0, 1.0, 0))
 		_bar_bg.visible = false
 		_bar_fill.visible = false
-		Util.restart(_anim, "Death01")
+		Util.restart(_anim, _death_anim)
 		killed.emit(self)
 		await get_tree().create_timer(1.5).timeout
 		queue_free()
@@ -426,10 +446,10 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		_attack_left = 0.0
 		_hit_pending = false
 		if _air:
-			Util.restart(_anim, "Hit_Knockback")
+			Util.restart(_anim, _ko_anim)
 		else:
 			_stun = 0.35
-			Util.restart(_anim, "Hit_Chest")
+			Util.restart(_anim, _hit_anim)
 
 
 # Gepeng-lalu-membal saat kena pukul
