@@ -95,7 +95,8 @@ var _box_total := 0
 
 func _ready() -> void:
 	Engine.time_scale = 1.0
-	get_viewport().scaling_3d_scale = 0.8
+	Store.load_all()
+	Store.apply_settings(get_viewport())
 	_set_map("plaza")
 
 	_player = Player.new()

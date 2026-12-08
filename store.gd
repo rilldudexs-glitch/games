@@ -16,6 +16,8 @@ static var sel := {"hat": "cone", "weapon": "pedang", "mount": "kuda", "color": 
 static var m_date := ""
 static var m_prog := {"kills": 0, "wins": 0, "games": 0}
 static var m_done: Array = []
+static var gfx := 1
+static var vol := 2
 static var _loaded := false
 
 
@@ -31,6 +33,8 @@ static func load_all() -> void:
 	owned = Array(c.get_value("shop", "owned", owned))
 	for k in sel.keys():
 		sel[k] = String(c.get_value("sel", k, sel[k]))
+	gfx = int(c.get_value("set", "gfx", 1))
+	vol = int(c.get_value("set", "vol", 2))
 	m_date = String(c.get_value("mission", "date", ""))
 	m_prog = Dictionary(c.get_value("mission", "prog", m_prog))
 	m_done = Array(c.get_value("mission", "done", []))
@@ -43,6 +47,8 @@ static func save_all() -> void:
 	c.set_value("shop", "owned", owned)
 	for k in sel.keys():
 		c.set_value("sel", k, sel[k])
+	c.set_value("set", "gfx", gfx)
+	c.set_value("set", "vol", vol)
 	c.set_value("mission", "date", m_date)
 	c.set_value("mission", "prog", m_prog)
 	c.set_value("mission", "done", m_done)
@@ -107,3 +113,9 @@ static func settle(win: bool, kills: int) -> String:
 			lines += "   MISI SELESAI +%d" % int(ms[2])
 	save_all()
 	return lines
+
+
+static func apply_settings(vp: Viewport) -> void:
+	vp.scaling_3d_scale = [0.6, 0.8, 1.0][gfx]
+	var db: float = [-80.0, -12.0, 0.0][vol]
+	AudioServer.set_bus_volume_db(0, db)

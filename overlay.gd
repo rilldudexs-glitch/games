@@ -43,6 +43,14 @@ var _missions: Label
 var _panel: VBoxContainer
 var _scroll: ScrollContainer
 var _rows := {}
+var _box: VBoxContainer
+var _home: Control
+var _sub: Control
+var _sub_label: Label
+var _toast: Label
+var _pending_best := 0
+var _pending_mode := "campaign"
+var _pending_bots := 4
 var _sel := 0
 var _bots := 4
 var _state := "menu"
@@ -58,6 +66,7 @@ func _ready() -> void:
 	add_child(bg)
 
 	var box := VBoxContainer.new()
+	_box = box
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 10)
@@ -137,7 +146,7 @@ func _ready() -> void:
 	_button2.custom_minimum_size = Vector2(240, 84)
 	_button2.add_theme_font_size_override("font_size", 34)
 	_button2.text = "MENU"
-	_button2.pressed.connect(func(): visible = false; menu_pressed.emit())
+	_button2.pressed.connect(_on_back)
 	hb.add_child(_button2)
 	_button3 = Button.new()
 	_button3.custom_minimum_size = Vector2(240, 84)
@@ -146,6 +155,7 @@ func _ready() -> void:
 	_button3.pressed.connect(_open_costume)
 	hb.add_child(_button3)
 	_build_panel(box)
+	_build_home()
 	_refresh()
 
 
@@ -183,6 +193,18 @@ func _refresh() -> void:
 
 
 func show_menu(best: int, mode: String = "campaign", bots: int = 4) -> void:
+	_pending_best = best
+	_pending_mode = mode
+	_pending_bots = bots
+	_show_home()
+
+
+func _show_modes() -> void:
+	var best := _pending_best
+	var mode := _pending_mode
+	var bots := _pending_bots
+	_home.visible = false
+	_box.visible = true
 	_state = "menu"
 	for i in LIST.size():
 		if String(LIST[i][0]) == mode:
@@ -195,8 +217,9 @@ func show_menu(best: int, mode: String = "campaign", bots: int = 4) -> void:
 	_scroll.get_parent().visible = true
 	_desc.get_parent().visible = true
 	_button.text = "MULAI"
-	_button2.visible = false
-	_button3.visible = true
+	_button2.text = "KEMBALI"
+	_button2.visible = true
+	_button3.visible = false
 	_button.get_parent().get_parent().visible = true
 	_panel.visible = false
 	_missions.visible = true
@@ -208,6 +231,9 @@ func show_menu(best: int, mode: String = "campaign", bots: int = 4) -> void:
 # Layar hasil: menang atau kalah
 func show_result(title: String, info: String, best: int, record: bool, win: bool) -> void:
 	_state = "over"
+	_home.visible = false
+	_box.visible = true
+	_button2.text = "MENU"
 	_title.text = title
 	_title.add_theme_color_override("font_color", Color(0.4, 1.0, 0.5) if win else Color(0.95, 0.25, 0.2))
 	_info.text = info
@@ -338,3 +364,178 @@ func _refresh_row(kind: String) -> void:
 	act.text = "BELI %d" % int(it[2])
 	act.disabled = Store.coins < int(it[2])
 	_best.text = "KOIN: %d" % Store.coins
+
+
+func _on_back() -> void:
+	if _state == "menu":
+		_show_home()
+	else:
+		visible = false
+		menu_pressed.emit()
+
+
+# ---------------------------------------------------------------- layar depan bergambar
+
+func _hit(parent: Control, r: Rect2, cb: Callable) -> void:
+	var s := 1280.0 / 1672.0
+	var b := Button.new()
+	b.position = r.position * s
+	b.size = r.size * s
+	b.focus_mode = Control.FOCUS_NONE
+	var clear := StyleBoxEmpty.new()
+	var press := StyleBoxFlat.new()
+	press.bg_color = Color(1, 1, 1, 0.28)
+	press.set_corner_radius_all(18)
+	b.add_theme_stylebox_override("normal", clear)
+	b.add_theme_stylebox_override("hover", clear)
+	b.add_theme_stylebox_override("focus", clear)
+	b.add_theme_stylebox_override("pressed", press)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+
+
+func _build_home() -> void:
+	_home = Control.new()
+	_home.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_home)
+	var fill := ColorRect.new()
+	fill.color = Color(0.28, 0.6, 0.98)
+	fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_home.add_child(fill)
+	var stage := Control.new()
+	stage.custom_minimum_size = Vector2(1280, 720)
+	stage.size = Vector2(1280, 720)
+	stage.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	stage.offset_left = -640
+	stage.offset_right = 640
+	stage.offset_top = -360
+	stage.offset_bottom = 360
+	_home.add_child(stage)
+	var tr := TextureRect.new()
+	tr.texture = load("res://assets/ui/menu_bg.jpg")
+	tr.size = Vector2(1280, 720)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(tr)
+	_hit(stage, Rect2(100, 368, 412, 102), _show_modes)
+	_hit(stage, Rect2(102, 477, 400, 93), func(): _open_sub("settings"))
+	_hit(stage, Rect2(102, 575, 390, 93), func(): _open_costume_home())
+	_hit(stage, Rect2(102, 663, 384, 85), func(): _open_sub("rekor"))
+	_hit(stage, Rect2(102, 742, 376, 90), func(): get_tree().quit())
+	_hit(stage, Rect2(1560, 115, 80, 75), func(): _open_sub("misi"))
+	_hit(stage, Rect2(1560, 25, 80, 75), func(): _flash("Belum tersedia"))
+	_toast = _label(30, Color(1, 1, 1))
+	_toast.position = Vector2(340, 640)
+	_toast.size = Vector2(600, 50)
+	_toast.modulate.a = 0.0
+	stage.add_child(_toast)
+	# panel kecil (pengaturan, rekor, misi)
+	_sub = Control.new()
+	_sub.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sub.visible = false
+	_home.add_child(_sub)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.7)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sub.add_child(dim)
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 20)
+	_sub.add_child(vb)
+	_sub_label = _label(34, Color(1, 1, 1))
+	_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sub_label.custom_minimum_size = Vector2(900, 0)
+	var lc := CenterContainer.new()
+	lc.add_child(_sub_label)
+	vb.add_child(lc)
+	var gfx := Button.new()
+	gfx.name = "gfx"
+	gfx.custom_minimum_size = Vector2(520, 74)
+	gfx.add_theme_font_size_override("font_size", 32)
+	gfx.pressed.connect(_cycle_gfx)
+	var gc2 := CenterContainer.new()
+	gc2.add_child(gfx)
+	vb.add_child(gc2)
+	var vol := Button.new()
+	vol.name = "vol"
+	vol.custom_minimum_size = Vector2(520, 74)
+	vol.add_theme_font_size_override("font_size", 32)
+	vol.pressed.connect(_cycle_vol)
+	var vc := CenterContainer.new()
+	vc.add_child(vol)
+	vb.add_child(vc)
+	var back := Button.new()
+	back.text = "KEMBALI"
+	back.custom_minimum_size = Vector2(320, 74)
+	back.add_theme_font_size_override("font_size", 34)
+	back.pressed.connect(func(): _sub.visible = false)
+	var bc2 := CenterContainer.new()
+	bc2.add_child(back)
+	vb.add_child(bc2)
+
+
+func _show_home() -> void:
+	_state = "home"
+	_box.visible = false
+	_home.visible = true
+	_sub.visible = false
+	visible = true
+
+
+func _flash(t: String) -> void:
+	_toast.text = t
+	_toast.modulate.a = 1.0
+	create_tween().tween_property(_toast, "modulate:a", 0.0, 1.6)
+
+
+func _open_costume_home() -> void:
+	_home.visible = false
+	_box.visible = true
+	_state = "menu"
+	_open_costume()
+
+
+func _open_sub(kind: String) -> void:
+	Store.check_day()
+	_sub.visible = true
+	var gfx: Button = _sub.find_child("gfx", true, false)
+	var vol: Button = _sub.find_child("vol", true, false)
+	gfx.visible = kind == "settings"
+	vol.visible = kind == "settings"
+	match kind:
+		"settings":
+			_sub_label.text = "PENGATURAN"
+			_gfx_text(gfx)
+			_vol_text(vol)
+		"rekor":
+			_sub_label.text = "REKOR\nSkor tertinggi: %d\nKoin: %d" % [Store.best, Store.coins]
+		"misi":
+			var t := "MISI HARI INI\n"
+			for ms in Store.missions():
+				var key: String = ms[0]
+				t += "%s: %d/%d%s  (hadiah %d koin)\n" % [String(ms[3]) % int(ms[1]), mini(int(Store.m_prog.get(key, 0)), int(ms[1])), int(ms[1]), "  SELESAI" if Store.m_done.has(key) else "", int(ms[2])]
+			_sub_label.text = t
+
+
+func _gfx_text(b: Button) -> void:
+	b.text = "GRAFIS: " + ["RENDAH (paling ringan)", "SEDANG", "TINGGI"][Store.gfx]
+
+
+func _vol_text(b: Button) -> void:
+	b.text = "SUARA: " + ["MATI", "PELAN", "NORMAL"][Store.vol]
+
+
+func _cycle_gfx() -> void:
+	Store.gfx = (Store.gfx + 1) % 3
+	Store.save_all()
+	Store.apply_settings(get_viewport())
+	_gfx_text(_sub.find_child("gfx", true, false))
+
+
+func _cycle_vol() -> void:
+	Store.vol = (Store.vol + 1) % 3
+	Store.save_all()
+	Store.apply_settings(get_viewport())
+	_vol_text(_sub.find_child("vol", true, false))
