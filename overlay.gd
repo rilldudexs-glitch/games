@@ -107,6 +107,8 @@ func _ready() -> void:
 		b.custom_minimum_size = Vector2(312, 54)
 		b.add_theme_font_size_override("font_size", 24)
 		b.disabled = not bool(LIST[i][4])
+		var pal := [Color(0.98, 0.7, 0.1), Color(0.2, 0.5, 0.95), Color(0.6, 0.3, 0.9), Color(0.2, 0.7, 0.3), Color(0.9, 0.25, 0.25)]
+		_style_btn(b, pal[i % pal.size()])
 		b.pressed.connect(_pick.bind(i))
 		_grid.add_child(b)
 		if i == 0:
@@ -146,12 +148,14 @@ func _ready() -> void:
 	_button.custom_minimum_size = Vector2(320, 66)
 	_button.add_theme_font_size_override("font_size", 40)
 	_button.pressed.connect(_on_pressed)
+	_style_btn(_button, Color(0.98, 0.7, 0.1))
 	hb.add_child(_button)
 	_button2 = Button.new()
 	_button2.custom_minimum_size = Vector2(240, 66)
 	_button2.add_theme_font_size_override("font_size", 34)
 	_button2.text = "MENU"
 	_button2.pressed.connect(_on_back)
+	_style_btn(_button2, Color(0.2, 0.5, 0.95))
 	hb.add_child(_button2)
 	_button3 = Button.new()
 	_button3.custom_minimum_size = Vector2(240, 84)
@@ -576,7 +580,7 @@ func _build_mbg() -> void:
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mbg.add_child(stage)
 	var tr := TextureRect.new()
-	tr.texture = load("res://assets/ui/menu_bg.jpg")
+	tr.texture = load("res://assets/ui/menu_clean.jpg")
 	tr.size = Vector2(1280, 720)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_SCALE
@@ -587,7 +591,7 @@ func _build_mbg() -> void:
 	_pbg.position = Vector2(14, 214)
 	_pbg.size = Vector2(668, 496)
 	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color(0.05, 0.07, 0.14, 0.98)
+	ps.bg_color = Color(0.04, 0.1, 0.25, 0.5)
 	ps.border_color = Color(1.0, 0.8, 0.25)
 	ps.set_border_width_all(4)
 	ps.set_corner_radius_all(26)
@@ -615,3 +619,25 @@ func _set_layout(modes: bool) -> void:
 		_best.visible = true
 		_info.add_theme_font_size_override("font_size", 32)
 		_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+# Tombol berwarna ala desain: warna penuh, tepi gelap; terpilih = tepi putih
+func _style_btn(b: Button, col: Color) -> void:
+	var mk := func(c: Color, border: Color, bw: int) -> StyleBoxFlat:
+		var s := StyleBoxFlat.new()
+		s.bg_color = c
+		s.border_color = border
+		s.set_border_width_all(bw)
+		s.set_corner_radius_all(16)
+		s.shadow_color = Color(0, 0, 0, 0.35)
+		s.shadow_size = 3
+		return s
+	b.add_theme_stylebox_override("normal", mk.call(col, col.darkened(0.45), 3))
+	b.add_theme_stylebox_override("hover", mk.call(col.lightened(0.1), col.darkened(0.45), 3))
+	b.add_theme_stylebox_override("pressed", mk.call(col.lightened(0.2), Color(1, 1, 1), 5))
+	b.add_theme_stylebox_override("disabled", mk.call(Color(0.35, 0.37, 0.42), Color(0.2, 0.2, 0.25), 3))
+	b.add_theme_color_override("font_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	b.add_theme_constant_override("outline_size", 6)
