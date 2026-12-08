@@ -10,8 +10,10 @@ const StyleMeter = preload("res://style_meter.gd")
 const Overlay = preload("res://overlay.gd")
 const Fx = preload("res://fx.gd")
 const Course = preload("res://course.gd")
+const Absurd = preload("res://absurd.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
-const MODE_NAMES := {"wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
+const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth"]
+const MODE_NAMES := {"pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
 const SAVE_PATH := "user://save.cfg"
 
 const MAX_ENEMIES := 7
@@ -47,6 +49,21 @@ var _overlay
 var _banner_t := 0.0
 
 static var autostart := false
+static var sel_mode := "campaign"
+static var sel_bots := 4
+var _single := false
+var _bots: Array = []
+var _extra := ""
+var _fuse := 0.0
+var _holder: Node3D
+var _pass_cd := 0.0
+var _dyn: Node3D
+var _dyn_label: Label3D
+var _marker: Node3D
+var _pts := {}
+var _grav_t := 0.0
+var _grav_phase := -1
+var _retarget_t := 0.0
 
 
 func _ready() -> void:
@@ -110,12 +127,13 @@ func _ready() -> void:
 	top.add_child(_overlay)
 	_overlay.start_pressed.connect(_start_game)
 	_overlay.retry_pressed.connect(_on_retry)
+	_overlay.menu_pressed.connect(_on_menu)
 	if autostart:
 		autostart = false
 		_overlay.visible = false
-		_start_game()
+		_start_game(sel_mode, sel_bots)
 	else:
-		_overlay.show_menu(_best)
+		_overlay.show_menu(_best, sel_mode, sel_bots)
 
 
 func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: String, color: Color):
@@ -138,7 +156,12 @@ func _process(delta: float) -> void:
 		_banner_t -= delta
 		_hud.banner_alpha = clampf(_banner_t / 0.8, 0.0, 1.0)
 	_hud.wave = _wave
-	_hud.round_text = "RONDE %d/5 · %s" % [(_wave - 1) % 5 + 1, MODE_NAMES[_mode]] if _wave > 0 else ""
+	if _wave <= 0:
+		_hud.round_text = ""
+	elif _single:
+		_hud.round_text = MODE_NAMES[_mode] + _extra
+	else:
+		_hud.round_text = "RONDE %d/5 · %s" % [(_wave - 1) % 5 + 1, MODE_NAMES[_mode]]
 	_hud.score = _score
 
 	if _state != "play":
@@ -149,16 +172,24 @@ func _process(delta: float) -> void:
 			_begin_wave()
 		return
 
+	if ARENA.has(_mode):
+		_arena_tick(delta)
+		return
 	var alive := get_tree().get_nodes_in_group("enemies").size()
 	_spawn_timer += delta
 	if _mode == "race":
 		_mode_t -= delta
+		_extra = "  %ds" % maxi(ceili(_mode_t), 0)
 		if _mode_t <= 0.0:
-			_player.take_damage(15)
-			_end_race()
+			if _single:
+				_finish(false, "Waktu habis")
+			else:
+				_player.take_damage(15)
+				_end_race()
 			return
 	if _mode == "survive":
 		_mode_t -= delta
+		_extra = "  %ds" % maxi(ceili(_mode_t), 0)
 		if _to_spawn.is_empty() and _spawn_timer > 2.5:
 			_to_spawn = _wave_kinds(_wave).slice(0, 4)
 		if _mode_t <= 0.0:
@@ -275,7 +306,10 @@ func _on_player_died() -> void:
 	if record:
 		_best = _score
 		_save_best(_best)
-	_overlay.show_gameover(_score, _best, _wave, record)
+	if _single:
+		_overlay.show_result("KAMU KALAH", MODE_NAMES[_mode] + "    Skor %d" % _score, _best, record, false)
+	else:
+		_overlay.show_result("KAMU KALAH", "Ronde %d    Skor %d" % [_wave, _score], _best, record, false)
 
 
 func _on_retry() -> void:
@@ -284,9 +318,32 @@ func _on_retry() -> void:
 	get_tree().reload_current_scene.call_deferred()
 
 
+func _on_menu() -> void:
+	Engine.time_scale = 1.0
+	autostart = false
+	get_tree().reload_current_scene.call_deferred()
+
+
+func _finish(win: bool, info: String) -> void:
+	if _state != "play":
+		return
+	_state = "over"
+	Engine.time_scale = 1.0
+	if win:
+		_score += 500
+	var record := _score > _best
+	if record:
+		_best = _score
+		_save_best(_best)
+	var title := "MENANG!" if win else "KAMU KALAH"
+	_overlay.show_result(title, info + "    Skor %d" % _score, _best, record, win)
+
+
 # ---------------------------------------------------------------- alur game
 
-func _start_game() -> void:
+func _start_game(mode: String = "campaign", bots: int = 4) -> void:
+	sel_mode = mode
+	sel_bots = bots
 	_state = "play"
 	_wave = 0
 	_score = 0
@@ -295,7 +352,15 @@ func _start_game() -> void:
 	_to_spawn.clear()
 	for e in get_tree().get_nodes_in_group("enemies"):
 		e.queue_free()
-	_next_wave()
+	_single = mode != "campaign"
+	if _single:
+		_wave = 1
+		_mode = mode
+		Enemy.ev = ""
+		_wave_gap = 2.0
+		_show_banner(MODE_NAMES[mode], 2.4)
+	else:
+		_next_wave()
 
 
 func _next_wave() -> void:
@@ -334,10 +399,20 @@ func _begin_wave() -> void:
 			_to_spawn = _wave_kinds(_wave).slice(0, 5)
 		"boss":
 			_to_spawn = ["boss", "chicken", "chicken", "minion", "minion"]
+		"pvp", "ffa", "gravity", "dynamite", "koth":
+			_spawn_bots(sel_bots)
+			if _mode == "dynamite":
+				_dyn_start()
+			elif _mode == "koth":
+				_hill_build()
+			elif _mode == "gravity":
+				_grav_t = 0.0
+				_grav_phase = -1
 		_:
 			_to_spawn = _wave_kinds(_wave)
 	if _mode != "race":
 		_player.position = Vector3(0.0, 0.0, 0.0)
+	_extra = ""
 
 
 func _end_race() -> void:
@@ -354,6 +429,9 @@ func _end_race() -> void:
 
 
 func _wave_clear() -> void:
+	if _single:
+		_finish(true, MODE_NAMES[_mode])
+		return
 	_score += 300 * _wave
 	_player.heal(25)
 	Fx.ring(self, _player.global_position, Color(0.4, 0.8, 1.0), 6.0)
@@ -627,3 +705,225 @@ func _add_brazier(pos: Vector3, mat: Material) -> void:
 	sparks.position = pos + Vector3(0, 1.9, 0)
 	add_child(sparks)
 
+
+
+# ---------------------------------------------------------------- mode arena (komputer)
+
+func _spawn_bots(n: int) -> void:
+	_bots.clear()
+	for i in n:
+		var b := Enemy.new()
+		b.kind = "bot"
+		b.target = _player
+		b.hp_mult = 1.0
+		b.tint_override = Color.from_hsv(randf(), 0.45, 0.85)
+		b.killed.connect(_on_enemy_killed)
+		var ang := TAU * float(i) / float(n) + randf() * 0.3
+		var r := 11.0 + float(i % 3) * 2.0
+		b.position = Vector3(cos(ang) * r, 0.0, sin(ang) * r)
+		add_child(b)
+		_bots.append(b)
+
+
+func _alive_bots() -> Array:
+	var out: Array = []
+	for b in _bots:
+		if is_instance_valid(b) and not b._dead:
+			out.append(b)
+	_bots = out
+	return out
+
+
+func _nearest(from: Node3D, list: Array) -> Node3D:
+	var best: Node3D = null
+	var bd := 1e9
+	for o in list:
+		if o == from or not is_instance_valid(o):
+			continue
+		var d: float = o.global_position.distance_to(from.global_position)
+		if d < bd:
+			bd = d
+			best = o
+	return best
+
+
+func _arena_tick(delta: float) -> void:
+	var bots := _alive_bots()
+	_retarget_t -= delta
+	var retarget := _retarget_t <= 0.0
+	if retarget:
+		_retarget_t = 0.4
+	match _mode:
+		"pvp":
+			for b in bots:
+				b.target = _player
+			_extra = "  Sisa %d" % bots.size()
+		"ffa", "gravity":
+			if retarget:
+				var all: Array = bots.duplicate()
+				all.append(_player)
+				for b in bots:
+					b.target = _nearest(b, all)
+			_extra = "  Sisa %d" % bots.size()
+			if _mode == "gravity":
+				_grav_t += delta
+				var ph := int(_grav_t / 7.0) % 2
+				if ph != _grav_phase:
+					_grav_phase = ph
+					Absurd.grav = 2.4 if ph == 0 else 0.3
+					_show_banner("GRAVITASI KUAT!" if ph == 0 else "GRAVITASI LEMAH!", 1.5)
+		"dynamite":
+			_dyn_tick(delta, bots)
+			return
+		"koth":
+			_hill_tick(delta, bots, retarget)
+			return
+	if bots.is_empty():
+		Absurd.grav = 1.0
+		_finish(true, MODE_NAMES[_mode])
+
+
+func _dyn_start() -> void:
+	_dyn = Node3D.new()
+	for i in 3:
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.07
+		cm.bottom_radius = 0.07
+		cm.height = 0.5
+		mi.mesh = cm
+		var mt := StandardMaterial3D.new()
+		mt.albedo_color = Color(0.85, 0.1, 0.1)
+		mi.material_override = mt
+		mi.position = Vector3((i - 1) * 0.15, 0.0, 0.0)
+		_dyn.add_child(mi)
+	_dyn_label = Label3D.new()
+	_dyn_label.font_size = 160
+	_dyn_label.pixel_size = 0.01
+	_dyn_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_dyn_label.no_depth_test = true
+	_dyn_label.modulate = Color(1.0, 0.9, 0.2)
+	_dyn_label.outline_size = 24
+	_dyn_label.position = Vector3(0, 0.6, 0)
+	_dyn.add_child(_dyn_label)
+	_fuse = 14.0
+	_dyn_give(_nearest(_player, _bots))
+
+
+func _dyn_give(f: Node3D) -> void:
+	_holder = f
+	if _dyn.get_parent() != null:
+		_dyn.get_parent().remove_child(_dyn)
+	f.add_child(_dyn)
+	_dyn.position = Vector3(0, 2.7, 0)
+	_pass_cd = 1.2
+	Fx.spark(self, f.global_position + Vector3(0, 1.5, 0), Color(1.0, 0.3, 0.2), 14, 6.0)
+
+
+func _dyn_tick(delta: float, bots: Array) -> void:
+	var fighters: Array = bots.duplicate()
+	fighters.append(_player)
+	if _holder == null or not is_instance_valid(_holder) or (_holder != _player and _holder._dead):
+		_dyn_give(fighters.pick_random())
+	_fuse -= delta
+	_pass_cd -= delta
+	_dyn_label.text = str(maxi(ceili(_fuse), 0))
+	var held: bool = _holder == _player
+	_extra = "  Sisa %d  %s" % [bots.size(), "KAMU PEGANG DINAMIT!" if held else ""]
+	for b in bots:
+		b.no_attack = true
+		if b == _holder:
+			b.flee_from = null
+			b.target = _nearest(b, fighters)
+		else:
+			b.flee_from = _holder
+			b.target = _player
+	# oper dinamit lewat sentuhan
+	if _pass_cd <= 0.0:
+		for f in fighters:
+			if f != _holder and f.global_position.distance_to(_holder.global_position) < 1.8:
+				_dyn_give(f)
+				break
+	if _fuse <= 0.0:
+		var hpos: Vector3 = _holder.global_position
+		Fx.confetti(self, hpos + Vector3(0, 1, 0))
+		Fx.ring(self, hpos, Color(1.0, 0.5, 0.1), 6.0)
+		_shake = 1.0
+		if _holder == _player:
+			_fuse = 9999.0
+			_player._invuln = 0.0
+			_player._dodge_left = 0.0
+			_player.take_damage(99999)
+			return
+		var victim: Node3D = _holder
+		_dyn.get_parent().remove_child(_dyn)
+		victim.take_damage(99999, hpos, 3.0, true)
+		bots = _alive_bots()
+		if bots.is_empty():
+			_finish(true, MODE_NAMES[_mode])
+			return
+		fighters = bots.duplicate()
+		fighters.append(_player)
+		_fuse = maxf(14.0 - float(sel_bots - bots.size()) * 0.8, 6.0)
+		_dyn_give(fighters.pick_random())
+
+
+func _hill_build() -> void:
+	_pts.clear()
+	_marker = Node3D.new()
+	add_child(_marker)
+	var disc := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 3.5
+	cm.bottom_radius = 3.5
+	cm.height = 0.06
+	disc.mesh = cm
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(1.0, 0.85, 0.2, 0.55)
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.emission_enabled = true
+	mt.emission = Color(1.0, 0.8, 0.1)
+	mt.emission_energy_multiplier = 1.2
+	disc.material_override = mt
+	disc.position.y = 0.05
+	add_child(disc)
+
+
+func _hill_tick(delta: float, bots: Array, retarget: bool) -> void:
+	var members: Array = []
+	if _player.global_position.length() < 3.5:
+		members.append(_player)
+	for b in bots:
+		if b.global_position.length() < 3.5:
+			members.append(b)
+	if members.size() == 1:
+		var k: int = 0 if members[0] == _player else members[0].get_instance_id()
+		_pts[k] = float(_pts.get(k, 0.0)) + delta
+	if retarget:
+		for b in bots:
+			var inside: bool = b.global_position.length() < 3.5
+			var tgt: Node3D = null
+			if _player.global_position.length() < 3.5 and (not inside or true):
+				tgt = _player
+			else:
+				var others: Array = []
+				for o in bots:
+					if o != b and o.global_position.length() < 3.5:
+						others.append(o)
+				tgt = _nearest(b, others)
+			if tgt == null:
+				b.target = _marker
+				b.no_attack = true
+			else:
+				b.target = tgt
+				b.no_attack = false
+	var mine := float(_pts.get(0, 0.0))
+	var top := 0.0
+	for k in _pts:
+		if k != 0:
+			top = maxf(top, float(_pts[k]))
+	_extra = "  Kamu %d/30   Terbaik komputer %d" % [int(mine), int(top)]
+	if mine >= 30.0:
+		_finish(true, "Raja bukit!")
+	elif top >= 30.0:
+		_finish(false, "Komputer jadi raja bukit")

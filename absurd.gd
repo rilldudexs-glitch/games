@@ -1,6 +1,7 @@
 extends RefCounted
 # Hal-hal absurd: topi konyol, kepala ayam, kardus. Semua dari bentuk dasar, tanpa aset luar.
 
+static var grav := 1.0
 const HATS := ["cone", "bucket", "tophat", "duck"]
 
 

@@ -234,7 +234,7 @@ func _process(delta: float) -> void:
 
 
 func _apply_gravity(delta: float) -> void:
-	var g := GRAVITY
+	var g := GRAVITY * Absurd.grav
 	var floating := _attack_left > 0.0 and not _grounded and not bool(_attack_step.get("slam", false))
 	if floating:
 		g *= 0.12

@@ -50,6 +50,12 @@ const KINDS := {
 		"attack": "Zombie_Scratch", "attack_time": 1.0, "idle": "Zombie_Idle", "walk": "Zombie_Walk_Fwd",
 		"walk_speed": 0.8, "sword": false, "range": 1.9, "cooldown": 1.7, "ranged": false,
 	},
+	"bot": {
+		"genders": ["male", "female"], "tints": [Color(0.7, 0.7, 0.7)],
+		"hp": 80, "speed": 4.6, "damage": 12, "scale": 1.0, "armor": false,
+		"attack": "Sword_Regular_C", "attack_time": 0.8, "idle": "Sword_Idle", "walk": "Jog_Fwd",
+		"walk_speed": 1.0, "sword": true, "range": 2.0, "cooldown": 1.0, "ranged": false,
+	},
 	"boss": {
 		"genders": ["male"], "tints": [Color(0.5, 0.3, 0.3)],
 		"hp": 400, "speed": 2.3, "damage": 28, "scale": 1.5, "armor": true,
@@ -91,6 +97,9 @@ var _hit_pending := false
 var _stun := 0.0
 var _dead := false
 var _hats: Array = []
+var tint_override := Color(0, 0, 0, 0)
+var no_attack := false
+var flee_from: Node3D
 var _fly := Vector3.ZERO
 var _bowl_cd := 0.0
 var _base_scale := 1.0
@@ -127,7 +136,7 @@ func _ready() -> void:
 	_idle_anim = String(cfg["idle"])
 	var genders: Array = cfg["genders"]
 	var tints: Array = cfg["tints"]
-	_model = Util.make_character(genders.pick_random(), tints.pick_random())
+	_model = Util.make_character(genders.pick_random(), tint_override if tint_override.a > 0.0 else tints.pick_random())
 	_model.scale = Vector3(s, s, s)
 	add_child(_model)
 	if bool(cfg["sword"]):
@@ -221,7 +230,7 @@ func _apply_air(delta: float) -> void:
 					break
 	if not _air:
 		return
-	_vy -= GRAVITY * (0.3 if ev == "gravity" else 1.0) * delta
+	_vy -= GRAVITY * Absurd.grav * (0.3 if ev == "gravity" else 1.0) * delta
 	position.y += _vy * delta
 	if position.y <= 0.0:
 		position.y = 0.0
@@ -245,6 +254,18 @@ func _process(delta: float) -> void:
 	if _stun > 0.0:
 		_stun -= delta
 		return
+
+	if flee_from != null and is_instance_valid(flee_from):
+		var fl: Vector3 = global_position - flee_from.global_position
+		fl.y = 0.0
+		if fl.length() < 10.0 and fl.length() > 0.01:
+			position += fl.normalized() * _speed * 1.25 * delta
+			position.x = clampf(position.x, -27.0, 27.0)
+			position.z = clampf(position.z, -27.0, 27.0)
+			_model.rotation.y = lerp_angle(_model.rotation.y, atan2(fl.x, fl.z), minf(1.0, 10.0 * delta))
+			_anim.speed_scale = _walk_speed
+			Util.play(_anim, _walk_anim)
+			return
 
 	if target == null or not is_instance_valid(target):
 		Util.play(_anim, _idle_anim)
@@ -282,7 +303,7 @@ func _process(delta: float) -> void:
 
 	if dist > _atk_range:
 		_walk(to, 1.0, delta)
-	elif _cooldown <= 0.0:
+	elif _cooldown <= 0.0 and not no_attack:
 		_start_attack()
 	else:
 		Util.play(_anim, _idle_anim)
