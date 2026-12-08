@@ -44,6 +44,9 @@ var _panel: VBoxContainer
 var _scroll: ScrollContainer
 var _rows := {}
 var _box: VBoxContainer
+var _mbg: Control
+var _pbg: Panel
+var _bgdim: ColorRect
 var _home: Control
 var _sub: Control
 var _sub_label: Label
@@ -64,6 +67,7 @@ func _ready() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
+	_bgdim = bg
 
 	var box := VBoxContainer.new()
 	_box = box
@@ -86,11 +90,11 @@ func _ready() -> void:
 	gc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(gc)
 	_scroll = ScrollContainer.new()
-	_scroll.custom_minimum_size = Vector2(1200, 196)
+	_scroll.custom_minimum_size = Vector2(640, 196)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	gc.add_child(_scroll)
 	_grid = GridContainer.new()
-	_grid.columns = 4
+	_grid.columns = 2
 	_grid.add_theme_constant_override("h_separation", 8)
 	_grid.add_theme_constant_override("v_separation", 8)
 	_scroll.add_child(_grid)
@@ -100,8 +104,8 @@ func _ready() -> void:
 		b.toggle_mode = true
 		b.button_group = group
 		b.text = String(LIST[i][1])
-		b.custom_minimum_size = Vector2(290, 54)
-		b.add_theme_font_size_override("font_size", 23)
+		b.custom_minimum_size = Vector2(312, 54)
+		b.add_theme_font_size_override("font_size", 24)
 		b.disabled = not bool(LIST[i][4])
 		b.pressed.connect(_pick.bind(i))
 		_grid.add_child(b)
@@ -110,7 +114,8 @@ func _ready() -> void:
 
 	_desc = _label(26, Color(0.85, 0.9, 1.0))
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc.custom_minimum_size = Vector2(1000, 76)
+	_desc.custom_minimum_size = Vector2(620, 56)
+	_desc.add_theme_font_size_override("font_size", 20)
 	var dc := CenterContainer.new()
 	dc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dc.add_child(_desc)
@@ -138,12 +143,12 @@ func _ready() -> void:
 	hb.add_theme_constant_override("separation", 20)
 	center.add_child(hb)
 	_button = Button.new()
-	_button.custom_minimum_size = Vector2(340, 84)
+	_button.custom_minimum_size = Vector2(320, 66)
 	_button.add_theme_font_size_override("font_size", 40)
 	_button.pressed.connect(_on_pressed)
 	hb.add_child(_button)
 	_button2 = Button.new()
-	_button2.custom_minimum_size = Vector2(240, 84)
+	_button2.custom_minimum_size = Vector2(240, 66)
 	_button2.add_theme_font_size_override("font_size", 34)
 	_button2.text = "MENU"
 	_button2.pressed.connect(_on_back)
@@ -155,6 +160,7 @@ func _ready() -> void:
 	_button3.pressed.connect(_open_costume)
 	hb.add_child(_button3)
 	_build_panel(box)
+	_build_mbg()
 	_build_home()
 	_refresh()
 
@@ -205,6 +211,7 @@ func _show_modes() -> void:
 	var bots := _pending_bots
 	_home.visible = false
 	_box.visible = true
+	_set_layout(true)
 	_state = "menu"
 	for i in LIST.size():
 		if String(LIST[i][0]) == mode:
@@ -222,8 +229,11 @@ func _show_modes() -> void:
 	_button3.visible = false
 	_button.get_parent().get_parent().visible = true
 	_panel.visible = false
-	_missions.visible = true
 	_update_info()
+	_missions.visible = false
+	_best.visible = false
+	_info.text = "PILIH MODE      KOIN: %d" % Store.coins
+	_info.add_theme_font_size_override("font_size", 28)
 	_refresh()
 	visible = true
 
@@ -233,6 +243,7 @@ func show_result(title: String, info: String, best: int, record: bool, win: bool
 	_state = "over"
 	_home.visible = false
 	_box.visible = true
+	_set_layout(false)
 	_button2.text = "MENU"
 	_title.text = title
 	_title.add_theme_color_override("font_color", Color(0.4, 1.0, 0.5) if win else Color(0.95, 0.25, 0.2))
@@ -321,6 +332,7 @@ func _build_panel(box: VBoxContainer) -> void:
 
 
 func _open_costume() -> void:
+	_set_layout(false)
 	_scroll.get_parent().visible = false
 	_desc.get_parent().visible = false
 	_bots_row.visible = false
@@ -477,6 +489,8 @@ func _build_home() -> void:
 
 
 func _show_home() -> void:
+	_set_layout(false)
+	_mbg.visible = false
 	_state = "home"
 	_box.visible = false
 	_home.visible = true
@@ -539,3 +553,65 @@ func _cycle_vol() -> void:
 	Store.save_all()
 	Store.apply_settings(get_viewport())
 	_vol_text(_sub.find_child("vol", true, false))
+
+
+func _build_mbg() -> void:
+	_mbg = Control.new()
+	_mbg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_mbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mbg.visible = false
+	add_child(_mbg)
+	move_child(_mbg, 1)
+	var fill := ColorRect.new()
+	fill.color = Color(0.28, 0.6, 0.98)
+	fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mbg.add_child(fill)
+	var stage := Control.new()
+	stage.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	stage.offset_left = -640
+	stage.offset_right = 640
+	stage.offset_top = -360
+	stage.offset_bottom = 360
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mbg.add_child(stage)
+	var tr := TextureRect.new()
+	tr.texture = load("res://assets/ui/menu_bg.jpg")
+	tr.size = Vector2(1280, 720)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(tr)
+	# panel gelap di kiri untuk daftar mode (menutupi tombol bawaan gambar)
+	_pbg = Panel.new()
+	_pbg.position = Vector2(14, 214)
+	_pbg.size = Vector2(668, 496)
+	var ps := StyleBoxFlat.new()
+	ps.bg_color = Color(0.05, 0.07, 0.14, 0.98)
+	ps.border_color = Color(1.0, 0.8, 0.25)
+	ps.set_border_width_all(4)
+	ps.set_corner_radius_all(26)
+	_pbg.add_theme_stylebox_override("panel", ps)
+	_pbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(_pbg)
+
+
+# Tata letak: daftar mode di kiri (latar gambar tetap tampil) atau di tengah (layar lain)
+func _set_layout(modes: bool) -> void:
+	_mbg.visible = modes
+	_bgdim.visible = not modes
+	_title.visible = not modes
+	if modes:
+		var margin := maxf((size.x - 1280.0) * 0.5, 0.0)
+		_box.anchor_left = 0.0
+		_box.anchor_right = 0.0
+		_box.anchor_top = 0.0
+		_box.anchor_bottom = 0.0
+		_box.offset_left = margin + 24.0
+		_box.offset_right = margin + 672.0
+		_box.offset_top = 222.0
+		_box.offset_bottom = 704.0
+	else:
+		_best.visible = true
+		_info.add_theme_font_size_override("font_size", 32)
+		_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
