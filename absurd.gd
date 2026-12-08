@@ -2,6 +2,8 @@ extends RefCounted
 # Hal-hal absurd: topi konyol, kepala ayam, kardus. Semua dari bentuk dasar, tanpa aset luar.
 
 static var grav := 1.0
+static var ice := false
+static var spd := 1.0
 const HATS := ["cone", "bucket", "tophat", "duck"]
 
 
@@ -124,3 +126,30 @@ static func pop_hat(att: Node3D, world: Node) -> void:
 	tw.tween_property(prop, "global_position:y", 0.1, 0.55).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tw.tween_interval(2.0)
 	tw.tween_callback(prop.queue_free)
+
+
+# Kuda dari kotak: badan, leher, kepala, 4 kaki (hadap +Z)
+static func make_horse() -> Node3D:
+	var n := Node3D.new()
+	var c: Color = [Color(0.45, 0.28, 0.14), Color(0.92, 0.9, 0.85), Color(0.12, 0.1, 0.1), Color(0.7, 0.5, 0.25)].pick_random()
+	_add(n, _boxm(Vector3(0.7, 0.65, 1.6)), Vector3(0, 0.95, 0), c)
+	_add(n, _boxm(Vector3(0.3, 0.7, 0.35)), Vector3(0, 1.35, 0.85), c, Vector3(25, 0, 0))
+	_add(n, _boxm(Vector3(0.28, 0.3, 0.55)), Vector3(0, 1.62, 1.15), c, Vector3(15, 0, 0))
+	_add(n, _boxm(Vector3(0.12, 0.12, 0.7)), Vector3(0, 1.0, -0.95), Color(0.1, 0.08, 0.08), Vector3(-35, 0, 0))
+	var legs: Array = []
+	for lx in [-0.22, 0.22]:
+		for lz in [-0.6, 0.6]:
+			var pv := Node3D.new()
+			pv.position = Vector3(lx, 0.65, lz)
+			n.add_child(pv)
+			_add(pv, _boxm(Vector3(0.17, 0.7, 0.17)), Vector3(0, -0.35, 0), c.darkened(0.2))
+			legs.append(pv)
+	n.set_meta("legs", legs)
+	return n
+
+
+static func animate_horse(h: Node3D, t: float, moving: bool) -> void:
+	var legs: Array = h.get_meta("legs")
+	for i in legs.size():
+		var ph := t * 14.0 + (0.0 if (i == 0 or i == 3) else PI)
+		(legs[i] as Node3D).rotation.x = sin(ph) * 0.7 if moving else 0.0

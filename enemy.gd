@@ -1,6 +1,7 @@
 extends Node3D
 
 signal killed(enemy)
+signal decoy_hit
 
 const Util = preload("res://util.gd")
 const Fx = preload("res://fx.gd")
@@ -97,6 +98,11 @@ var _hit_pending := false
 var _stun := 0.0
 var _dead := false
 var _hats: Array = []
+var decoy := false
+var wander := false
+var disguise: Node3D
+var _w_dir := Vector3.ZERO
+var _w_t := 0.0
 var tint_override := Color(0, 0, 0, 0)
 var no_attack := false
 var flee_from: Node3D
@@ -246,6 +252,9 @@ func _process(delta: float) -> void:
 	if _dead:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	if disguise != null:
+		_disguise_tick(delta)
+		return
 
 	# Di udara: melayang tak berdaya
 	if _air:
@@ -286,6 +295,8 @@ func _process(delta: float) -> void:
 				_throw_bolt()
 			elif dist <= _atk_range + 0.7 and target.position.y < 1.5:
 				target.take_damage(_damage)
+				if Absurd.ice and is_instance_valid(target):
+					_shove(target)
 		return
 
 	_anim.speed_scale = 1.0
@@ -336,6 +347,14 @@ func _throw_bolt() -> void:
 func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, launch: bool = false) -> void:
 	if _dead:
 		return
+	if decoy:
+		Fx.spark(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), Color(0.8, 0.8, 0.8), 6, 3.0)
+		_squash(false)
+		_word(false, "BUKAN!")
+		decoy_hit.emit()
+		return
+	if disguise != null:
+		_reveal()
 	hp -= amount
 	_update_bar()
 	_popup(amount)
@@ -353,6 +372,11 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		Sfx.play(self, "squeak", -8.0, randf_range(0.8, 1.4))
 	_squash(strong)
 	_word(strong)
+	if Absurd.ice and not strong:
+		var d2 := global_position - source
+		d2.y = 0.0
+		if d2.length() > 0.01:
+			_fly = d2.normalized() * 9.0
 	_anim.speed_scale = 1.0
 
 	var away := global_position - source
@@ -409,12 +433,12 @@ func _squash(strong: bool) -> void:
 
 
 # Tulisan konyol saat kena pukul
-func _word(strong: bool) -> void:
+func _word(strong: bool, txt: String = "") -> void:
 	var parent := get_parent()
-	if parent == null or (not strong and randf() > 0.4):
+	if parent == null or (txt == "" and not strong and randf() > 0.4):
 		return
 	var label := Label3D.new()
-	label.text = String(WORDS.pick_random())
+	label.text = txt if txt != "" else String(WORDS.pick_random())
 	label.font_size = 140 if strong else 96
 	label.pixel_size = 0.01
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -429,3 +453,64 @@ func _word(strong: bool) -> void:
 	tw.tween_property(label, "position:y", label.position.y + 1.4, 0.7)
 	tw.parallel().tween_property(label, "modulate:a", 0.0, 0.7)
 	tw.tween_callback(label.queue_free)
+
+
+# Dorong lawan (lantai licin)
+func _shove(t: Node3D) -> void:
+	var d := t.global_position - global_position
+	d.y = 0.0
+	if d.length() < 0.01:
+		return
+	d = d.normalized()
+	if "_fly" in t:
+		t._fly += d * 11.0
+	elif "_slide" in t:
+		t._slide += d * 12.0
+
+
+# Menyamar jadi kardus (mode Kardus Kabur)
+func disguise_as_box(is_decoy: bool, wanders: bool) -> void:
+	decoy = is_decoy
+	wander = wanders
+	_model.visible = false
+	_bar_bg.visible = false
+	_bar_fill.visible = false
+	var bx := Absurd.make_prop("box")
+	bx.scale = Vector3(1.7, 1.7, 1.7)
+	bx.position.y = 0.45
+	bx.rotation.y = randf() * TAU
+	add_child(bx)
+	disguise = bx
+
+
+func _reveal() -> void:
+	if disguise == null:
+		return
+	disguise.queue_free()
+	disguise = null
+	_model.visible = true
+	_bar_bg.visible = true
+	_bar_fill.visible = true
+	_word(true, "KETAHUAN!")
+	Fx.confetti(get_parent(), global_position + Vector3(0, 1, 0))
+	no_attack = true
+	flee_from = target
+
+
+func _disguise_tick(delta: float) -> void:
+	if not wander:
+		return
+	var near := false
+	if target != null and is_instance_valid(target):
+		near = target.global_position.distance_to(global_position) < 6.0
+	if near:
+		return
+	_w_t -= delta
+	if _w_t <= 0.0:
+		_w_t = randf_range(1.5, 3.5)
+		var a := randf() * TAU
+		_w_dir = Vector3(cos(a), 0.0, sin(a))
+	position += _w_dir * 1.6 * delta
+	position.x = clampf(position.x, -26.0, 26.0)
+	position.z = clampf(position.z, -26.0, 26.0)
+	disguise.rotation.y += delta * 1.5

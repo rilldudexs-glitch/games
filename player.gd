@@ -115,6 +115,7 @@ var cam_yaw := 0.0
 var max_hp := MAX_HP
 var hp := MAX_HP
 var facing := Vector3(0, 0, 1)
+var _slide := Vector3.ZERO
 
 var _model: Node3D
 var _anim: AnimationPlayer
@@ -273,9 +274,14 @@ func _face(dir: Vector3) -> void:
 
 func _process_move(delta: float) -> void:
 	var dir := _input_dir()
+	if Absurd.ice:
+		_slide = _slide.lerp(dir * SPEED, minf(1.0, 0.9 * delta))
+		position += _slide * delta
+		_clamp_arena()
 	if dir.length() > 0.05:
 		facing = dir.normalized()
-		position += dir * SPEED * delta
+		if not Absurd.ice:
+			position += dir * SPEED * Absurd.spd * delta
 		_clamp_arena()
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(facing.x, facing.z), minf(1.0, 14.0 * delta))
 		if _grounded:

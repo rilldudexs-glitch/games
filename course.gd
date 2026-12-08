@@ -4,6 +4,7 @@ extends Node3D
 signal finished
 
 var player: Node3D
+var plain := false
 var _t := 0.0
 var _spinners: Array = []   # [pivot, kecepatan]
 var _rollers: Array = []    # [node, z, kecepatan, arah]
@@ -48,6 +49,8 @@ func _ready() -> void:
 	lbl.position = Vector3(0, 4.6, FINISH_Z)
 	lbl.modulate = Color(0.4, 1.0, 0.5)
 	add_child(lbl)
+	if plain:
+		return
 	# palang berputar
 	for sp in [[0.0, 15.0, 1.6], [-8.0, -4.0, -1.9], [8.0, -4.0, 1.9], [0.0, -20.0, 2.4]]:
 		var pivot := Node3D.new()

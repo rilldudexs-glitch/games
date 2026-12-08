@@ -12,8 +12,8 @@ const Fx = preload("res://fx.gd")
 const Course = preload("res://course.gd")
 const Absurd = preload("res://absurd.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
-const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth"]
-const MODE_NAMES := {"pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
+const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box"]
+const MODE_NAMES := {"ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
 const SAVE_PATH := "user://save.cfg"
 
 const MAX_ENEMIES := 7
@@ -64,6 +64,14 @@ var _pts := {}
 var _grav_t := 0.0
 var _grav_phase := -1
 var _retarget_t := 0.0
+var _ice_disc: MeshInstance3D
+var _ice_ring: MeshInstance3D
+var _ice_t := 0.0
+var _decoys: Array = []
+var _horses: Array = []
+var _clock := 0.0
+var _found := 0
+var _box_total := 0
 
 
 func _ready() -> void:
@@ -352,6 +360,9 @@ func _start_game(mode: String = "campaign", bots: int = 4) -> void:
 	_to_spawn.clear()
 	for e in get_tree().get_nodes_in_group("enemies"):
 		e.queue_free()
+	Absurd.ice = false
+	Absurd.spd = 1.0
+	Absurd.grav = 1.0
 	_single = mode != "campaign"
 	if _single:
 		_wave = 1
@@ -399,8 +410,14 @@ func _begin_wave() -> void:
 			_to_spawn = _wave_kinds(_wave).slice(0, 5)
 		"boss":
 			_to_spawn = ["boss", "chicken", "chicken", "minion", "minion"]
-		"pvp", "ffa", "gravity", "dynamite", "koth":
+		"pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box":
 			_spawn_bots(sel_bots)
+			if _mode == "ice":
+				_ice_build()
+			elif _mode == "horse":
+				_horse_build()
+			elif _mode == "box":
+				_box_build()
 			if _mode == "dynamite":
 				_dyn_start()
 			elif _mode == "koth":
@@ -775,6 +792,15 @@ func _arena_tick(delta: float) -> void:
 		"dynamite":
 			_dyn_tick(delta, bots)
 			return
+		"ice":
+			_ice_tick(delta, bots, retarget)
+			return
+		"horse":
+			_horse_tick(delta, bots)
+			return
+		"box":
+			_box_tick(delta, bots)
+			return
 		"koth":
 			_hill_tick(delta, bots, retarget)
 			return
@@ -927,3 +953,173 @@ func _hill_tick(delta: float, bots: Array, retarget: bool) -> void:
 		_finish(true, "Raja bukit!")
 	elif top >= 30.0:
 		_finish(false, "Komputer jadi raja bukit")
+
+
+# ---------------------------------------------------------------- lantai licin
+
+func _ice_build() -> void:
+	Absurd.ice = true
+	_ice_t = 0.0
+	_ice_disc = MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 13.0
+	cm.bottom_radius = 13.0
+	cm.height = 0.1
+	cm.radial_segments = 48
+	_ice_disc.mesh = cm
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(0.6, 0.85, 1.0)
+	mt.roughness = 0.05
+	mt.metallic = 0.4
+	mt.emission_enabled = true
+	mt.emission = Color(0.3, 0.55, 0.8)
+	mt.emission_energy_multiplier = 0.5
+	_ice_disc.material_override = mt
+	_ice_disc.position.y = 0.04
+	add_child(_ice_disc)
+	_ice_ring = MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 12.85
+	tm.outer_radius = 13.15
+	tm.rings = 48
+	tm.ring_segments = 6
+	_ice_ring.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color(1.0, 0.2, 0.2)
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ice_ring.material_override = rm
+	_ice_ring.position.y = 0.1
+	_ice_ring.scale.y = 0.3
+	add_child(_ice_ring)
+	for b in _bots:
+		b.position = b.position.normalized() * 8.0
+
+
+func _ice_tick(delta: float, bots: Array, retarget: bool) -> void:
+	_ice_t += delta
+	var r := maxf(13.0 - _ice_t * 0.1, 6.5)
+	_ice_disc.scale = Vector3(r / 13.0, 1.0, r / 13.0)
+	_ice_ring.scale = Vector3(r / 13.0, 0.3, r / 13.0)
+	if retarget:
+		var all: Array = bots.duplicate()
+		all.append(_player)
+		for b in bots:
+			b.target = _nearest(b, all)
+	for b in bots:
+		var d := Vector2(b.global_position.x, b.global_position.z).length()
+		if d > r + 0.4:
+			Fx.confetti(self, b.global_position + Vector3(0, 1, 0))
+			b.take_damage(99999, b.global_position, 0.0, false)
+	if Vector2(_player.global_position.x, _player.global_position.z).length() > r + 0.4 and _player.hp > 0:
+		_player._invuln = 0.0
+		_player._dodge_left = 0.0
+		_player.take_damage(99999)
+	_extra = "  Sisa %d" % bots.size()
+	if bots.is_empty():
+		Absurd.ice = false
+		_finish(true, MODE_NAMES[_mode])
+
+
+# ---------------------------------------------------------------- balap kuda
+
+func _horse_build() -> void:
+	Absurd.spd = 1.6
+	_horses.clear()
+	var c := Course.new()
+	c.plain = true
+	c.player = null
+	add_child(c)
+	_course = c
+	_player.position = Vector3(0.0, 0.0, 22.0)
+	_yaw = 0.0
+	var n := _bots.size()
+	for i in n:
+		var b: Node3D = _bots[i]
+		b.position = Vector3(-6.0 + 12.0 * float(i + 1) / float(n + 1), 0.0, 22.0)
+		b._speed = randf_range(7.6, 10.0)
+		b.no_attack = true
+		var mk := Node3D.new()
+		mk.position = Vector3(b.position.x, 0.0, -34.0)
+		add_child(mk)
+		b.target = mk
+		_mount(b)
+	_mount(_player)
+
+
+func _mount(f: Node3D) -> void:
+	var h := Absurd.make_horse()
+	f.add_child(h)
+	f._model.position.y = 0.75
+	_horses.append([f, h])
+
+
+func _horse_tick(delta: float, bots: Array) -> void:
+	_clock += delta
+	var rank := 1
+	var lead := 1e9
+	for pair in _horses:
+		var f: Node3D = pair[0]
+		var h: Node3D = pair[1]
+		if not is_instance_valid(f):
+			continue
+		h.rotation.y = f._model.rotation.y
+		Absurd.animate_horse(h, _clock, true)
+		if f == _player:
+			continue
+		lead = minf(lead, f.global_position.z)
+		if f.global_position.z < _player.global_position.z:
+			rank += 1
+		if f.global_position.z < -24.0:
+			_finish(false, "Komputer sampai duluan")
+			return
+	_extra = "  Posisi %d/%d" % [rank, _horses.size()]
+	if _player.global_position.z < -24.0:
+		_finish(true, "Juara %d" % rank)
+
+
+# ---------------------------------------------------------------- kardus kabur
+
+func _box_build() -> void:
+	_decoys.clear()
+	_found = 0
+	_box_total = _bots.size()
+	_mode_t = 90.0
+	for b in _bots:
+		b.hp_mult = 0.5
+		b.target = _player
+		b.disguise_as_box(false, true)
+		b.position = _box_spot()
+	for i in 25:
+		var d := Enemy.new()
+		d.kind = "bot"
+		d.target = _player
+		add_child(d)
+		d.disguise_as_box(true, i % 3 == 0)
+		d.decoy_hit.connect(_on_decoy_hit)
+		d.position = _box_spot()
+		_decoys.append(d)
+
+
+func _box_spot() -> Vector3:
+	for i in 20:
+		var p := Vector3(randf_range(-22.0, 22.0), 0.0, randf_range(-22.0, 22.0))
+		if p.length() > 6.0:
+			return p
+	return Vector3(15.0, 0.0, 15.0)
+
+
+func _on_decoy_hit() -> void:
+	_player.take_damage(6)
+
+
+func _box_tick(delta: float, bots: Array) -> void:
+	_mode_t -= delta
+	_found = _box_total - bots.size()
+	_extra = "  Ketemu %d/%d  %ds" % [_found, _box_total, maxi(ceili(_mode_t), 0)]
+	if bots.is_empty():
+		for d in _decoys:
+			if is_instance_valid(d):
+				d.queue_free()
+		_finish(true, "Semua kardus ketemu")
+	elif _mode_t <= 0.0:
+		_finish(false, "Waktu habis")

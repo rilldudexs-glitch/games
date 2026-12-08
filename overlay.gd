@@ -16,9 +16,9 @@ const LIST := [
 	["race", "OBSTACLE RACE", "Lari sampai garis finis lewat palang, bola, dan lava dalam 75 detik.", false, true],
 	["survive", "BERTAHAN HIDUP", "Selamat 35 detik dari serbuan musuh.", false, true],
 	["boss", "BOSS AYAM", "Kalahkan ayam raksasa dan pasukannya.", false, true],
-	["horse", "BALAP KUDA (SEGERA)", "Belum tersedia.", false, false],
-	["ice", "LANTAI LICIN (SEGERA)", "Belum tersedia.", false, false],
-	["box", "KARDUS KABUR (SEGERA)", "Belum tersedia.", false, false],
+	["horse", "BALAP KUDA", "Balap lari naik kuda lawan komputer. Garis finis di ujung, siapa duluan menang!", true, true],
+	["ice", "LANTAI LICIN", "Arena es licin dan makin mengecil. Dorong lawan sampai jatuh dari tepi!", true, true],
+	["box", "KARDUS KABUR", "Komputer menyamar jadi kardus di antara kardus palsu. Tebas yang asli (palsu = kena denda)! Waktu 90 detik.", true, true],
 ]
 
 var _title: Label
