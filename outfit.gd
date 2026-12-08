@@ -2,6 +2,7 @@ extends RefCounted
 # Pakaian dibuat dari mesh badan itu sendiri: segitiga tiap bagian disalin,
 # digeser sedikit keluar (searah normal), diberi warna. Ikut tulang, jadi ikut animasi.
 
+static var jacket_col := Color(0.36, 0.15, 0.09)
 const BROWN := Color(0.36, 0.15, 0.09)
 const CREAM := Color(0.86, 0.80, 0.66)
 const SHIRT := Color(0.32, 0.06, 0.09)
@@ -132,7 +133,7 @@ static func dress(model: Node3D) -> void:
 					fb.append(bones[vi * 4 + j]); fw.append(weights[vi * 4 + j])
 			for t in idx.size() / 3:
 				var c := (verts[idx[t * 3]] + verts[idx[t * 3 + 1]] + verts[idx[t * 3 + 2]]) / 3.0
-				var col := BROWN
+				var col := jacket_col
 				if absf(c.x) < 0.075 and c.z > 0.0 and c.y > 0.95 and absf(verts[idx[t * 3]].x) < 0.11 and absf(verts[idx[t * 3 + 1]].x) < 0.11 and absf(verts[idx[t * 3 + 2]].x) < 0.11:
 					col = CREAM
 				elif dom[idx[t * 3]].begins_with("lowerarm") and absf(c.x) > 0.60:
@@ -214,8 +215,8 @@ static func _add_flaps(sk: Skeleton3D, verts: PackedVector3Array, dom: Array[Str
 		var a2 := ctr + (a - ctr) * k
 		var b2 := ctr + (b - ctr) * k
 		var t2 := ctr + (tip - ctr) * k
-		_tri(st, a2, b2, t2, BROWN, ot * 0.004)
-		_tri(st, a2, b2, t2, BROWN, -ot * 0.004)
+		_tri(st, a2, b2, t2, jacket_col, ot * 0.004)
+		_tri(st, a2, b2, t2, jacket_col, -ot * 0.004)
 	st.generate_normals()
 	var mesh := st.commit()
 	var arrays := mesh.surface_get_arrays(0)
@@ -444,7 +445,7 @@ static func _color(kind: int, p: Vector3, bone: String) -> Color:
 				return CREAM
 			if absf(p.x) < 0.13 and p.z > 0.0 and p.y > 0.95:
 				return CREAM
-			return BROWN
+			return jacket_col
 		1:
 			return SHIRT
 		2:

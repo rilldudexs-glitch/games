@@ -11,6 +11,8 @@ const Bullet = preload("res://bullet.gd")
 const Fx = preload("res://fx.gd")
 const Sfx = preload("res://sfx.gd")
 const Absurd = preload("res://absurd.gd")
+const Store = preload("res://store.gd")
+const OutfitLib = preload("res://outfit.gd")
 
 const SPEED := 6.5
 const MAX_HP := 100
@@ -161,10 +163,13 @@ var _dead := false
 
 
 func _ready() -> void:
+	Store.load_all()
+	OutfitLib.jacket_col = Store.jacket_color()
 	_model = Util.make_character("male", Color.WHITE, true)
 	add_child(_model)
-	_sword = Util.attach_hand(_model, Util.make_sword())
-	Absurd.add_head(_model, "cone")
+	_sword = Util.attach_hand(_model, Absurd.make_weapon(String(Store.sel["weapon"]), Util))
+	if Store.sel["hat"] != "none":
+		Absurd.add_head(_model, String(Store.sel["hat"]))
 	_pistol = Util.attach_hand(_model, Util.make_pistol())
 	_pistol.visible = false
 	_gauntlets = [Util.attach_hand(_model, Util.make_gauntlet(), "hand_r"), Util.attach_hand(_model, Util.make_gauntlet(), "hand_l")]

@@ -175,3 +175,136 @@ static func ground(x: float, z: float) -> float:
 		if r < 22.0:
 			return 1.0
 	return 0.0
+
+
+# ---------------------------------------------------------------- senjata absurd
+
+static func _emis(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.emission_enabled = true
+	m.emission = c
+	m.emission_energy_multiplier = 1.6
+	return m
+
+
+static func _caps(r: float, h: float) -> CapsuleMesh:
+	var m := CapsuleMesh.new()
+	m.radius = r
+	m.height = h
+	return m
+
+
+# Bentuk memanjang ke +Y, dipegang di tangan kanan (sama seperti pedang)
+static func make_weapon(kind: String, util: Script) -> Node3D:
+	if kind == "pedang" or kind == "":
+		return util.make_sword()
+	var n := Node3D.new()
+	match kind:
+		"api":
+			_add(n, _boxm(Vector3(0.05, 0.22, 0.05)), Vector3(0, 0, 0), Color(0.15, 0.1, 0.1))
+			_add(n, _boxm(Vector3(0.3, 0.05, 0.08)), Vector3(0, 0.12, 0), Color(0.15, 0.1, 0.1))
+			var bl := _add(n, _boxm(Vector3(0.09, 1.0, 0.03)), Vector3(0, 0.64, 0), Color.WHITE)
+			bl.material_override = _emis(Color(1.0, 0.45, 0.05))
+			var fl := _add(n, _sph(0.1), Vector3(0, 1.2, 0), Color.WHITE)
+			fl.material_override = _emis(Color(1.0, 0.8, 0.2))
+		"pisang":
+			_add(n, _boxm(Vector3(0.14, 0.45, 0.14)), Vector3(0.0, 0.3, 0), Color(1.0, 0.88, 0.15), Vector3(0, 0, 0))
+			_add(n, _boxm(Vector3(0.14, 0.45, 0.14)), Vector3(-0.1, 0.72, 0), Color(1.0, 0.88, 0.15), Vector3(0, 0, 25))
+			_add(n, _boxm(Vector3(0.14, 0.4, 0.14)), Vector3(-0.3, 1.08, 0), Color(1.0, 0.88, 0.15), Vector3(0, 0, 50))
+			_add(n, _boxm(Vector3(0.08, 0.08, 0.08)), Vector3(-0.42, 1.28, 0), Color(0.25, 0.15, 0.05))
+		"sosis":
+			_add(n, _caps(0.14, 1.5), Vector3(0, 0.7, 0), Color(0.78, 0.25, 0.2))
+			_add(n, _boxm(Vector3(0.05, 1.3, 0.28)), Vector3(0, 0.7, 0), Color(0.95, 0.8, 0.15))
+		"ikan":
+			var body := _add(n, _sph(0.3), Vector3(0, 0.75, 0), Color(0.55, 0.7, 0.85))
+			body.scale = Vector3(0.5, 1.6, 0.35)
+			_add(n, _boxm(Vector3(0.05, 0.35, 0.3)), Vector3(0, 0.1, 0), Color(0.4, 0.55, 0.75), Vector3(0, 0, 0))
+			_add(n, _sph(0.04), Vector3(0.1, 1.15, 0.1), Color(0.02, 0.02, 0.02))
+		"palu":
+			_add(n, _cyl(0.03, 0.03, 0.8), Vector3(0, 0.35, 0), Color(0.55, 0.35, 0.2))
+			_add(n, _boxm(Vector3(0.7, 0.4, 0.4)), Vector3(0, 0.85, 0), Color(0.95, 0.25, 0.3))
+			_add(n, _boxm(Vector3(0.72, 0.1, 0.42)), Vector3(0, 0.85, 0), Color(1.0, 0.85, 0.2))
+		"eskrim":
+			_add(n, _cyl(0.2, 0.03, 0.8), Vector3(0, 0.45, 0), Color(0.85, 0.6, 0.3))
+			_add(n, _sph(0.26), Vector3(0, 1.0, 0), Color(1.0, 0.6, 0.75))
+			_add(n, _sph(0.2), Vector3(0, 1.28, 0), Color(0.95, 0.95, 0.9))
+			_add(n, _sph(0.07), Vector3(0, 1.47, 0), Color(0.85, 0.1, 0.15))
+	n.rotation_degrees = Vector3(0, 0, -90)
+	return n
+
+
+# ---------------------------------------------------------------- tunggangan
+
+static func make_mount(kind: String) -> Node3D:
+	if kind == "kuda" or kind == "":
+		var h := make_horse()
+		h.set_meta("ride", 0.75)
+		return h
+	var n := Node3D.new()
+	var legs: Array = []
+	var wheels: Array = []
+	match kind:
+		"bebek":
+			_add(n, _sph(0.55), Vector3(0, 0.8, 0), Color(1.0, 0.88, 0.15)).scale = Vector3(1.0, 0.9, 1.4)
+			_add(n, _sph(0.3), Vector3(0, 1.35, 0.7), Color(1.0, 0.88, 0.15))
+			_add(n, _boxm(Vector3(0.3, 0.08, 0.3)), Vector3(0, 1.3, 1.0), Color(1.0, 0.5, 0.05))
+			for lx in [-0.25, 0.25]:
+				var pv := Node3D.new()
+				pv.position = Vector3(lx, 0.45, 0.0)
+				n.add_child(pv)
+				_add(pv, _boxm(Vector3(0.12, 0.45, 0.12)), Vector3(0, -0.22, 0), Color(1.0, 0.5, 0.05))
+				legs.append(pv)
+			n.set_meta("ride", 0.5)
+		"babi":
+			_add(n, _sph(0.5), Vector3(0, 0.7, 0), Color(1.0, 0.7, 0.75)).scale = Vector3(1.0, 0.9, 1.5)
+			_add(n, _sph(0.28), Vector3(0, 0.8, 0.8), Color(1.0, 0.7, 0.75))
+			_add(n, _cyl(0.1, 0.1, 0.12), Vector3(0, 0.75, 1.05), Color(0.9, 0.5, 0.55), Vector3(90, 0, 0))
+			for lx in [-0.25, 0.25]:
+				for lz in [-0.4, 0.4]:
+					var pv := Node3D.new()
+					pv.position = Vector3(lx, 0.4, lz)
+					n.add_child(pv)
+					_add(pv, _boxm(Vector3(0.15, 0.4, 0.15)), Vector3(0, -0.2, 0), Color(0.95, 0.6, 0.65))
+					legs.append(pv)
+			n.set_meta("ride", 0.45)
+		"sapi":
+			_add(n, _boxm(Vector3(0.8, 0.75, 1.7)), Vector3(0, 1.0, 0), Color(0.95, 0.95, 0.95))
+			_add(n, _boxm(Vector3(0.3, 0.3, 0.35)), Vector3(0.2, 1.1, 0.1), Color(0.1, 0.1, 0.1))
+			_add(n, _boxm(Vector3(0.5, 0.5, 0.5)), Vector3(0, 1.1, 1.1), Color(0.95, 0.95, 0.95))
+			_add(n, _boxm(Vector3(0.1, 0.1, 0.5)), Vector3(0.35, 1.4, 1.1), Color(0.9, 0.85, 0.7))
+			for lx in [-0.25, 0.25]:
+				for lz in [-0.6, 0.6]:
+					var pv := Node3D.new()
+					pv.position = Vector3(lx, 0.65, lz)
+					n.add_child(pv)
+					_add(pv, _boxm(Vector3(0.17, 0.65, 0.17)), Vector3(0, -0.32, 0), Color(0.85, 0.85, 0.85))
+					legs.append(pv)
+			n.set_meta("ride", 0.7)
+		"motor":
+			_add(n, _boxm(Vector3(0.35, 0.35, 1.0)), Vector3(0, 0.6, 0), Color(0.85, 0.1, 0.1))
+			_add(n, _boxm(Vector3(0.7, 0.08, 0.1)), Vector3(0, 0.95, 0.55), Color(0.1, 0.1, 0.1))
+			for lz in [-0.7, 0.7]:
+				var pv := Node3D.new()
+				pv.position = Vector3(0, 0.35, lz)
+				n.add_child(pv)
+				var w := _add(pv, _cyl(0.35, 0.35, 0.15), Vector3.ZERO, Color(0.1, 0.1, 0.1), Vector3(0, 0, 90))
+				_add(pv, _boxm(Vector3(0.17, 0.08, 0.5)), Vector3.ZERO, Color(0.9, 0.9, 0.9))
+				wheels.append(pv)
+			n.set_meta("ride", 0.4)
+	n.set_meta("legs", legs)
+	n.set_meta("wheels", wheels)
+	return n
+
+
+static func animate_mount(h: Node3D, t: float, moving: bool) -> void:
+	if h.has_meta("wheels") and not (h.get_meta("wheels") as Array).is_empty():
+		for w in h.get_meta("wheels"):
+			(w as Node3D).rotation.x = t * 12.0 if moving else 0.0
+		return
+	if not h.has_meta("legs"):
+		return
+	var legs: Array = h.get_meta("legs")
+	for i in legs.size():
+		var ph := t * 14.0 + (0.0 if (i % 3 == 0) else PI)
+		(legs[i] as Node3D).rotation.x = sin(ph) * 0.7 if moving else 0.0

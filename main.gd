@@ -11,6 +11,7 @@ const Overlay = preload("res://overlay.gd")
 const Fx = preload("res://fx.gd")
 const Course = preload("res://course.gd")
 const Absurd = preload("res://absurd.gd")
+const Store = preload("res://store.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
 const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box"]
 const MODE_NAMES := {"ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "koth_hill": "RAJA BUKIT", "koth_cars": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
@@ -141,6 +142,7 @@ func _ready() -> void:
 	_overlay.start_pressed.connect(_start_game)
 	_overlay.retry_pressed.connect(_on_retry)
 	_overlay.menu_pressed.connect(_on_menu)
+	_overlay.costume_done.connect(_on_menu)
 	if autostart:
 		autostart = false
 		_overlay.visible = false
@@ -319,10 +321,11 @@ func _on_player_died() -> void:
 	if record:
 		_best = _score
 		_save_best(_best)
+	var rew := Store.settle(false, _kills)
 	if _single:
-		_overlay.show_result("KAMU KALAH", MODE_NAMES[_mode] + "    Skor %d" % _score, _best, record, false)
+		_overlay.show_result("KAMU KALAH", MODE_NAMES[_mode] + "    Skor %d\n%s" % [_score, rew], _best, record, false)
 	else:
-		_overlay.show_result("KAMU KALAH", "Ronde %d    Skor %d" % [_wave, _score], _best, record, false)
+		_overlay.show_result("KAMU KALAH", "Ronde %d    Skor %d\n%s" % [_wave, _score, rew], _best, record, false)
 
 
 func _on_retry() -> void:
@@ -349,7 +352,7 @@ func _finish(win: bool, info: String) -> void:
 		_best = _score
 		_save_best(_best)
 	var title := "MENANG!" if win else "KAMU KALAH"
-	_overlay.show_result(title, info + "    Skor %d" % _score, _best, record, win)
+	_overlay.show_result(title, info + "    Skor %d\n%s" % [_score, Store.settle(win, _kills)], _best, record, win)
 
 
 # ---------------------------------------------------------------- alur game
@@ -502,17 +505,14 @@ func _wave_kinds(w: int) -> Array:
 
 
 func _load_best() -> int:
-	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) == OK:
-		return int(cfg.get_value("score", "best", 0))
-	return 0
+	Store.load_all()
+	Store.check_day()
+	return Store.best
 
 
 func _save_best(v: int) -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	cfg.set_value("score", "best", v)
-	cfg.save(SAVE_PATH)
+	Store.best = v
+	Store.save_all()
 
 
 # ---------------------------------------------------------------- dunia
@@ -926,9 +926,11 @@ func _horse_build() -> void:
 
 
 func _mount(f: Node3D) -> void:
-	var h := Absurd.make_horse()
+	var kinds := ["kuda", "bebek", "babi", "sapi", "motor"]
+	var kind: String = String(Store.sel["mount"]) if f == _player else String(kinds.pick_random())
+	var h := Absurd.make_mount(kind)
 	f.add_child(h)
-	f._model.position.y = 0.75
+	f._model.position.y = float(h.get_meta("ride", 0.75))
 	_horses.append([f, h])
 
 
@@ -942,7 +944,7 @@ func _horse_tick(delta: float, bots: Array) -> void:
 		if not is_instance_valid(f):
 			continue
 		h.rotation.y = f._model.rotation.y
-		Absurd.animate_horse(h, _clock, true)
+		Absurd.animate_mount(h, _clock, true)
 		if f == _player:
 			continue
 		lead = minf(lead, f.global_position.z)
