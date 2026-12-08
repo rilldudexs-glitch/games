@@ -13,8 +13,9 @@ const Course = preload("res://course.gd")
 const Absurd = preload("res://absurd.gd")
 const Store = preload("res://store.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
-const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box"]
-const MODE_NAMES := {"ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "koth_hill": "RAJA BUKIT", "koth_cars": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
+const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box", "chickens", "balloon", "bomb", "football"]
+const POWER_MODES := ["pvp", "ffa", "gravity", "ice", "koth"]
+const MODE_NAMES := {"chickens": "TANGKAP AYAM", "balloon": "PECAH BALON", "bomb": "HUJAN BOM", "football": "SEPAK BOLA", "ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "koth_hill": "RAJA BUKIT", "koth_cars": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
 const SAVE_PATH := "user://save.cfg"
 
 const MAX_ENEMIES := 7
@@ -65,6 +66,19 @@ var _pts := {}
 var _grav_t := 0.0
 var _grav_phase := -1
 var _retarget_t := 0.0
+var _mode_cnt := 0
+var _bombs: Array = []
+var _bomb_t := 0.0
+var _ball: Node3D
+var _fb_v := Vector3.ZERO
+var _fb_cd := 0.0
+var _fb_you := 0
+var _fb_cpu := 0
+var _pu: Array = []
+var _pu_t := 4.0
+var _fx_t := {}
+var _taunt_cd := 0.0
+var _hl_combo := 0
 var _world: Node3D
 var _map_id := ""
 var _balls: Array = []
@@ -125,7 +139,9 @@ func _ready() -> void:
 	jump_btn.pressed.connect(_player.jump)
 	launch_btn.pressed.connect(_player.launcher)
 	gun_btn.pressed.connect(_player.shoot)
-	look.buttons = [attack_btn, dodge_btn, jump_btn, launch_btn, gun_btn, style_btn]
+	var taunt_btn = _make_button(layer, Vector2(610, 110), 44.0, "EJEK", Color(1.0, 0.5, 0.8))
+	taunt_btn.pressed.connect(_taunt)
+	look.buttons = [attack_btn, dodge_btn, jump_btn, launch_btn, gun_btn, style_btn, taunt_btn]
 
 	var hud := Hud.new()
 	layer.add_child(hud)
@@ -291,6 +307,7 @@ func _on_perfect_dodge() -> void:
 
 func _on_enemy_killed(enemy) -> void:
 	_kills += 1
+	_mode_cnt += 1
 	if _kills % 8 == 0:
 		_boom()
 	if enemy.kind == "boss":
@@ -321,7 +338,7 @@ func _on_player_died() -> void:
 	if record:
 		_best = _score
 		_save_best(_best)
-	var rew := Store.settle(false, _kills)
+	var rew := Store.settle(false, _kills) + "\n" + _highlight()
 	if _single:
 		_overlay.show_result("KAMU KALAH", MODE_NAMES[_mode] + "    Skor %d\n%s" % [_score, rew], _best, record, false)
 	else:
@@ -352,7 +369,12 @@ func _finish(win: bool, info: String) -> void:
 		_best = _score
 		_save_best(_best)
 	var title := "MENANG!" if win else "KAMU KALAH"
-	_overlay.show_result(title, info + "    Skor %d\n%s" % [_score, Store.settle(win, _kills)], _best, record, win)
+	var txt := info + "    Skor %d\n%s\n%s" % [_score, Store.settle(win, _kills), _highlight()]
+	if win:
+		Engine.time_scale = 0.3
+		await get_tree().create_timer(0.9, true, false, true).timeout
+		Engine.time_scale = 1.0
+	_overlay.show_result(title, txt, _best, record, win)
 
 
 # ---------------------------------------------------------------- alur game
@@ -371,6 +393,13 @@ func _start_game(mode: String = "campaign", bots: int = 4) -> void:
 	Absurd.ice = false
 	Absurd.spd = 1.0
 	Absurd.grav = 1.0
+	Absurd.jump = 1.0
+	Absurd.stat_bowl = 0
+	Absurd.stat_hats = 0
+	_hl_combo = 0
+	_fx_t.clear()
+	_pu.clear()
+	_player.scale = Vector3.ONE
 	_single = mode != "campaign"
 	var map := "plaza"
 	if mode == "gravity":
@@ -379,6 +408,8 @@ func _start_game(mode: String = "campaign", bots: int = 4) -> void:
 		map = "hill"
 	elif mode == "koth_cars":
 		map = "cars"
+	elif mode == "football":
+		map = "pitch"
 	_set_map(map)
 	if _single:
 		_wave = 1
@@ -426,6 +457,14 @@ func _begin_wave() -> void:
 			_to_spawn = _wave_kinds(_wave).slice(0, 5)
 		"boss":
 			_to_spawn = ["boss", "chicken", "chicken", "minion", "minion"]
+		"chickens", "balloon", "bomb":
+			_mode_cnt = 0
+			_mode_t = 40.0 if _mode == "bomb" else 45.0
+			_bombs.clear()
+			_bomb_t = 1.0
+		"football":
+			_spawn_bots(sel_bots)
+			_football_build()
 		"pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box":
 			_spawn_bots(sel_bots)
 			if _mode == "ice":
@@ -636,6 +675,10 @@ func _nearest(from: Node3D, list: Array) -> Node3D:
 
 
 func _arena_tick(delta: float) -> void:
+	_fx_tick(delta)
+	_hl_combo = maxi(_hl_combo, _player._combo)
+	if POWER_MODES.has(_mode):
+		_pu_tick(delta)
 	var bots := _alive_bots()
 	_retarget_t -= delta
 	var retarget := _retarget_t <= 0.0
@@ -665,6 +708,18 @@ func _arena_tick(delta: float) -> void:
 			return
 		"ice":
 			_ice_tick(delta, bots, retarget)
+			return
+		"chickens":
+			_chickens_tick(delta)
+			return
+		"balloon":
+			_balloon_tick(delta)
+			return
+		"bomb":
+			_bomb_tick(delta)
+			return
+		"football":
+			_football_tick(delta, bots)
 			return
 		"horse":
 			_horse_tick(delta, bots)
@@ -1025,6 +1080,8 @@ func _set_map(id: String) -> void:
 		"cars":
 			_build_plaza_light(Color(0.55, 0.75, 0.9))
 			_build_cars()
+		"pitch":
+			_build_plaza_light(Color(0.55, 0.8, 0.97), Color(0.2, 0.55, 0.2))
 		_:
 			_build_plaza()
 
@@ -1232,3 +1289,320 @@ func _balls_tick(delta: float, bots: Array) -> void:
 					else:
 						f.take_damage(8, fp - away, 3.0, true)
 	_clock += delta
+
+
+# ---------------------------------------------------------------- adegan terkonyol
+
+func _highlight() -> String:
+	if Absurd.stat_bowl >= 2:
+		return "Adegan terkonyol: musuh jadi bola bowling x%d" % Absurd.stat_bowl
+	if Absurd.stat_hats >= 3:
+		return "Adegan terkonyol: %d topi mental ke langit" % Absurd.stat_hats
+	if _hl_combo >= 3:
+		return "Adegan terkonyol: kombo %d hit dengan pedang makin raksasa" % _hl_combo
+	return "Adegan terkonyol: belum ada, coba lebih absurd!"
+
+
+# ---------------------------------------------------------------- ejek
+
+func _taunt() -> void:
+	if _state != "play" or _taunt_cd > 0.0:
+		return
+	_taunt_cd = 5.0
+	_player.emote()
+	for b in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(b) and b.global_position.distance_to(_player.global_position) < 12.0 and not b.has_meta("taunted"):
+			b.set_meta("taunted", true)
+			b._speed *= 1.4
+			var bb = b
+			get_tree().create_timer(4.0).timeout.connect(func():
+				if is_instance_valid(bb):
+					bb._speed /= 1.4
+					bb.remove_meta("taunted"))
+	_style.register("kill", 8.0)
+
+
+# ---------------------------------------------------------------- power-up
+
+func _pu_tick(delta: float) -> void:
+	_pu_t -= delta
+	if _pu_t <= 0.0 and _pu.size() < 3:
+		_pu_t = 8.0
+		var box := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.9, 0.9, 0.9)
+		box.mesh = bm
+		var mt := StandardMaterial3D.new()
+		mt.albedo_color = Color(1.0, 0.85, 0.1)
+		mt.emission_enabled = true
+		mt.emission = Color(1.0, 0.7, 0.0)
+		mt.emission_energy_multiplier = 1.2
+		box.material_override = mt
+		var ang := randf() * TAU
+		var rr := randf_range(3.0, 18.0)
+		var px := cos(ang) * rr
+		var pz := sin(ang) * rr
+		box.position = Vector3(px, Absurd.ground(px, pz) + 1.0, pz)
+		var lbl := Label3D.new()
+		lbl.text = "?"
+		lbl.font_size = 200
+		lbl.pixel_size = 0.01
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.position.y = 1.0
+		box.add_child(lbl)
+		add_child(box)
+		_pu.append(box)
+	for b in _pu.duplicate():
+		if not is_instance_valid(b):
+			_pu.erase(b)
+			continue
+		b.rotation.y += delta * 2.0
+		if b.global_position.distance_to(_player.global_position + Vector3(0, 1, 0)) < 1.8:
+			_pu.erase(b)
+			b.queue_free()
+			_apply_pu()
+
+
+func _apply_pu() -> void:
+	var k: String = ["giant", "speed", "jump", "bomb"].pick_random()
+	match k:
+		"giant":
+			_fx_t["giant"] = 8.0
+			_player.scale = Vector3.ONE * 1.4
+			_show_banner("RAKSASA!", 1.4)
+		"speed":
+			_fx_t["speed"] = 8.0
+			Absurd.spd = 1.6
+			_show_banner("KECEPATAN!", 1.4)
+		"jump":
+			_fx_t["jump"] = 8.0
+			Absurd.jump = 1.8
+			_show_banner("LOMPAT SUPER!", 1.4)
+		"bomb":
+			_boom()
+			_show_banner("BOM!", 1.2)
+
+
+func _fx_tick(delta: float) -> void:
+	_taunt_cd = maxf(_taunt_cd - delta, 0.0)
+	for k in _fx_t.keys():
+		_fx_t[k] = float(_fx_t[k]) - delta
+		if float(_fx_t[k]) <= 0.0:
+			_fx_t.erase(k)
+			match k:
+				"giant":
+					_player.scale = Vector3.ONE
+				"speed":
+					Absurd.spd = 1.0
+				"jump":
+					Absurd.jump = 1.0
+
+
+# ---------------------------------------------------------------- tangkap ayam, balon, hujan bom
+
+func _count_enemies() -> int:
+	var c := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and not e._dead:
+			c += 1
+	return c
+
+
+func _rand_spot(rmin: float, rmax: float) -> Vector3:
+	var a := randf() * TAU
+	var r := randf_range(rmin, rmax)
+	return Vector3(cos(a) * r, 0.0, sin(a) * r)
+
+
+func _chickens_tick(delta: float) -> void:
+	_mode_t -= delta
+	while _count_enemies() < 14:
+		var c := Enemy.new()
+		c.kind = "chicken"
+		c.target = _player
+		c.flee_from = _player
+		c.no_attack = true
+		c.killed.connect(_on_enemy_killed)
+		c.position = _rand_spot(8.0, 22.0)
+		add_child(c)
+	_extra = "  Ayam %d/25  %ds" % [_mode_cnt, maxi(ceili(_mode_t), 0)]
+	if _mode_cnt >= 25:
+		_finish(true, MODE_NAMES[_mode])
+	elif _mode_t <= 0.0:
+		_finish(false, "Waktu habis")
+
+
+func _balloon_tick(delta: float) -> void:
+	_mode_t -= delta
+	while _count_enemies() < 12:
+		var c := Enemy.new()
+		c.kind = "chicken"
+		c.target = _player
+		c.killed.connect(_on_enemy_killed)
+		c.position = _rand_spot(4.0, 22.0)
+		add_child(c)
+		c.disguise_as_balloon(Color.from_hsv(randf(), 0.8, 1.0))
+	_extra = "  Balon %d/30  %ds" % [_mode_cnt, maxi(ceili(_mode_t), 0)]
+	if _mode_cnt >= 30:
+		_finish(true, MODE_NAMES[_mode])
+	elif _mode_t <= 0.0:
+		_finish(false, "Waktu habis")
+
+
+func _bomb_tick(delta: float) -> void:
+	_mode_t -= delta
+	_extra = "  %ds" % maxi(ceili(_mode_t), 0)
+	_bomb_t -= delta
+	if _bomb_t <= 0.0:
+		_bomb_t = maxf(0.35, 0.9 - (40.0 - _mode_t) * 0.012)
+		var pos := _rand_spot(0.0, 24.0)
+		if randf() < 0.6:
+			pos = _player.position + Vector3(randf_range(-5.0, 5.0), 0.0, randf_range(-5.0, 5.0))
+		pos.x = clampf(pos.x, -26.0, 26.0)
+		pos.z = clampf(pos.z, -26.0, 26.0)
+		pos.y = 0.0
+		var disc := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 3.2
+		cm.bottom_radius = 3.2
+		cm.height = 0.03
+		disc.mesh = cm
+		var dm := StandardMaterial3D.new()
+		dm.albedo_color = Color(1.0, 0.1, 0.1, 0.5)
+		dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		disc.material_override = dm
+		disc.position = pos + Vector3(0, 0.05, 0)
+		add_child(disc)
+		var bomb := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.55
+		sm.height = 1.1
+		bomb.mesh = sm
+		var bm := StandardMaterial3D.new()
+		bm.albedo_color = Color(0.08, 0.08, 0.1)
+		bomb.material_override = bm
+		bomb.position = pos + Vector3(0, 14.0, 0)
+		add_child(bomb)
+		_bombs.append([disc, bomb, 0.0, pos])
+	for b in _bombs.duplicate():
+		b[2] = float(b[2]) + delta
+		var t: float = float(b[2]) / 1.3
+		(b[1] as Node3D).position.y = lerpf(14.0, 0.6, minf(t, 1.0))
+		if t >= 1.0:
+			var pos: Vector3 = b[3]
+			Fx.ring(self, pos, Color(1.0, 0.5, 0.1), 6.0)
+			Fx.confetti(self, pos + Vector3(0, 1, 0))
+			_shake = maxf(_shake, 0.3)
+			var d := Vector2(_player.position.x - pos.x, _player.position.z - pos.z).length()
+			if d < 3.2 and _player.position.y < 2.0:
+				_player.take_damage(14)
+			(b[0] as Node3D).queue_free()
+			(b[1] as Node3D).queue_free()
+			_bombs.erase(b)
+	if _mode_t <= 0.0:
+		_finish(true, MODE_NAMES[_mode])
+
+
+# ---------------------------------------------------------------- sepak bola
+
+func _football_build() -> void:
+	_fb_you = 0
+	_fb_cpu = 0
+	_mode_t = 100.0
+	_fb_v = Vector3.ZERO
+	_ball = MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	(_ball as MeshInstance3D).mesh = sm
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(0.97, 0.97, 0.97)
+	(_ball as MeshInstance3D).material_override = bm
+	_ball.position = Vector3(0, 1.0, 0)
+	add_child(_ball)
+	for gz in [-27.0, 27.0]:
+		var col := Color(1.0, 0.85, 0.2) if gz < 0.0 else Color(0.3, 0.6, 1.0)
+		for gx in [-4.5, 4.5]:
+			var post := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.4, 3.0, 0.4)
+			post.mesh = pm
+			var pmt := StandardMaterial3D.new()
+			pmt.albedo_color = col
+			post.material_override = pmt
+			post.position = Vector3(gx, 1.5, gz)
+			add_child(post)
+		var bar := MeshInstance3D.new()
+		var brm := BoxMesh.new()
+		brm.size = Vector3(9.4, 0.4, 0.4)
+		bar.mesh = brm
+		var bmt := StandardMaterial3D.new()
+		bmt.albedo_color = col
+		bar.material_override = bmt
+		bar.position = Vector3(0, 3.0, gz)
+		add_child(bar)
+	_player.position = Vector3(0.0, 0.0, 10.0)
+	var n := _bots.size()
+	for i in n:
+		var b: Node3D = _bots[i]
+		b.position = Vector3(-14.0 + 28.0 * float(i + 1) / float(n + 1), 0.0, -10.0 - float(i % 3) * 3.0)
+		b.no_attack = true
+		b.target = _ball
+
+
+func _football_tick(delta: float, bots: Array) -> void:
+	_mode_t -= delta
+	_fb_cd = maxf(_fb_cd - delta, 0.0)
+	_extra = "  Kamu %d - %d Komputer  %ds" % [_fb_you, _fb_cpu, maxi(ceili(_mode_t), 0)]
+	for b in bots:
+		b.target = _ball
+		b.no_attack = true
+	var fighters: Array = bots.duplicate()
+	fighters.append(_player)
+	if _fb_cd <= 0.0:
+		for f in fighters:
+			var d: Vector3 = _ball.position - f.global_position
+			d.y = 0.0
+			if d.length() < 1.9:
+				var dir := d.normalized()
+				var power := 9.0
+				if f == _player:
+					power = 17.0 if _player._attack_left > 0.0 else 9.0
+				else:
+					dir = (Vector3(0, 0, 27.0) - _ball.position)
+					dir.y = 0.0
+					dir = dir.normalized().rotated(Vector3.UP, randf_range(-0.3, 0.3))
+					power = 11.0
+				_fb_v = dir * power
+				_fb_cd = 0.35
+				Fx.spark(self, _ball.position, Color(1, 1, 1), 8, 4.0)
+				break
+	_ball.position += _fb_v * delta
+	_fb_v *= pow(0.45, delta)
+	_ball.rotation.x += _fb_v.z * delta * 0.5
+	_ball.rotation.z -= _fb_v.x * delta * 0.5
+	var bp := _ball.position
+	if absf(bp.x) > 26.0:
+		_fb_v.x = -_fb_v.x * 0.8
+		_ball.position.x = clampf(bp.x, -26.0, 26.0)
+	if absf(bp.z) > 27.0:
+		if absf(bp.x) < 4.5:
+			if bp.z < 0.0:
+				_fb_you += 1
+			else:
+				_fb_cpu += 1
+			_show_banner("GOL!", 1.4)
+			Fx.confetti(self, Vector3(bp.x, 2.0, signf(bp.z) * 26.0))
+			_ball.position = Vector3(0, 1.0, 0)
+			_fb_v = Vector3.ZERO
+			_fb_cd = 1.0
+		else:
+			_fb_v.z = -_fb_v.z * 0.8
+			_ball.position.z = clampf(bp.z, -27.0, 27.0)
+	if _fb_you >= 3:
+		_finish(true, "Menang %d - %d" % [_fb_you, _fb_cpu])
+	elif _fb_cpu >= 3:
+		_finish(false, "Kalah %d - %d" % [_fb_you, _fb_cpu])
+	elif _mode_t <= 0.0:
+		_finish(_fb_you > _fb_cpu, "Skor akhir %d - %d" % [_fb_you, _fb_cpu])

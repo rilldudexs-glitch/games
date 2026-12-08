@@ -98,6 +98,7 @@ var _hit_pending := false
 var _stun := 0.0
 var _dead := false
 var _hats: Array = []
+var balloon := false
 var decoy := false
 var wander := false
 var disguise: Node3D
@@ -231,6 +232,7 @@ func _apply_air(delta: float) -> void:
 			for o in get_tree().get_nodes_in_group("enemies"):
 				if o != self and is_instance_valid(o) and o.global_position.distance_to(global_position) < 1.4:
 					_bowl_cd = 0.5
+					Absurd.stat_bowl += 1
 					o.take_damage(12, global_position, 2.8, true)
 					_fly *= 0.6
 					break
@@ -348,6 +350,13 @@ func _throw_bolt() -> void:
 
 func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, launch: bool = false) -> void:
 	if _dead:
+		return
+	if balloon:
+		balloon = false
+		Fx.confetti(get_parent(), global_position + Vector3(0, 1.4, 0))
+		Sfx.play(self, "squeak", -4.0, randf_range(1.2, 1.8))
+		killed.emit(self)
+		queue_free()
 		return
 	if decoy:
 		Fx.spark(get_parent(), global_position + Vector3(0.0, 0.8, 0.0), Color(0.8, 0.8, 0.8), 6, 3.0)
@@ -505,7 +514,7 @@ func _disguise_tick(delta: float) -> void:
 	var near := false
 	if target != null and is_instance_valid(target):
 		near = target.global_position.distance_to(global_position) < 6.0
-	if near:
+	if near and not balloon:
 		return
 	_w_t -= delta
 	if _w_t <= 0.0:
@@ -516,3 +525,35 @@ func _disguise_tick(delta: float) -> void:
 	position.x = clampf(position.x, -26.0, 26.0)
 	position.z = clampf(position.z, -26.0, 26.0)
 	disguise.rotation.y += delta * 1.5
+	if balloon:
+		disguise.position.y = 1.5 + sin(Time.get_ticks_msec() * 0.003 + position.x) * 0.25
+
+
+func disguise_as_balloon(col: Color) -> void:
+	balloon = true
+	wander = true
+	_model.visible = false
+	_bar_bg.visible = false
+	_bar_fill.visible = false
+	var n := Node3D.new()
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.2
+	mi.mesh = sm
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = col
+	mt.roughness = 0.2
+	mi.material_override = mt
+	n.add_child(mi)
+	var st := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.01
+	cm.bottom_radius = 0.01
+	cm.height = 1.2
+	st.mesh = cm
+	st.position.y = -0.9
+	n.add_child(st)
+	n.position.y = 1.5
+	add_child(n)
+	disguise = n

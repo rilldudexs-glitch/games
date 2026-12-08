@@ -177,6 +177,14 @@ func _ready() -> void:
 	Util.play(_anim, STYLE_IDLE[style_idx])
 
 
+func emote() -> void:
+	if _dead or _stun > 0.0 or _attack_left > 0.0 or _dodge_left > 0.0 or not _grounded:
+		return
+	_stun = 1.6
+	Util.restart(_anim, "Dance")
+	Sfx.play(self, ["honk", "quack", "boing"].pick_random(), -4.0)
+
+
 func is_airborne() -> bool:
 	return not _grounded
 
@@ -537,7 +545,7 @@ func _process_launch(delta: float) -> void:
 				landed = true
 		if landed:
 			# Ikut melompat supaya bisa lanjut serang di udara
-			_vy = JUMP_SPEED + 2.5
+			_vy = (JUMP_SPEED + 2.5) * Absurd.jump
 			_grounded = false
 			_jumps_left = MAX_JUMPS - 1
 			_air_combo = 0
@@ -582,7 +590,7 @@ func jump() -> void:
 		return
 	if _jumps_left <= 0:
 		return
-	_vy = JUMP_SPEED
+	_vy = JUMP_SPEED * Absurd.jump
 	_grounded = false
 	_jumps_left -= 1
 	_gun_left = 0.0

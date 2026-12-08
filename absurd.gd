@@ -5,6 +5,9 @@ static var grav := 1.0
 static var ice := false
 static var spd := 1.0
 static var map := ""
+static var jump := 1.0
+static var stat_bowl := 0
+static var stat_hats := 0
 const HATS := ["cone", "bucket", "tophat", "duck"]
 
 
@@ -110,6 +113,7 @@ static func add_head(model: Node3D, kind: String, lift: float = 0.0, big: float 
 
 # Topi terlempar ke atas lalu jatuh (saat musuh mati)
 static func pop_hat(att: Node3D, world: Node) -> void:
+	stat_hats += 1
 	if att == null or not is_instance_valid(att) or att.get_child_count() == 0:
 		return
 	var prop := att.get_child(0)
