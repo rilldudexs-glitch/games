@@ -260,7 +260,7 @@ static func _add_collar(sk: Skeleton3D) -> void:
 	rng.seed = 11
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tufts := 1100
+	var tufts := 600
 	for i in tufts:
 		var ang := rng.randf() * TAU
 		var back := (1.0 - cos(ang)) * 0.5   # 0 depan, 1 belakang

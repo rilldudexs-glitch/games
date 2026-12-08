@@ -4,6 +4,7 @@ extends RefCounted
 static var grav := 1.0
 static var ice := false
 static var spd := 1.0
+static var map := ""
 const HATS := ["cone", "bucket", "tophat", "duck"]
 
 
@@ -153,3 +154,24 @@ static func animate_horse(h: Node3D, t: float, moving: bool) -> void:
 	for i in legs.size():
 		var ph := t * 14.0 + (0.0 if (i == 0 or i == 3) else PI)
 		(legs[i] as Node3D).rotation.x = sin(ph) * 0.7 if moving else 0.0
+
+
+# Tinggi tanah di titik (x, z) untuk peta bukit dan mobil bertumpuk
+static func ground(x: float, z: float) -> float:
+	if map == "":
+		return 0.0
+	var r := sqrt(x * x + z * z)
+	if map == "hill":
+		return clampf((26.0 - r) * 0.28, 0.0, 6.0)
+	if map == "cars":
+		if r < 6.0:
+			return 5.0
+		if r < 10.0:
+			return 4.0
+		if r < 14.0:
+			return 3.0
+		if r < 18.0:
+			return 2.0
+		if r < 22.0:
+			return 1.0
+	return 0.0

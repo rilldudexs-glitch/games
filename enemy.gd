@@ -235,11 +235,13 @@ func _apply_air(delta: float) -> void:
 					_fly *= 0.6
 					break
 	if not _air:
+		position.y = Absurd.ground(position.x, position.z)
 		return
 	_vy -= GRAVITY * Absurd.grav * (0.3 if ev == "gravity" else 1.0) * delta
 	position.y += _vy * delta
-	if position.y <= 0.0:
-		position.y = 0.0
+	var gy := Absurd.ground(position.x, position.z)
+	if position.y <= gy:
+		position.y = gy
 		_vy = 0.0
 		_air = false
 		if not _dead:
@@ -293,7 +295,7 @@ func _process(delta: float) -> void:
 			_hit_pending = false
 			if _ranged:
 				_throw_bolt()
-			elif dist <= _atk_range + 0.7 and target.position.y < 1.5:
+			elif dist <= _atk_range + 0.7 and target.position.y - Absurd.ground(target.position.x, target.position.z) < 1.5:
 				target.take_damage(_damage)
 				if Absurd.ice and is_instance_valid(target):
 					_shove(target)

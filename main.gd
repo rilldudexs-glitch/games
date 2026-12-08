@@ -13,7 +13,7 @@ const Course = preload("res://course.gd")
 const Absurd = preload("res://absurd.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
 const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box"]
-const MODE_NAMES := {"ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
+const MODE_NAMES := {"ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "koth_hill": "RAJA BUKIT", "koth_cars": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
 const SAVE_PATH := "user://save.cfg"
 
 const MAX_ENEMIES := 7
@@ -64,6 +64,10 @@ var _pts := {}
 var _grav_t := 0.0
 var _grav_phase := -1
 var _retarget_t := 0.0
+var _world: Node3D
+var _map_id := ""
+var _balls: Array = []
+var _ball_t := 0.0
 var _ice_disc: MeshInstance3D
 var _ice_ring: MeshInstance3D
 var _ice_t := 0.0
@@ -76,7 +80,8 @@ var _box_total := 0
 
 func _ready() -> void:
 	Engine.time_scale = 1.0
-	_build_world()
+	get_viewport().scaling_3d_scale = 0.8
+	_set_map("plaza")
 
 	_player = Player.new()
 	_player.died.connect(_on_player_died)
@@ -364,9 +369,17 @@ func _start_game(mode: String = "campaign", bots: int = 4) -> void:
 	Absurd.spd = 1.0
 	Absurd.grav = 1.0
 	_single = mode != "campaign"
+	var map := "plaza"
+	if mode == "gravity":
+		map = "city"
+	elif mode == "koth_hill":
+		map = "hill"
+	elif mode == "koth_cars":
+		map = "cars"
+	_set_map(map)
 	if _single:
 		_wave = 1
-		_mode = mode
+		_mode = "koth" if mode.begins_with("koth") else mode
 		Enemy.ev = ""
 		_wave_gap = 2.0
 		_show_banner(MODE_NAMES[mode], 2.4)
@@ -427,7 +440,9 @@ func _begin_wave() -> void:
 				_grav_phase = -1
 		_:
 			_to_spawn = _wave_kinds(_wave)
-	if _mode != "race":
+	if _mode == "koth" and _map_id != "plaza":
+		_player.position = Vector3(0.0, 0.0, 26.0)
+	elif _mode != "race":
 		_player.position = Vector3(0.0, 0.0, 0.0)
 	_extra = ""
 
@@ -517,7 +532,7 @@ func _spawn_enemy(kind: String) -> void:
 	add_child(enemy)
 
 
-func _build_world() -> void:
+func _build_plaza() -> void:
 	# Siang cerah, ringan: tanpa kabut, bayangan, partikel
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -527,13 +542,13 @@ func _build_world() -> void:
 	env.ambient_light_energy = 0.9
 	var we := WorldEnvironment.new()
 	we.environment = env
-	add_child(we)
+	_world.add_child(we)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -30, 0)
 	sun.light_color = Color(1.0, 0.97, 0.9)
 	sun.light_energy = 0.9
-	add_child(sun)
+	_world.add_child(sun)
 
 	# Lantai plaza polos
 	var ground := MeshInstance3D.new()
@@ -543,7 +558,7 @@ func _build_world() -> void:
 	var gm := StandardMaterial3D.new()
 	gm.albedo_color = Color(0.55, 0.57, 0.6)
 	ground.material_override = gm
-	add_child(ground)
+	_world.add_child(ground)
 
 	# Garis batas arena
 	var ring := MeshInstance3D.new()
@@ -559,7 +574,7 @@ func _build_world() -> void:
 	rm.albedo_color = Color(0.95, 0.85, 0.2)
 	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring.material_override = rm
-	add_child(ring)
+	_world.add_child(ring)
 
 	# Beberapa blok bangunan murah di luar arena
 	var rng := RandomNumberGenerator.new()
@@ -575,7 +590,7 @@ func _build_world() -> void:
 		mt.albedo_color = Color.from_hsv(rng.randf_range(0.0, 0.12), 0.1, rng.randf_range(0.6, 0.85))
 		b.material_override = mt
 		b.position = Vector3(cos(ang), 0.0, sin(ang)) * 40.0 + Vector3(0, h * 0.5, 0)
-		add_child(b)
+		_world.add_child(b)
 
 
 # ---------------------------------------------------------------- mode arena (komputer)
@@ -591,6 +606,8 @@ func _spawn_bots(n: int) -> void:
 		b.killed.connect(_on_enemy_killed)
 		var ang := TAU * float(i) / float(n) + randf() * 0.3
 		var r := 11.0 + float(i % 3) * 2.0
+		if sel_mode.begins_with("koth_"):
+			r = 25.5 + float(i % 2)
 		b.position = Vector3(cos(ang) * r, 0.0, sin(ang) * r)
 		add_child(b)
 		_bots.append(b)
@@ -748,14 +765,20 @@ func _dyn_tick(delta: float, bots: Array) -> void:
 		_dyn_give(fighters.pick_random())
 
 
+func _in_zone(f: Node3D) -> bool:
+	var r := Vector2(f.global_position.x, f.global_position.z).length()
+	return r < (4.2 if _map_id != "plaza" else 3.5)
+
+
 func _hill_build() -> void:
 	_pts.clear()
 	_marker = Node3D.new()
 	add_child(_marker)
+	var zr := 3.5 if _map_id == "plaza" else 4.2
 	var disc := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 3.5
-	cm.bottom_radius = 3.5
+	cm.top_radius = zr
+	cm.bottom_radius = zr
 	cm.height = 0.06
 	disc.mesh = cm
 	var mt := StandardMaterial3D.new()
@@ -765,30 +788,32 @@ func _hill_build() -> void:
 	mt.emission = Color(1.0, 0.8, 0.1)
 	mt.emission_energy_multiplier = 1.2
 	disc.material_override = mt
-	disc.position.y = 0.05
+	disc.position.y = Absurd.ground(0.0, 0.0) + 0.06
 	add_child(disc)
 
 
 func _hill_tick(delta: float, bots: Array, retarget: bool) -> void:
+	if _map_id == "hill":
+		_balls_tick(delta, bots)
 	var members: Array = []
-	if _player.global_position.length() < 3.5:
+	if _in_zone(_player):
 		members.append(_player)
 	for b in bots:
-		if b.global_position.length() < 3.5:
+		if _in_zone(b):
 			members.append(b)
 	if members.size() == 1:
 		var k: int = 0 if members[0] == _player else members[0].get_instance_id()
 		_pts[k] = float(_pts.get(k, 0.0)) + delta
 	if retarget:
 		for b in bots:
-			var inside: bool = b.global_position.length() < 3.5
+			var inside: bool = _in_zone(b)
 			var tgt: Node3D = null
-			if _player.global_position.length() < 3.5 and (not inside or true):
+			if _in_zone(_player):
 				tgt = _player
 			else:
 				var others: Array = []
 				for o in bots:
-					if o != b and o.global_position.length() < 3.5:
+					if o != b and _in_zone(o):
 						others.append(o)
 				tgt = _nearest(b, others)
 			if tgt == null:
@@ -977,3 +1002,231 @@ func _box_tick(delta: float, bots: Array) -> void:
 		_finish(true, "Semua kardus ketemu")
 	elif _mode_t <= 0.0:
 		_finish(false, "Waktu habis")
+
+
+# ---------------------------------------------------------------- peta
+
+func _set_map(id: String) -> void:
+	if _world != null:
+		_world.queue_free()
+	_world = Node3D.new()
+	add_child(_world)
+	_map_id = id
+	Absurd.map = id if id in ["hill", "cars"] else ""
+	_balls.clear()
+	match id:
+		"city":
+			_build_city()
+		"hill":
+			_build_plaza_light(Color(0.45, 0.7, 0.95))
+			_build_hill()
+		"cars":
+			_build_plaza_light(Color(0.55, 0.75, 0.9))
+			_build_cars()
+		_:
+			_build_plaza()
+
+
+# Langit, cahaya, dan lantai polos (dipakai peta bukit dan mobil)
+func _build_plaza_light(sky: Color, ground_col: Color = Color(0.55, 0.57, 0.6)) -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.78, 0.8, 0.86)
+	env.ambient_light_energy = 0.9
+	var we := WorldEnvironment.new()
+	we.environment = env
+	_world.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -30, 0)
+	sun.light_energy = 0.9
+	_world.add_child(sun)
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(160, 160)
+	ground.mesh = plane
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = ground_col
+	ground.material_override = gm
+	_world.add_child(ground)
+
+
+func _multi(mesh: Mesh, xforms: Array, colors: Array) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, colors[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	var mt := StandardMaterial3D.new()
+	mt.vertex_color_use_as_albedo = true
+	mi.material_override = mt
+	_world.add_child(mi)
+
+
+func _build_city() -> void:
+	_build_plaza_light(Color(0.55, 0.78, 0.97), Color(0.28, 0.29, 0.32))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var cube := BoxMesh.new()
+	cube.size = Vector3(1, 1, 1)
+	var bx: Array = []
+	var bc: Array = []
+	var wx: Array = []
+	var wc: Array = []
+	# gedung dan apartemen di sekeliling plaza
+	for ring_i in 2:
+		var cnt := 14 + ring_i * 8
+		var rad := 42.0 + float(ring_i) * 20.0
+		for i in cnt:
+			var ang := TAU * float(i) / float(cnt) + float(ring_i) * 0.2
+			var w := rng.randf_range(9.0, 15.0)
+			var d := rng.randf_range(9.0, 15.0)
+			var h := rng.randf_range(18.0, 55.0)
+			var pos := Vector3(cos(ang) * rad, h * 0.5, sin(ang) * rad)
+			var basis := Basis(Vector3.UP, -ang).scaled(Vector3(w, h, d))
+			bx.append(Transform3D(basis, pos))
+			bc.append(Color.from_hsv(rng.randf_range(0.05, 0.1), 0.12, rng.randf_range(0.55, 0.9)))
+			# pita jendela biru
+			var floors := int(h / 4.0)
+			for f in floors:
+				var yy := 2.5 + float(f) * 4.0
+				var wb := Basis(Vector3.UP, -ang).scaled(Vector3(w + 0.15, 1.4, d + 0.15))
+				wx.append(Transform3D(wb, Vector3(pos.x, yy, pos.z)))
+				wc.append(Color(0.25, 0.4, 0.55))
+	_multi(cube, bx, bc)
+	_multi(cube, wx, wc)
+	# marka jalan penyeberangan
+	var zx: Array = []
+	var zc: Array = []
+	for i in 10:
+		var tx := Transform3D(Basis().scaled(Vector3(0.9, 0.02, 6.0)), Vector3(-9.0 + float(i) * 2.0, 0.02, 0.0))
+		zx.append(tx)
+		zc.append(Color(0.95, 0.95, 0.95))
+		zx.append(Transform3D(Basis().scaled(Vector3(6.0, 0.02, 0.9)), Vector3(0.0, 0.02, -9.0 + float(i) * 2.0)))
+		zc.append(Color(0.95, 0.95, 0.95))
+	_multi(cube, zx, zc)
+
+
+func _build_hill() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var step := 1.0
+	var n := 56
+	var o := -28.0
+	for ix in n:
+		for iz in n:
+			var x0 := o + float(ix) * step
+			var z0 := o + float(iz) * step
+			var p := [Vector2(x0, z0), Vector2(x0 + step, z0), Vector2(x0 + step, z0 + step), Vector2(x0, z0 + step)]
+			var vs: Array = []
+			for q in p:
+				var h := Absurd.ground(q.x, q.y)
+				var col := Color(0.3, 0.6, 0.25).lerp(Color(0.55, 0.52, 0.48), clampf(h / 6.0, 0.0, 1.0))
+				vs.append([Vector3(q.x, h, q.y), col])
+			for k in [0, 2, 1, 0, 3, 2]:
+				st.set_color(vs[k][1])
+				st.add_vertex(vs[k][0])
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mt := StandardMaterial3D.new()
+	mt.vertex_color_use_as_albedo = true
+	mi.material_override = mt
+	_world.add_child(mi)
+	# bendera di puncak
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.06
+	pm.bottom_radius = 0.06
+	pm.height = 3.0
+	pole.mesh = pm
+	pole.position = Vector3(0, Absurd.ground(0, 0) + 1.5, 0)
+	_world.add_child(pole)
+
+
+func _build_cars() -> void:
+	var cube := BoxMesh.new()
+	cube.size = Vector3(1, 1, 1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var xf: Array = []
+	var cl: Array = []
+	var radii := [22.0, 18.0, 14.0, 10.0, 6.0]
+	for k in radii.size():
+		var rr: float = radii[k]
+		var top := float(k + 1)
+		# alas tiap tingkat
+		var disc := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = rr - 1.4
+		cm.bottom_radius = rr - 1.4
+		cm.height = top
+		disc.mesh = cm
+		var dm := StandardMaterial3D.new()
+		dm.albedo_color = Color(0.22, 0.22, 0.25)
+		disc.material_override = dm
+		disc.position.y = top * 0.5
+		_world.add_child(disc)
+		# mobil melingkar di tepi tingkat
+		var cnt := int(TAU * (rr - 0.9) / 4.1)
+		for i in cnt:
+			var ang := TAU * float(i) / float(cnt)
+			var pos := Vector3(cos(ang) * (rr - 0.9), top - 0.5, sin(ang) * (rr - 0.9))
+			var b := Basis(Vector3.UP, -ang + PI * 0.5).scaled(Vector3(4.0, 1.0, 1.9))
+			xf.append(Transform3D(b, pos))
+			cl.append(Color.from_hsv(rng.randf(), 0.7, rng.randf_range(0.6, 1.0)))
+	_multi(cube, xf, cl)
+
+
+# Bola menggelinding dari puncak (peta bukit)
+func _balls_tick(delta: float, bots: Array) -> void:
+	_ball_t -= delta
+	if _ball_t <= 0.0 and _balls.size() < 5:
+		_ball_t = 3.0
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.9
+		sm.height = 1.8
+		mi.mesh = sm
+		var mt := StandardMaterial3D.new()
+		mt.albedo_color = Color(0.5, 0.35, 0.25)
+		mi.material_override = mt
+		_world.add_child(mi)
+		_balls.append([mi, randf() * TAU, 5.0, {}])
+	var fighters: Array = bots.duplicate()
+	fighters.append(_player)
+	for b in _balls.duplicate():
+		var mi: MeshInstance3D = b[0]
+		b[2] = float(b[2]) + (7.0 + float(b[2]) * 0.25) * delta
+		var r: float = b[2]
+		var ang: float = b[1]
+		var x := cos(ang) * r
+		var z := sin(ang) * r
+		mi.position = Vector3(x, Absurd.ground(x, z) + 0.9, z)
+		mi.rotation.z -= 6.0 * delta
+		if r > 29.0:
+			mi.queue_free()
+			_balls.erase(b)
+			continue
+		for f in fighters:
+			if not is_instance_valid(f):
+				continue
+			var fp: Vector3 = f.global_position
+			if Vector2(fp.x - x, fp.z - z).length() < 1.6 and fp.y < Absurd.ground(fp.x, fp.z) + 1.6:
+				var key: int = f.get_instance_id()
+				var last: float = float(b[3].get(key, -9.0))
+				if _clock - last > 1.5:
+					b[3][key] = _clock
+					var away := Vector3(cos(ang), 0.0, sin(ang))
+					if f == _player:
+						_player.take_damage(8)
+						_player.position += away * 2.5
+					else:
+						f.take_damage(8, fp - away, 3.0, true)
+	_clock += delta

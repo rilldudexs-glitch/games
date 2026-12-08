@@ -243,8 +243,9 @@ func _apply_gravity(delta: float) -> void:
 	if floating:
 		_vy = maxf(_vy, -1.2)
 	position.y += _vy * delta
-	if position.y <= 0.0:
-		position.y = 0.0
+	var gy := Absurd.ground(position.x, position.z)
+	if position.y <= gy + (0.2 if _vy <= 0.0 else 0.0):
+		position.y = gy
 		_vy = 0.0
 		_grounded = true
 		_jumps_left = MAX_JUMPS
