@@ -268,7 +268,8 @@ func knock(src: Vector3, force: float) -> void:
 	got_hit.emit()
 	Util.restart(_anim, "Hit_Chest")
 	if force >= 9.0:
-		Absurd.ragdoll(_model, 0.4, 1, 0.1)
+		Absurd.ragdoll(_model, 0.4, 1, 1.4)
+		_stun = 1.5
 	Sfx.play(self, "hurt", -4.0)
 
 

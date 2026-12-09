@@ -102,6 +102,7 @@ var _attack_left := 0.0
 var _hit_pending := false
 var _stun := 0.0
 var _dead := false
+var _lie := 0.0
 var _hats: Array = []
 var balloon := false
 var decoy := false
@@ -268,7 +269,7 @@ func _apply_air(delta: float) -> void:
 		_vy = 0.0
 		_air = false
 		if not _dead:
-			_stun = 0.5
+			_stun = maxf(0.5, _lie - 0.4)
 			Util.restart(_anim, _ko_anim)
 
 
@@ -417,10 +418,14 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		Sfx.play(self, "squeak", -8.0, randf_range(0.8, 1.4))
 	_squash(strong)
 	_word(strong)
+	if not _air:
+		_lie = 0.0
 	if launch:
-		Absurd.ragdoll(_model, 0.6, 1, 0.5)
+		Absurd.ragdoll(_model, 0.6, 1, 2.0)
+		_lie = 2.0
 	elif strong and hp > 0:
-		Absurd.ragdoll(_model, 0.3, 0, 0.6)
+		Absurd.ragdoll(_model, 0.3, 0, 1.6)
+		_lie = 1.6
 	if (Absurd.ice or Absurd.nodmg) and not strong:
 		var d2 := global_position - source
 		d2.y = 0.0
@@ -466,7 +471,7 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		if _air:
 			Util.restart(_anim, _ko_anim)
 		else:
-			_stun = 0.35
+			_stun = maxf(0.35, _lie - 0.3)
 			Util.restart(_anim, _hit_anim)
 
 
