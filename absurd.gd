@@ -162,6 +162,17 @@ static func animate_horse(h: Node3D, t: float, moving: bool) -> void:
 
 # Tinggi tanah di titik (x, z) untuk peta bukit dan mobil bertumpuk
 static var nodmg := false
+static var lim_x0 := -25.0
+static var lim_x1 := 25.0
+static var lim_z0 := -25.0
+static var lim_z1 := 25.0
+
+
+static func reset_limits() -> void:
+	lim_x0 = -25.0
+	lim_x1 = 25.0
+	lim_z0 = -25.0
+	lim_z1 = 25.0
 const HILL_TOP := 12.0
 const TIER_H := 2.0
 

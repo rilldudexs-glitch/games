@@ -222,7 +222,10 @@ func _process(delta: float) -> void:
 	_spawn_timer += delta
 	if _mode == "race":
 		_mode_t -= delta
-		_extra = "  %ds" % maxi(ceili(_mode_t), 0)
+		var left_m := 0
+		if _course != null:
+			left_m = maxi(int(_player.position.z - _course.finish_z), 0)
+		_extra = "  %ds  sisa %dm" % [maxi(ceili(_mode_t), 0), left_m]
 		if _mode_t <= 0.0:
 			if _single:
 				_finish(false, "Waktu habis")
@@ -474,6 +477,7 @@ func _start_game(mode: String = "pvp", bots: int = 4) -> void:
 	_player.scale = Vector3.ONE
 	_single = mode != "campaign"
 	Absurd.nodmg = mode.begins_with("koth")
+	Absurd.reset_limits()
 	_grab_btn.visible = Absurd.nodmg
 	var map := "plaza"
 	if mode == "gravity":
@@ -484,6 +488,8 @@ func _start_game(mode: String = "pvp", bots: int = 4) -> void:
 		map = "cars"
 	elif mode == "football":
 		map = "pitch"
+	elif mode == "race":
+		map = "race"
 	_set_map(map)
 	if _single:
 		_wave = 1
@@ -521,11 +527,16 @@ func _begin_wave() -> void:
 			_course = Course.new()
 			_course.player = _player
 			_course.finished.connect(_end_race)
+			_course.checkpoint.connect(func(n: int): _show_banner("CHECKPOINT %d!" % n, 1.2))
+			_course.fell.connect(func(): _show_banner("NYEBUR!", 1.0))
 			add_child(_course)
+			Absurd.lim_x0 = -9.6
+			Absurd.lim_x1 = 14.0
+			Absurd.lim_z0 = -215.0
+			Absurd.lim_z1 = 26.0
 			_player.position = Vector3(0.0, 0.0, 22.0)
 			_yaw = 0.0
-			_mode_t = 75.0
-			_to_spawn = ["chicken", "chicken", "chicken"]
+			_mode_t = 170.0
 		"survive":
 			_mode_t = 35.0
 			_to_spawn = _wave_kinds(_wave).slice(0, 5)
@@ -1156,8 +1167,35 @@ func _set_map(id: String) -> void:
 			_build_cars()
 		"pitch":
 			_build_plaza_light(Color(0.55, 0.8, 0.97), Color(0.2, 0.55, 0.2))
+		"race":
+			_build_race_map()
 		_:
 			_build_plaza()
+
+
+# Peta obstacle race: padang rumput panjang, air di sisi kanan jalur
+func _build_race_map() -> void:
+	_build_plaza_light(Color(0.5, 0.78, 0.97), Color(0.3, 0.6, 0.28))
+	var big := MeshInstance3D.new()
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(260, 340)
+	big.mesh = pl
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(0.3, 0.6, 0.28)
+	big.material_override = gm
+	big.position = Vector3(0, -0.02, -95)
+	_world.add_child(big)
+	var water := MeshInstance3D.new()
+	var wp := PlaneMesh.new()
+	wp.size = Vector2(110, 340)
+	water.mesh = wp
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.12, 0.45, 0.85)
+	wm.roughness = 0.1
+	wm.metallic = 0.3
+	water.material_override = wm
+	water.position = Vector3(8.8 + 55.0, 0.02, -95)
+	_world.add_child(water)
 
 
 # Langit, cahaya, dan lantai polos (dipakai peta bukit dan mobil)

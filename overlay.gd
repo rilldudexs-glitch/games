@@ -16,7 +16,7 @@ const LIST := [
 	["koth_cars", "BUKIT: MOBIL", "Raja bukit di tumpukan mobil. Mulai dari bawah, panjat sampai puncak dan jaga lingkaran kuning. 30 poin menang.", true, true],
 	["koth_hill", "BUKIT: BOLA", "Raja bukit di bukit asli. Mulai dari bawah, hindari bola menggelinding dari puncak. 30 poin menang.", true, true],
 	["gravity", "GRAVITASI GILA", "Free for all di kota modern, tapi gravitasi bergantian kuat dan lemah.", true, true],
-	["race", "OBSTACLE RACE", "Lari sampai garis finis lewat palang, bola, dan lava dalam 75 detik.", false, true],
+	["race", "OBSTACLE RACE", "Lintasan panjang 200 m, air di sisi kanan! Lewati bola, palang, lava, kolam, dan dinding geser dalam 170 detik. Jatuh ke air = balik ke checkpoint.", false, true],
 	["survive", "BERTAHAN HIDUP", "Selamat 35 detik dari serbuan musuh.", false, true],
 	["boss", "BOSS AYAM", "Kalahkan ayam raksasa dan pasukannya.", false, true],
 	["chickens", "TANGKAP AYAM", "Tebas 25 ayam yang lari berhamburan dalam 45 detik.", false, true],

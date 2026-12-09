@@ -347,8 +347,8 @@ func _input_dir() -> Vector3:
 
 
 func _clamp_arena() -> void:
-	position.x = clampf(position.x, -LIMIT, LIMIT)
-	position.z = clampf(position.z, -LIMIT, LIMIT)
+	position.x = clampf(position.x, Absurd.lim_x0, Absurd.lim_x1)
+	position.z = clampf(position.z, Absurd.lim_z0, Absurd.lim_z1)
 
 
 func _face(dir: Vector3) -> void:
