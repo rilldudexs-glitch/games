@@ -2,6 +2,7 @@ extends Control
 # HUD: bar HP pemain (kiri atas) dan peringkat gaya (kanan atas).
 
 const StyleMeter = preload("res://style_meter.gd")
+const Absurd = preload("res://absurd.gd")
 
 var player = null
 var style = null
@@ -23,7 +24,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if player != null:
+	if player != null and not Absurd.nodmg:
 		var ratio := clampf(float(player.hp) / float(player.max_hp), 0.0, 1.0)
 		var hp_pos := Vector2(30, 30)
 		var hp_size := Vector2(300, 26)

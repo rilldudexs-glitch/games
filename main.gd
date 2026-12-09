@@ -58,6 +58,7 @@ static var round_no := 1
 static var round_wins := 0
 static var round_score := 0
 var _single := false
+var _grab_btn
 var _bots: Array = []
 var _extra := ""
 var _fuse := 0.0
@@ -146,7 +147,10 @@ func _ready() -> void:
 	gun_btn.pressed.connect(_player.shoot)
 	var taunt_btn = _make_button(layer, Vector2(610, 110), 44.0, "EJEK", Color(1.0, 0.5, 0.8))
 	taunt_btn.pressed.connect(_taunt)
-	look.buttons = [attack_btn, dodge_btn, jump_btn, launch_btn, gun_btn, style_btn, taunt_btn]
+	_grab_btn = _make_button(layer, Vector2(610, 235), 44.0, "GRAB", Color(1.0, 0.6, 0.2))
+	_grab_btn.pressed.connect(_player.grab)
+	_grab_btn.visible = false
+	look.buttons = [attack_btn, dodge_btn, jump_btn, launch_btn, gun_btn, style_btn, taunt_btn, _grab_btn]
 
 	var hud := Hud.new()
 	layer.add_child(hud)
@@ -469,6 +473,8 @@ func _start_game(mode: String = "pvp", bots: int = 4) -> void:
 	_pu.clear()
 	_player.scale = Vector3.ONE
 	_single = mode != "campaign"
+	Absurd.nodmg = mode.begins_with("koth")
+	_grab_btn.visible = Absurd.nodmg
 	var map := "plaza"
 	if mode == "gravity":
 		map = "city"
@@ -1254,7 +1260,7 @@ func _build_hill() -> void:
 			var vs: Array = []
 			for q in p:
 				var h := Absurd.ground(q.x, q.y)
-				var col := Color(0.3, 0.6, 0.25).lerp(Color(0.55, 0.52, 0.48), clampf(h / 6.0, 0.0, 1.0))
+				var col := Color(0.3, 0.6, 0.25).lerp(Color(0.55, 0.52, 0.48), clampf(h / Absurd.HILL_TOP, 0.0, 1.0))
 				vs.append([Vector3(q.x, h, q.y), col])
 			for k in [0, 2, 1, 0, 3, 2]:
 				st.set_color(vs[k][1])
@@ -1274,6 +1280,7 @@ func _build_hill() -> void:
 	pm.height = 3.0
 	pole.mesh = pm
 	pole.position = Vector3(0, Absurd.ground(0, 0) + 1.5, 0)
+	# batu penopang di lereng, supaya bukit tinggi tidak tampak mengambang
 	_world.add_child(pole)
 
 
@@ -1287,7 +1294,7 @@ func _build_cars() -> void:
 	var radii := [22.0, 18.0, 14.0, 10.0, 6.0]
 	for k in radii.size():
 		var rr: float = radii[k]
-		var top := float(k + 1)
+		var top := float(k + 1) * Absurd.TIER_H
 		# alas tiap tingkat
 		var disc := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -1305,6 +1312,10 @@ func _build_cars() -> void:
 		for i in cnt:
 			var ang := TAU * float(i) / float(cnt)
 			var pos := Vector3(cos(ang) * (rr - 0.9), top - 0.5, sin(ang) * (rr - 0.9))
+			# mobil tambahan menumpuk di tepi supaya tebing tampak tinggi
+			if top > Absurd.TIER_H:
+				xf.append(Transform3D(Basis(Vector3.UP, -ang + PI * 0.5).scaled(Vector3(4.0, 1.0, 1.9)), pos - Vector3(0, 1.0, 0)))
+				cl.append(Color.from_hsv(rng.randf(), 0.7, rng.randf_range(0.5, 0.9)))
 			var b := Basis(Vector3.UP, -ang + PI * 0.5).scaled(Vector3(4.0, 1.0, 1.9))
 			xf.append(Transform3D(b, pos))
 			cl.append(Color.from_hsv(rng.randf(), 0.7, rng.randf_range(0.6, 1.0)))

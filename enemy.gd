@@ -87,6 +87,7 @@ var _idle_anim := "Zombie_Idle"
 var _walk_anim := "Zombie_Walk_Fwd"
 var _model: Node3D
 var _is_chicken := false
+var held_by: Node3D = null
 var _hit_anim := "Hit_Chest"
 var _ko_anim := "Hit_Knockback"
 var _death_anim := "Death01"
@@ -272,6 +273,15 @@ func _apply_air(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if held_by != null:
+		if not is_instance_valid(held_by):
+			held_by = null
+		else:
+			global_position = held_by.global_position + Vector3(0.0, 2.2, 0.0) + held_by.facing * 0.3
+			_air = false
+			_fly = Vector3.ZERO
+			Util.play(_anim, _idle_anim)
+			return
 	_apply_air(delta)
 	if _dead:
 		return
@@ -318,7 +328,10 @@ func _process(delta: float) -> void:
 			if _ranged:
 				_throw_bolt()
 			elif dist <= _atk_range + 0.7 and target.position.y - Absurd.ground(target.position.x, target.position.z) < 1.5:
-				target.take_damage(_damage)
+				if Absurd.nodmg and target.has_method("knock"):
+					target.knock(global_position, 11.0)
+				else:
+					target.take_damage(_damage)
 				if Absurd.ice and is_instance_valid(target):
 					_shove(target)
 		return
@@ -386,9 +399,10 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		return
 	if disguise != null:
 		_reveal()
-	hp -= amount
+	if not Absurd.nodmg:
+		hp -= amount
+		_popup(amount)
 	_update_bar()
-	_popup(amount)
 	var strong := launch or kb >= 2.5
 	Fx.spark(get_parent(), global_position + Vector3(0.0, 1.1, 0.0), Color(1.0, 0.7, 0.3), 16 if strong else 9, 6.0 if strong else 4.0)
 	Sfx.play(self, "hit_heavy" if strong else "hit", -3.0)
@@ -403,7 +417,7 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		Sfx.play(self, "squeak", -8.0, randf_range(0.8, 1.4))
 	_squash(strong)
 	_word(strong)
-	if Absurd.ice and not strong:
+	if (Absurd.ice or Absurd.nodmg) and not strong:
 		var d2 := global_position - source
 		d2.y = 0.0
 		if d2.length() > 0.01:

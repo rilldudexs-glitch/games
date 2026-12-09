@@ -161,23 +161,28 @@ static func animate_horse(h: Node3D, t: float, moving: bool) -> void:
 
 
 # Tinggi tanah di titik (x, z) untuk peta bukit dan mobil bertumpuk
+static var nodmg := false
+const HILL_TOP := 12.0
+const TIER_H := 2.0
+
+
 static func ground(x: float, z: float) -> float:
 	if map == "":
 		return 0.0
 	var r := sqrt(x * x + z * z)
 	if map == "hill":
-		return clampf((26.0 - r) * 0.28, 0.0, 6.0)
+		return clampf((26.0 - r) * 0.571, 0.0, HILL_TOP)
 	if map == "cars":
 		if r < 6.0:
-			return 5.0
+			return 5.0 * TIER_H
 		if r < 10.0:
-			return 4.0
+			return 4.0 * TIER_H
 		if r < 14.0:
-			return 3.0
+			return 3.0 * TIER_H
 		if r < 18.0:
-			return 2.0
+			return 2.0 * TIER_H
 		if r < 22.0:
-			return 1.0
+			return TIER_H
 	return 0.0
 
 

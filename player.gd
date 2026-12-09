@@ -118,6 +118,9 @@ var max_hp := MAX_HP
 var hp := MAX_HP
 var facing := Vector3(0, 0, 1)
 var _slide := Vector3.ZERO
+var _kv := Vector3.ZERO
+var grabbed: Node3D = null
+var _grab_t := 0.0
 
 var _model: Node3D
 var _anim: AnimationPlayer
@@ -247,7 +250,74 @@ func _process(delta: float) -> void:
 	_process_move(delta)
 
 
+# Terdorong (mode tanpa darah): lompat kecil menjauh dari sumber
+func knock(src: Vector3, force: float) -> void:
+	if _dead or _dodge_left > 0.0 or _invuln > 0.0:
+		return
+	var d := global_position - src
+	d.y = 0.0
+	if d.length() < 0.01:
+		d = -facing
+	_kv = d.normalized() * force
+	_vy = maxf(_vy, 4.5)
+	_grounded = false
+	_invuln = 0.5
+	_cancel_actions()
+	_stun = 0.35
+	got_hit.emit()
+	Util.restart(_anim, "Hit_Chest")
+	Sfx.play(self, "hurt", -4.0)
+
+
+# Angkat musuh terdekat; tekan lagi untuk melempar searah hadap
+func grab() -> void:
+	if _dead or _stun > 0.0 or _dodge_left > 0.0:
+		return
+	if grabbed != null:
+		_throw()
+		return
+	var best: Node3D = null
+	var bd := 2.6
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and not e._dead and e.held_by == null:
+			var dd: float = e.global_position.distance_to(global_position)
+			if dd < bd:
+				bd = dd
+				best = e
+	if best == null:
+		return
+	grabbed = best
+	_grab_t = 4.0
+	best.held_by = self
+	best._attack_left = 0.0
+	Sfx.play(self, ["boing", "squeak"].pick_random(), -3.0)
+	Fx.spark(get_parent(), best.global_position + Vector3(0, 1, 0), Color(1, 0.7, 0.2), 10, 4.0)
+
+
+func _throw() -> void:
+	var e := grabbed
+	grabbed = null
+	if e == null or not is_instance_valid(e):
+		return
+	e.held_by = null
+	e.global_position = global_position + facing * 1.0 + Vector3(0.0, 2.0, 0.0)
+	e._air = true
+	e._vy = 8.0
+	e._fly = facing * 17.0
+	e._stun = 0.6
+	Fx.ring(get_parent(), global_position, Color(1.0, 0.6, 0.2), 2.5)
+	Sfx.play(self, ["honk", "boing", "quack"].pick_random(), -3.0)
+
+
 func _apply_gravity(delta: float) -> void:
+	if _kv.length() > 0.3:
+		position += _kv * delta
+		_kv *= maxf(1.0 - 3.5 * delta, 0.0)
+		_clamp_arena()
+	if grabbed != null:
+		_grab_t -= delta
+		if _grab_t <= 0.0 or not is_instance_valid(grabbed):
+			_throw()
 	var g := GRAVITY * Absurd.grav
 	var floating := _attack_left > 0.0 and not _grounded and not bool(_attack_step.get("slam", false))
 	if floating:
@@ -384,6 +454,9 @@ func cycle_style() -> void:
 
 
 func attack() -> void:
+	if grabbed != null:
+		_throw()
+		return
 	_btn_down = true
 	_btn_hold = 0.0
 	_heavy_done = false
@@ -621,7 +694,7 @@ func shoot() -> void:
 # ---------------------------------------------------------------- kena serang
 
 func take_damage(amount: int) -> void:
-	if _dead:
+	if _dead or Absurd.nodmg:
 		return
 	if _dodge_left > 0.0:
 		# Berhasil menghindar tepat waktu

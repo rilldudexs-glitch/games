@@ -25,6 +25,8 @@ func hit(pos: Vector2) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed and _finger == -1 and hit(event.position):
 			_finger = event.index
