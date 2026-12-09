@@ -1,7 +1,7 @@
 extends Control
 # Menu utama (pilih mode + jumlah komputer) dan layar hasil. Menutup seluruh layar supaya tombol di belakang tidak kepencet.
 
-signal start_pressed(mode: String, bots: int)
+signal start_pressed(mode: String, bots: int, rounds: int)
 signal retry_pressed
 signal menu_pressed
 signal costume_done
@@ -10,7 +10,6 @@ const Store = preload("res://store.gd")
 
 # [id, nama, keterangan, pakai komputer?, aktif?]
 const LIST := [
-	["campaign", "RONDE 1-5", "Rangkaian 5 ronde: lawan musuh, obstacle race, lawan musuh, bertahan hidup, boss ayam raksasa.", false, true],
 	["pvp", "PvP", "Kamu lawan semua komputer. Habisi semuanya!", true, true],
 	["ffa", "FREE FOR ALL", "Semua lawan semua, komputer juga saling hajar. Sisakan kamu sendiri.", true, true],
 	["dynamite", "PEGANG DINAMIT", "Satu orang pegang dinamit. Sentuh orang lain buat oper. Yang pegang pas meledak kalah!", true, true],
@@ -52,7 +51,11 @@ var _sub: Control
 var _sub_label: Label
 var _toast: Label
 var _pending_best := 0
-var _pending_mode := "campaign"
+var _pending_mode := "pvp"
+var _pending_rounds := 1
+var _rounds := 1
+var _rounds_row: HBoxContainer
+var _rounds_label: Label
 var _pending_bots := 4
 var _sel := 0
 var _bots := 4
@@ -90,7 +93,7 @@ func _ready() -> void:
 	gc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(gc)
 	_scroll = ScrollContainer.new()
-	_scroll.custom_minimum_size = Vector2(640, 196)
+	_scroll.custom_minimum_size = Vector2(640, 172)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	gc.add_child(_scroll)
 	_grid = GridContainer.new()
@@ -116,7 +119,7 @@ func _ready() -> void:
 
 	_desc = _label(26, Color(0.85, 0.9, 1.0))
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc.custom_minimum_size = Vector2(620, 56)
+	_desc.custom_minimum_size = Vector2(620, 44)
 	_desc.add_theme_font_size_override("font_size", 20)
 	var dc := CenterContainer.new()
 	dc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -127,16 +130,31 @@ func _ready() -> void:
 	bc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(bc)
 	_bots_row = HBoxContainer.new()
-	_bots_row.add_theme_constant_override("separation", 20)
+	_bots_row.add_theme_constant_override("separation", 12)
 	bc.add_child(_bots_row)
-	var l1 := _label(30, Color(1, 1, 1))
+	var l1 := _label(24, Color(1, 1, 1))
 	l1.text = "KOMPUTER:"
 	_bots_row.add_child(l1)
-	_bots_row.add_child(_step_button("-", -1))
-	_bots_label = _label(40, Color(1.0, 0.85, 0.3))
-	_bots_label.custom_minimum_size = Vector2(70, 0)
+	_bots_row.add_child(_step_button("-", -1, "bots"))
+	_bots_label = _label(32, Color(1.0, 0.85, 0.3))
+	_bots_label.custom_minimum_size = Vector2(50, 0)
 	_bots_row.add_child(_bots_label)
-	_bots_row.add_child(_step_button("+", 1))
+	_bots_row.add_child(_step_button("+", 1, "bots"))
+
+	var rc := CenterContainer.new()
+	rc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(rc)
+	_rounds_row = HBoxContainer.new()
+	_rounds_row.add_theme_constant_override("separation", 12)
+	rc.add_child(_rounds_row)
+	var l2 := _label(24, Color(1, 1, 1))
+	l2.text = "JUMLAH RONDE:"
+	_rounds_row.add_child(l2)
+	_rounds_row.add_child(_step_button("-", -1, "rounds"))
+	_rounds_label = _label(32, Color(1.0, 0.85, 0.3))
+	_rounds_label.custom_minimum_size = Vector2(50, 0)
+	_rounds_row.add_child(_rounds_label)
+	_rounds_row.add_child(_step_button("+", 1, "rounds"))
 
 	var center := CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -145,13 +163,13 @@ func _ready() -> void:
 	hb.add_theme_constant_override("separation", 20)
 	center.add_child(hb)
 	_button = Button.new()
-	_button.custom_minimum_size = Vector2(320, 66)
+	_button.custom_minimum_size = Vector2(300, 56)
 	_button.add_theme_font_size_override("font_size", 40)
 	_button.pressed.connect(_on_pressed)
 	_style_btn(_button, Color(0.98, 0.7, 0.1))
 	hb.add_child(_button)
 	_button2 = Button.new()
-	_button2.custom_minimum_size = Vector2(240, 66)
+	_button2.custom_minimum_size = Vector2(220, 56)
 	_button2.add_theme_font_size_override("font_size", 34)
 	_button2.text = "MENU"
 	_button2.pressed.connect(_on_back)
@@ -169,13 +187,16 @@ func _ready() -> void:
 	_refresh()
 
 
-func _step_button(t: String, d: int) -> Button:
+func _step_button(t: String, d: int, which: String) -> Button:
 	var b := Button.new()
 	b.text = t
-	b.custom_minimum_size = Vector2(80, 64)
-	b.add_theme_font_size_override("font_size", 40)
+	b.custom_minimum_size = Vector2(64, 46)
+	b.add_theme_font_size_override("font_size", 30)
 	b.pressed.connect(func():
-		_bots = clampi(_bots + d, 1, 12)
+		if which == "rounds":
+			_rounds = clampi(_rounds + d, 1, 5)
+		else:
+			_bots = clampi(_bots + d, 1, 12)
 		_refresh())
 	return b
 
@@ -200,9 +221,12 @@ func _refresh() -> void:
 	_desc.text = String(LIST[_sel][2])
 	_bots_row.visible = bool(LIST[_sel][3]) and _state == "menu"
 	_bots_label.text = str(_bots)
+	_rounds_row.visible = _state == "menu"
+	_rounds_label.text = str(_rounds)
 
 
-func show_menu(best: int, mode: String = "campaign", bots: int = 4) -> void:
+func show_menu(best: int, mode: String = "pvp", bots: int = 4, rounds: int = 1) -> void:
+	_pending_rounds = rounds
 	_pending_best = best
 	_pending_mode = mode
 	_pending_bots = bots
@@ -222,6 +246,7 @@ func _show_modes() -> void:
 			_sel = i
 			(_grid.get_child(i) as Button).button_pressed = true
 	_bots = bots
+	_rounds = _pending_rounds
 	_title.text = "SLASHING WORLD"
 	_info.text = "Pilih mode"
 	_best.text = "SKOR TERTINGGI: %d     KOIN: %d" % [best, Store.coins]
@@ -267,7 +292,7 @@ func _on_pressed() -> void:
 	visible = false
 	if _state == "menu":
 		_title.add_theme_color_override("font_color", Color(0.95, 0.25, 0.2))
-		start_pressed.emit(String(LIST[_sel][0]), _bots)
+		start_pressed.emit(String(LIST[_sel][0]), _bots, _rounds)
 	else:
 		retry_pressed.emit()
 
@@ -340,6 +365,7 @@ func _open_costume() -> void:
 	_scroll.get_parent().visible = false
 	_desc.get_parent().visible = false
 	_bots_row.visible = false
+	_rounds_row.visible = false
 	_missions.visible = false
 	_button.get_parent().get_parent().visible = false
 	_panel.visible = true

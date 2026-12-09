@@ -51,8 +51,12 @@ var _overlay
 var _banner_t := 0.0
 
 static var autostart := false
-static var sel_mode := "campaign"
+static var sel_mode := "pvp"
 static var sel_bots := 4
+static var sel_rounds := 1
+static var round_no := 1
+static var round_wins := 0
+static var round_score := 0
 var _single := false
 var _bots: Array = []
 var _extra := ""
@@ -156,7 +160,7 @@ func _ready() -> void:
 	add_child(top)
 	_overlay = Overlay.new()
 	top.add_child(_overlay)
-	_overlay.start_pressed.connect(_start_game)
+	_overlay.start_pressed.connect(_on_start)
 	_overlay.retry_pressed.connect(_on_retry)
 	_overlay.menu_pressed.connect(_on_menu)
 	_overlay.costume_done.connect(_on_menu)
@@ -165,7 +169,7 @@ func _ready() -> void:
 		_overlay.visible = false
 		_start_game(sel_mode, sel_bots)
 	else:
-		_overlay.show_menu(_best, sel_mode, sel_bots)
+		_overlay.show_menu(_best, sel_mode, sel_bots, sel_rounds)
 
 
 func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: String, color: Color):
@@ -191,7 +195,10 @@ func _process(delta: float) -> void:
 	if _wave <= 0:
 		_hud.round_text = ""
 	elif _single:
-		_hud.round_text = MODE_NAMES[_mode] + _extra
+		var rt := ""
+		if sel_rounds > 1:
+			rt = "RONDE %d/%d · " % [round_no, sel_rounds]
+		_hud.round_text = rt + MODE_NAMES[_mode] + _extra
 	else:
 		_hud.round_text = "RONDE %d/5 · %s" % [(_wave - 1) % 5 + 1, MODE_NAMES[_mode]]
 	_hud.score = _score
@@ -333,6 +340,9 @@ func _boom() -> void:
 func _on_player_died() -> void:
 	if _state != "play":
 		return
+	if _single:
+		_round_end(false, MODE_NAMES[_mode])
+		return
 	_state = "over"
 	Engine.time_scale = 1.0
 	var record := _score > _best
@@ -346,20 +356,77 @@ func _on_player_died() -> void:
 		_overlay.show_result("KAMU KALAH", "Ronde %d    Skor %d\n%s" % [_wave, _score, rew], _best, record, false)
 
 
+# Akhir satu ronde pada mode tunggal: lanjut ke ronde berikutnya atau tampilkan hasil akhir
+func _round_end(win: bool, info: String) -> void:
+	_state = "over"
+	Engine.time_scale = 1.0
+	if win:
+		_score += 500
+		round_wins += 1
+	var rew := Store.settle(win, _kills)
+	if round_no < sel_rounds:
+		_show_banner("RONDE %d: %s" % [round_no, "MENANG!" if win else "KALAH"], 2.0)
+		if win:
+			Engine.time_scale = 0.3
+			await get_tree().create_timer(0.9, true, false, true).timeout
+			Engine.time_scale = 1.0
+		await get_tree().create_timer(1.6, true, false, true).timeout
+		round_no += 1
+		round_score = _score
+		autostart = true
+		get_tree().reload_current_scene.call_deferred()
+		return
+	var record := _score > _best
+	if record:
+		_best = _score
+		_save_best(_best)
+	var title := "MENANG!" if win else "KAMU KALAH"
+	var txt := info + "    Skor %d\n%s\n%s" % [_score, rew, _highlight()]
+	var champ := win
+	if sel_rounds > 1:
+		champ = round_wins * 2 > sel_rounds
+		title = "MENANG!" if champ else ("SERI" if round_wins * 2 == sel_rounds else "KAMU KALAH")
+		txt = "%s    Ronde menang %d/%d    Skor %d\n%s\n%s" % [info, round_wins, sel_rounds, _score, rew, _highlight()]
+	if win:
+		Engine.time_scale = 0.3
+		await get_tree().create_timer(0.9, true, false, true).timeout
+		Engine.time_scale = 1.0
+	_overlay.show_result(title, txt, _best, record, champ)
+
+
+func _on_start(mode: String, bots: int, rounds: int) -> void:
+	sel_rounds = rounds
+	round_no = 1
+	round_wins = 0
+	round_score = 0
+	_start_game(mode, bots)
+
+
+func _reset_match() -> void:
+	round_no = 1
+	round_wins = 0
+	round_score = 0
+
+
 func _on_retry() -> void:
 	Engine.time_scale = 1.0
+	_reset_match()
 	autostart = true
 	get_tree().reload_current_scene.call_deferred()
 
 
 func _on_menu() -> void:
 	Engine.time_scale = 1.0
+	_reset_match()
 	autostart = false
 	get_tree().reload_current_scene.call_deferred()
 
 
 func _finish(win: bool, info: String) -> void:
 	if _state != "play":
+		return
+	if _single:
+		_round_end(win, info)
 		return
 	_state = "over"
 	Engine.time_scale = 1.0
@@ -380,12 +447,12 @@ func _finish(win: bool, info: String) -> void:
 
 # ---------------------------------------------------------------- alur game
 
-func _start_game(mode: String = "campaign", bots: int = 4) -> void:
+func _start_game(mode: String = "pvp", bots: int = 4) -> void:
 	sel_mode = mode
 	sel_bots = bots
 	_state = "play"
 	_wave = 0
-	_score = 0
+	_score = round_score
 	_kills = 0
 	_hp_mult = 1.0
 	_to_spawn.clear()
