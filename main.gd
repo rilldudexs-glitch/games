@@ -159,6 +159,7 @@ func _ready() -> void:
 	hud.style = _style
 	_hud = hud
 
+	_build_pause()
 	_best = _load_best()
 	var top := CanvasLayer.new()
 	top.layer = 20
@@ -177,6 +178,77 @@ func _ready() -> void:
 		_overlay.show_menu(_best, sel_mode, sel_bots, sel_rounds)
 
 
+var _pause_btn: Button
+var _pause_box: Control
+
+
+func _build_pause() -> void:
+	var pl := CanvasLayer.new()
+	pl.layer = 15
+	pl.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(pl)
+	_pause_btn = Button.new()
+	_pause_btn.text = "II"
+	_pause_btn.focus_mode = Control.FOCUS_NONE
+	_pause_btn.add_theme_font_size_override("font_size", 30)
+	_pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_pause_btn.offset_left = -92.0
+	_pause_btn.offset_right = -20.0
+	_pause_btn.offset_top = 12.0
+	_pause_btn.offset_bottom = 68.0
+	_pause_btn.visible = false
+	_pause_btn.pressed.connect(_set_pause.bind(true))
+	pl.add_child(_pause_btn)
+
+	_pause_box = Control.new()
+	_pause_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_box.visible = false
+	pl.add_child(_pause_box)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_box.add_child(dim)
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_CENTER)
+	vb.offset_left = -170.0
+	vb.offset_right = 170.0
+	vb.offset_top = -130.0
+	vb.offset_bottom = 130.0
+	vb.add_theme_constant_override("separation", 18)
+	_pause_box.add_child(vb)
+	var t := Label.new()
+	t.text = "JEDA"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 48)
+	vb.add_child(t)
+	var names := ["LANJUT", "ULANG", "KELUAR KE MENU"]
+	for i in 3:
+		var b := Button.new()
+		b.text = names[i]
+		b.custom_minimum_size = Vector2(340, 64)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 28)
+		vb.add_child(b)
+		if i == 0:
+			b.pressed.connect(_set_pause.bind(false))
+		elif i == 1:
+			b.pressed.connect(_pause_then.bind(_on_retry))
+		else:
+			b.pressed.connect(_pause_then.bind(_on_menu))
+
+
+func _set_pause(on: bool) -> void:
+	get_tree().paused = on
+	_pause_box.visible = on
+	_pause_btn.visible = not on and _state == "play"
+
+
+func _pause_then(fn: Callable) -> void:
+	get_tree().paused = false
+	_pause_box.visible = false
+	fn.call()
+
+
 func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: String, color: Color):
 	var b := TouchButton.new()
 	b.btn_offset = offset
@@ -188,6 +260,8 @@ func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: Stri
 
 
 func _process(delta: float) -> void:
+	if _pause_btn != null and not get_tree().paused:
+		_pause_btn.visible = _state == "play"
 	if _state == "menu":
 		_yaw += delta * 0.15
 	_update_camera(delta)
