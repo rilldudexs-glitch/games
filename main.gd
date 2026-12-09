@@ -10,6 +10,7 @@ const StyleMeter = preload("res://style_meter.gd")
 const Overlay = preload("res://overlay.gd")
 const Fx = preload("res://fx.gd")
 const Course = preload("res://course.gd")
+const Maps = preload("res://maps.gd")
 const Absurd = preload("res://absurd.gd")
 const Store = preload("res://store.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
@@ -490,6 +491,8 @@ func _start_game(mode: String = "pvp", bots: int = 4) -> void:
 		map = "pitch"
 	elif mode == "race":
 		map = "race"
+	elif Maps.HAS.has(mode):
+		map = String(Maps.HAS[mode])
 	_set_map(map)
 	if _single:
 		_wave = 1
@@ -1170,7 +1173,8 @@ func _set_map(id: String) -> void:
 		"race":
 			_build_race_map()
 		_:
-			_build_plaza()
+			if not Maps.build(id, _world):
+				_build_plaza()
 
 
 # Peta obstacle race: padang rumput panjang, air di sisi kanan jalur
