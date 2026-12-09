@@ -256,11 +256,35 @@ static func make_weapon(kind: String, util: Script) -> Node3D:
 
 # ---------------------------------------------------------------- tunggangan
 
+# Tunggangan hewan asli (Quaternius, CC0): [berkas, skala, tinggi duduk]
+const REAL := {
+	"kuda": ["Horse", 0.22, 0.85], "zebra": ["Zebra", 0.22, 0.85], "llama": ["Llama", 0.24, 0.8],
+	"babi": ["Pig", 0.17, 0.5], "sapi": ["Cow", 0.22, 0.8],
+}
+
+
+static func make_real(kind: String) -> Node3D:
+	var d: Array = REAL[kind]
+	var n := Node3D.new()
+	var m: Node3D = (load("res://assets/animals/%s.fbx" % String(d[0])) as PackedScene).instantiate()
+	m.scale = Vector3.ONE * float(d[1])
+	n.add_child(m)
+	var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap != null:
+		for an in ["Idle", "Run", "Walk"]:
+			if ap.has_animation(an):
+				ap.get_animation(an).loop_mode = Animation.LOOP_LINEAR
+		ap.play("Idle")
+		n.set_meta("ap", ap)
+	n.set_meta("ride", float(d[2]))
+	return n
+
+
 static func make_mount(kind: String) -> Node3D:
-	if kind == "kuda" or kind == "":
-		var h := make_horse()
-		h.set_meta("ride", 0.75)
-		return h
+	if REAL.has(kind):
+		return make_real(kind)
+	if kind == "":
+		return make_real("kuda")
 	var n := Node3D.new()
 	var legs: Array = []
 	var wheels: Array = []
@@ -318,6 +342,12 @@ static func make_mount(kind: String) -> Node3D:
 
 
 static func animate_mount(h: Node3D, t: float, moving: bool) -> void:
+	if h.has_meta("ap"):
+		var ap: AnimationPlayer = h.get_meta("ap")
+		var want := "Run" if moving else "Idle"
+		if ap != null and ap.has_animation(want) and ap.current_animation != want:
+			ap.play(want, 0.2)
+		return
 	if h.has_meta("wheels") and not (h.get_meta("wheels") as Array).is_empty():
 		for w in h.get_meta("wheels"):
 			(w as Node3D).rotation.x = t * 12.0 if moving else 0.0

@@ -1069,7 +1069,7 @@ func _horse_build() -> void:
 
 
 func _mount(f: Node3D) -> void:
-	var kinds := ["kuda", "bebek", "babi", "sapi", "motor"]
+	var kinds := ["kuda", "zebra", "llama", "bebek", "babi", "sapi", "motor"]
 	var kind: String = String(Store.sel["mount"]) if f == _player else String(kinds.pick_random())
 	var h := Absurd.make_mount(kind)
 	f.add_child(h)

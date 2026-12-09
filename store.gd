@@ -6,7 +6,7 @@ const PATH := "user://save.cfg"
 # [id, nama, harga]
 const HATS := [["cone", "Kerucut", 0], ["none", "Tanpa topi", 0], ["duck", "Bebek", 20], ["bucket", "Ember", 20], ["tophat", "Topi tinggi", 30]]
 const WEAPONS := [["pedang", "Pedang", 0], ["api", "Pedang api", 50], ["pisang", "Pisang", 40], ["sosis", "Sosis raksasa", 40], ["ikan", "Ikan", 40], ["palu", "Palu pip", 60], ["eskrim", "Es krim", 60]]
-const MOUNTS := [["kuda", "Kuda", 0], ["bebek", "Bebek raksasa", 30], ["babi", "Babi", 30], ["sapi", "Sapi", 40], ["motor", "Motor", 50]]
+const MOUNTS := [["kuda", "Kuda", 0], ["zebra", "Zebra", 30], ["llama", "Llama", 30], ["bebek", "Bebek raksasa", 30], ["babi", "Babi", 30], ["sapi", "Sapi", 40], ["motor", "Motor", 50]]
 const COLORS := [["coklat", "Coklat", 0, Color(0.36, 0.15, 0.09)], ["hitam", "Hitam", 20, Color(0.1, 0.1, 0.12)], ["merah", "Merah", 20, Color(0.6, 0.08, 0.08)], ["biru", "Biru", 20, Color(0.1, 0.2, 0.5)], ["hijau", "Hijau", 20, Color(0.1, 0.35, 0.15)], ["ungu", "Ungu", 20, Color(0.35, 0.12, 0.45)]]
 
 static var coins := 0
