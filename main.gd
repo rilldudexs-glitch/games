@@ -1074,6 +1074,10 @@ func _mount(f: Node3D) -> void:
 	var h := Absurd.make_mount(kind)
 	f.add_child(h)
 	f._model.position.y = float(h.get_meta("ride", 0.75))
+	if f == _player:
+		_player.riding = true
+	else:
+		f._walk_anim = f._idle_anim
 	_horses.append([f, h])
 
 
