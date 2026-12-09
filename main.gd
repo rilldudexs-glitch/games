@@ -380,6 +380,7 @@ func _on_hit_landed(kind: String, strong: bool) -> void:
 	if kind != "gun" and _player.is_airborne():
 		base += 4.0
 	_style.register(kind, base)
+	Absurd.vibe(45 if strong else 20)
 	if strong:
 		_shake = maxf(_shake, 0.3)
 		_hit_stop(0.07)
@@ -388,6 +389,7 @@ func _on_hit_landed(kind: String, strong: bool) -> void:
 func _on_got_hit() -> void:
 	_hud.flash = 1.0
 	_style.penalty()
+	Absurd.vibe(90)
 	_shake = 0.5
 
 

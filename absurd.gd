@@ -112,6 +112,39 @@ static func add_head(model: Node3D, kind: String, lift: float = 0.0, big: float 
 
 
 # Topi terlempar ke atas lalu jatuh (saat musuh mati)
+# Ragdoll palsu: model berputar di udara lalu terkapar, bangun lagi kecuali stay
+static func ragdoll(model: Node3D, spin: float, flips: int, hold: float, stay: bool = false) -> void:
+	if model == null or not is_instance_valid(model):
+		return
+	if model.has_meta("rag"):
+		var old = model.get_meta("rag")
+		if old is Tween and old.is_valid():
+			old.kill()
+	var dir := 1.0 if randf() < 0.5 else -1.0
+	var lie := -PI * 0.5 * dir
+	var tw := model.create_tween()
+	model.set_meta("rag", tw)
+	tw.set_parallel(true)
+	tw.tween_property(model, "rotation:x", lie - TAU * dir * float(flips), spin).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(model, "rotation:z", randf_range(-0.5, 0.5), spin)
+	tw.tween_property(model, "position:y", 0.25, spin)
+	if stay:
+		return
+	tw.set_parallel(false)
+	tw.tween_interval(hold)
+	tw.tween_callback(func() -> void:
+		model.rotation.x = lie
+	)
+	tw.set_parallel(true)
+	tw.tween_property(model, "rotation:x", 0.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(model, "rotation:z", 0.0, 0.3)
+	tw.tween_property(model, "position:y", 0.0, 0.3)
+
+
+static func vibe(ms: int) -> void:
+	Input.vibrate_handheld(ms)
+
+
 static func pop_hat(att: Node3D, world: Node) -> void:
 	stat_hats += 1
 	if att == null or not is_instance_valid(att) or att.get_child_count() == 0:

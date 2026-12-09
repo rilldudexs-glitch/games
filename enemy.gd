@@ -417,6 +417,10 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		Sfx.play(self, "squeak", -8.0, randf_range(0.8, 1.4))
 	_squash(strong)
 	_word(strong)
+	if launch:
+		Absurd.ragdoll(_model, 0.6, 1, 0.5)
+	elif strong and hp > 0:
+		Absurd.ragdoll(_model, 0.3, 0, 0.6)
 	if (Absurd.ice or Absurd.nodmg) and not strong:
 		var d2 := global_position - source
 		d2.y = 0.0
@@ -448,7 +452,7 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 			Fx.confetti(get_parent(), global_position + Vector3(0, 1.0, 0))
 		_bar_bg.visible = false
 		_bar_fill.visible = false
-		Util.restart(_anim, _death_anim)
+		Absurd.ragdoll(_model, 0.5, 1, 0.0, true)
 		killed.emit(self)
 		await get_tree().create_timer(1.5).timeout
 		queue_free()

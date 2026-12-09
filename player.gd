@@ -267,6 +267,8 @@ func knock(src: Vector3, force: float) -> void:
 	_stun = 0.35
 	got_hit.emit()
 	Util.restart(_anim, "Hit_Chest")
+	if force >= 9.0:
+		Absurd.ragdoll(_model, 0.4, 1, 0.1)
 	Sfx.play(self, "hurt", -4.0)
 
 
@@ -712,7 +714,8 @@ func take_damage(amount: int) -> void:
 	if hp <= 0:
 		hp = 0
 		_dead = true
-		Util.restart(_anim, "Death01")
+		Absurd.ragdoll(_model, 0.5, 1, 0.0, true)
+		Absurd.vibe(400)
 		Sfx.play(self, "death")
 		await get_tree().create_timer(2.0).timeout
 		died.emit()
