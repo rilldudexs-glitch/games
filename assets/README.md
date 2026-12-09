@@ -7,3 +7,5 @@ SFX: Kenney RPG Audio (CC0, kenney.nl) dan "sword" + "sword clash" oleh StarNinj
 Suara tembak, bolt, hurt, death masih buatan sendiri (sementara).
 Ayam: Čestmír Dammer (CDmir), CC0, opengameart.org - assets/chicken/
 Hewan: Quaternius Farm Animals (CC0) - assets/animals/
+
+- assets/nature: Ultimate Nature Pack by Quaternius (CC0), https://quaternius.com

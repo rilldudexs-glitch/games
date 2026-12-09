@@ -138,6 +138,53 @@ static func _tf(pos: Vector3, scale: Vector3, rot_y: float = 0.0) -> Transform3D
 	return Transform3D(Basis(Vector3.UP, rot_y).scaled(scale), pos)
 
 
+# Model alam Quaternius (CC0) disebar lewat MultiMesh. names = nama file di assets/nature (tanpa .fbx)
+static func _nat(w: Node3D, rng: RandomNumberGenerator, names: Array, n: int, r0: float, r1: float, smin: float = 1.0, smax: float = 1.0, ypos: float = 0.0) -> void:
+	var per := {}
+	for i in n:
+		var nm: String = names[rng.randi() % names.size()]
+		if not per.has(nm):
+			per[nm] = []
+		var p := _ringpos(rng, i, n, r0, r1)
+		var s := rng.randf_range(smin, smax)
+		per[nm].append(_tf(p + Vector3(0, ypos, 0), Vector3(s, s, s), rng.randf() * TAU))
+	for nm in per.keys():
+		_nat_mm(w, String(nm), per[nm])
+
+
+static func _nat_mm(w: Node3D, nm: String, xf: Array) -> void:
+	var path := "res://assets/nature/%s.fbx" % nm
+	if not ResourceLoader.exists(path):
+		return
+	var root: Node = load(path).instantiate()
+	var mesh: Mesh = null
+	var base := Transform3D.IDENTITY
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty() and mesh == null:
+		var it: Array = stack.pop_back()
+		var nd: Node = it[0]
+		var t: Transform3D = it[1]
+		if nd is Node3D and nd != root:
+			t = t * (nd as Node3D).transform
+		if nd is MeshInstance3D:
+			mesh = (nd as MeshInstance3D).mesh
+			base = t
+		for c in nd.get_children():
+			stack.append([c, t])
+	root.free()
+	if mesh == null:
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, (xf[i] as Transform3D) * base)
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	w.add_child(mi)
+
+
 # Pohon bulat atau cemara
 static func _trees(w: Node3D, rng: RandomNumberGenerator, n: int, r0: float, r1: float, pine: bool, crown_col: Color, snow: bool = false) -> void:
 	var tm := CylinderMesh.new()
@@ -246,7 +293,8 @@ static func _park(w: Node3D) -> void:
 	_disc(w, 4.5, 0.06, Vector3(0, 0.04, 0), Color(0.3, 0.6, 0.9), true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
-	_trees(w, rng, 46, 29.0, 52.0, false, Color(0.25, 0.6, 0.25))
+	_nat(w, rng, ["CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "CommonTree_5", "BirchTree_1", "BirchTree_2", "BirchTree_3"], 46, 29.0, 52.0, 2.0, 3.0)
+	_nat(w, rng, ["Bush_1", "Bush_2", "BushBerries_1", "BushBerries_2", "Flowers", "Grass", "Rock_1", "Rock_2"], 60, 26.5, 34.0, 1.5, 2.5)
 	# bunga warna-warni di tepi
 	var fm := SphereMesh.new()
 	fm.radius = 0.35
@@ -297,6 +345,8 @@ static func _desert(w: Node3D) -> void:
 		cx.append(_tf(p2 + Vector3(0.9, h2 * 0.6, 0), Vector3(0.6, h2 * 0.35, 0.6)))
 		cc.append(Color(0.25, 0.55, 0.28))
 	_mm(w, cac, cx, cc)
+	_nat(w, rng, ["Cactus_1", "Cactus_2", "Cactus_3", "Cactus_4", "Cactus_5", "CactusFlowers_1", "CactusFlowers_2", "PalmTree_1", "PalmTree_2"], 36, 29.0, 46.0, 2.0, 3.2)
+	_nat(w, rng, ["Rock_1", "Rock_2", "Rock_3", "Rock_4", "Rock_5", "Rock_6"], 30, 26.5, 40.0, 2.0, 3.5)
 	# tong & peti TNT
 	var bar := CylinderMesh.new()
 	bar.top_radius = 0.6
@@ -320,7 +370,8 @@ static func _camp(w: Node3D) -> void:
 	_disc(w, 14.0, 0.04, Vector3(0, 0.02, 0), Color(0.5, 0.42, 0.28))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
-	_trees(w, rng, 70, 29.0, 55.0, true, Color(0.15, 0.4, 0.2))
+	_nat(w, rng, ["PineTree_1", "PineTree_2", "PineTree_3", "PineTree_4", "PineTree_5", "PineTree_Autumn_1", "PineTree_Autumn_2"], 70, 29.0, 55.0, 2.0, 3.0)
+	_nat(w, rng, ["Rock_3", "Rock_4", "Rock_Moss_1", "Rock_Moss_2", "WoodLog", "TreeStump", "Bush_1"], 30, 26.5, 36.0, 1.5, 2.5)
 	# tenda
 	var tent := CylinderMesh.new()
 	tent.top_radius = 0.0
@@ -371,7 +422,8 @@ static func _barn(w: Node3D) -> void:
 		hx.append(_tf(p + Vector3(0, 0.7, 0), Vector3.ONE, rng.randf() * TAU))
 		hc.append(Color(0.9, 0.78, 0.3))
 	_mm(w, hay, hx, hc)
-	_trees(w, rng, 22, 40.0, 58.0, false, Color(0.3, 0.6, 0.25))
+	_nat(w, rng, ["CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "BirchTree_1", "BirchTree_2"], 22, 40.0, 58.0, 2.0, 3.0)
+	_nat(w, rng, ["Corn_1", "Corn_2", "Wheat", "Bush_1", "Grass", "Flowers"], 70, 29.0, 38.0, 1.5, 2.2)
 
 
 static func _farm(w: Node3D) -> void:
@@ -556,7 +608,8 @@ static func _arctic(w: Node3D) -> void:
 		mx.append(_tf(p + Vector3(0, h * 0.5, 0), Vector3(h * 0.9, h, h * 0.9)))
 		mc.append(Color(0.9, 0.95, 1.0).darkened(rng.randf_range(0.0, 0.08)))
 	_mm(w, mt, mx, mc)
-	_trees(w, rng, 40, 30.0, 52.0, true, Color(0.2, 0.5, 0.35), true)
+	_nat(w, rng, ["PineTree_Snow_1", "PineTree_Snow_2", "PineTree_Snow_3", "PineTree_Snow_4", "PineTree_Snow_5", "CommonTree_Dead_Snow_1", "CommonTree_Dead_Snow_2"], 40, 30.0, 52.0, 2.0, 3.0)
+	_nat(w, rng, ["Rock_Snow_1", "Rock_Snow_2", "Rock_Snow_3", "Rock_Snow_4", "Bush_Snow_1", "TreeStump_Snow"], 24, 26.5, 36.0, 1.5, 2.5)
 	# balok es
 	var ice := BoxMesh.new()
 	ice.size = Vector3(1, 1, 1)
