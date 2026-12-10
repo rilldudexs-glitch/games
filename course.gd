@@ -2,6 +2,7 @@ extends Node3D
 # Lintasan obstacle race: palang berputar, bola menggelinding, lava, garis finis.
 
 const Fx = preload("res://fx.gd")
+const Maps = preload("res://maps.gd")
 
 signal finished
 signal checkpoint(n: int)
@@ -26,6 +27,12 @@ var _pits: Array = []        # [z0, z1] (z0 > z1) air di seluruh lebar jalur
 var _stones: Array = []      # Vector2 pusat batu pijakan
 var _cps := [22.0, -32.0, -66.0, -104.0, -146.0, -172.0]
 var _cp := 0
+var _tiles: Array = []      # [node, Vector2 pos, timer, state 0 diam/1 goyang/2 jatuh]
+var _beams: Array = []      # [cx, z0, z1, setengah lebar]
+var _pads: Array = []       # Vector2 pusat bantalan pantul
+var _hammers: Array = []    # [pivot, kecepatan, fase]
+var _punchers: Array = []   # [node, z, sisi, periode, fase]
+const CAND := [Color(1.0, 0.35, 0.45), Color(1.0, 0.65, 0.2), Color(1.0, 0.9, 0.25), Color(0.35, 0.85, 0.45), Color(0.3, 0.7, 1.0), Color(0.7, 0.45, 1.0)]
 var _fall_cd := 0.0
 
 
@@ -111,9 +118,17 @@ func _ready() -> void:
 func _build_long() -> void:
 	finish_z = LONG_FINISH
 	# lantai jalur panjang + tepi pantai di sisi air
-	_box(Vector3(LANE * 2.0, 0.05, 240.0), Vector3(0, 0.03, -92.0), Color(0.2, 0.18, 0.25))
+	for i in 24:
+		var zc := 22.0 - 10.0 * float(i) - 5.0 + 5.0
+		var col: Color = CAND[(i / 4) % CAND.size()]
+		col = col.lerp(Color(1, 1, 1), 0.35 if i % 2 == 0 else 0.1)
+		_box(Vector3(LANE * 2.0, 0.05, 10.0), Vector3(0, 0.03, zc - 5.0), col)
 	_box(Vector3(1.2, 0.06, 240.0), Vector3(LANE + 0.5, 0.035, -92.0), Color(0.85, 0.78, 0.5))
 	_box(Vector3(0.4, 1.0, 240.0), Vector3(-LANE - 0.9, 0.5, -92.0), Color(0.45, 0.32, 0.2))
+	for i in 60:
+		var rz2 := 22.0 - float(i) * 4.0
+		_box(Vector3(0.5, 1.4, 0.5), Vector3(-LANE - 0.9, 0.7, rz2), CAND[i % CAND.size()])
+	_scenery()
 	# garis start
 	_box(Vector3(LANE * 2.0, 0.07, 0.8), Vector3(0, 0.06, 20.0), Color(1, 1, 1))
 	# penanda jarak
@@ -148,10 +163,15 @@ func _build_long() -> void:
 	var rz := [8.0, 3.0, -2.0, -7.0, -12.0, -17.0, -22.0]
 	for i in rz.size():
 		_add_roller(rz[i], 5.0 + float(i % 3) * 1.6, 1.0 if i % 2 == 0 else -1.0)
+	# peralihan: bantalan pantul melompati kolam kecil
+	_add_pad(0.0, -24.5)
+	_add_pit(-27.0, -31.0, [Vector2(0, -29.0)])
 	# BAGIAN 2 (z -38 .. -62): palang berputar bergantian
 	var sp := [[-38.0, -4.0, 1.8], [-46.0, 4.0, -2.1], [-54.0, -4.0, 2.4], [-62.0, 4.0, -2.7]]
 	for q in sp:
 		_add_spinner(q[1], q[0], q[2])
+	_add_hammer(-3.0, -66.5, 1.9, 0.0)
+	_add_hammer(3.0, -68.5, 1.9, PI)
 	# BAGIAN 3 (z -72 .. -100): ladang lava dengan celah zig-zag
 	var lr := [[-72.0, -4.0], [-79.0, 4.0], [-86.0, -4.0], [-93.0, 4.0], [-100.0, 0.0]]
 	for q in lr:
@@ -165,8 +185,18 @@ func _build_long() -> void:
 			_add_lava(LANE - right * 0.5, lz, right * 0.5, 2.2)
 	# BAGIAN 4 (z -108 .. -142): kolam air, loncat antar batu
 	_add_pit(-108.0, -116.0, [Vector2(-3, -110.2), Vector2(1, -112.8), Vector2(4, -115.0)])
-	_add_pit(-120.0, -132.0, [Vector2(4, -122.0), Vector2(0, -125.0), Vector2(-4, -128.0), Vector2(0, -131.0)])
-	_add_pit(-136.0, -143.0, [Vector2(2, -138.2), Vector2(-2, -140.8)])
+	# lantai ubin yang jatuh setelah diinjak
+	_add_pit(-120.0, -132.0, [])
+	var pat := [[0, 1, 1, 0, 1], [1, 0, 1, 1, 0], [1, 1, 0, 1, 1], [0, 1, 1, 1, 0]]
+	for r in 4:
+		for k in 5:
+			if int(pat[r][k]) == 1:
+				_add_tile(-6.4 + 3.2 * float(k), -122.0 - 3.0 * float(r), CAND[(r + k) % CAND.size()])
+	# titian sempit, didorong tinju dari samping
+	_add_pit(-136.0, -146.0, [])
+	_add_beam(0.0, -136.0, -146.0, 0.8)
+	_add_puncher(-140.0, -1.0, 2.6, 0.0)
+	_add_puncher(-143.5, 1.0, 2.6, 1.3)
 	# BAGIAN 5 (z -150 .. -168): dinding geser, cari celahnya
 	_add_wall(-151.0, 2.4, 0.0, 10.0)
 	_add_wall(-158.0, -2.9, 1.5, 10.0)
@@ -176,6 +206,8 @@ func _build_long() -> void:
 	_add_spinner(4.0, -184.0, -3.0)
 	_add_wall(-190.0, 3.6, 0.5, 11.0)
 	_add_spinner(0.0, -196.0, 3.3)
+	_add_hammer(-4.0, -187.0, 2.3, 0.0)
+	_add_hammer(4.0, -187.0, 2.3, PI)
 	for i in 3:
 		_add_roller(-181.0 - float(i) * 6.0, 7.5 + float(i), 1.0 if i % 2 == 0 else -1.0)
 
@@ -222,11 +254,81 @@ func _add_lava(x: float, z: float, hx: float, hz: float) -> void:
 
 func _add_pit(z0: float, z1: float, stones: Array) -> void:
 	var depth := absf(z0 - z1)
-	_box(Vector3(LANE * 2.0, 0.07, depth), Vector3(0, 0.07, (z0 + z1) * 0.5), Color(0.1, 0.45, 0.85), true)
+	_box(Vector3(LANE * 2.0, 0.07, depth), Vector3(0, 0.07, (z0 + z1) * 0.5), Color(0.05, 0.22, 0.6))
 	_pits.append([z0, z1])
 	for st in stones:
 		_box(Vector3(2.6, 0.12, 2.6), Vector3(st.x, 0.1, st.y), Color(0.5, 0.5, 0.55))
 		_stones.append(st)
+
+
+func _add_tile(x: float, z: float, col: Color) -> void:
+	var t := _box(Vector3(2.9, 0.4, 2.9), Vector3(x, -0.1, z), col)
+	_tiles.append([t, Vector2(x, z), 0.0, 0])
+
+
+func _add_beam(cx: float, z0: float, z1: float, hw: float) -> void:
+	_box(Vector3(hw * 2.0, 0.3, absf(z0 - z1)), Vector3(cx, -0.05, (z0 + z1) * 0.5), Color(0.75, 0.5, 0.25))
+	_beams.append([cx, z0, z1, hw])
+
+
+func _add_pad(x: float, z: float) -> void:
+	var d := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.5
+	cm.bottom_radius = 1.6
+	cm.height = 0.3
+	d.mesh = cm
+	d.material_override = _mat(Color(1.0, 0.3, 0.7), true)
+	d.position = Vector3(x, 0.18, z)
+	add_child(d)
+	_pads.append(Vector2(x, z))
+
+
+func _add_hammer(x: float, z: float, speed: float, phase: float) -> void:
+	var pivot := Node3D.new()
+	pivot.position = Vector3(x, 6.0, z)
+	add_child(pivot)
+	var arm := MeshInstance3D.new()
+	var am := CylinderMesh.new()
+	am.top_radius = 0.12
+	am.bottom_radius = 0.12
+	am.height = 5.2
+	arm.mesh = am
+	arm.material_override = _mat(Color(0.35, 0.35, 0.4))
+	arm.position.y = -2.6
+	pivot.add_child(arm)
+	var head := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 1.0
+	hm.height = 2.0
+	head.mesh = hm
+	head.material_override = _mat(Color(1.0, 0.25, 0.3))
+	head.position.y = -5.3
+	pivot.add_child(head)
+	var top := _box(Vector3(0.5, 0.5, 0.5), Vector3(x, 6.2, z), Color(0.3, 0.3, 0.35))
+	top.name = "HammerTop"
+	_hammers.append([pivot, speed, phase])
+
+
+func _add_puncher(z: float, side: float, period: float, phase: float) -> void:
+	var n := _box(Vector3(3.0, 1.6, 1.4), Vector3(side * (LANE + 1.0), 0.8, z), Color(1.0, 0.8, 0.2))
+	_punchers.append([n, z, side, period, phase])
+
+
+func _scenery() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var names := ["CommonTree_1", "CommonTree_2", "CommonTree_3", "BirchTree_1", "BirchTree_2", "PineTree_1", "PineTree_2", "Bush_1", "BushBerries_1", "Rock_1", "Rock_2"]
+	var per := {}
+	for i in 70:
+		var nm: String = names[rng.randi() % names.size()]
+		if not per.has(nm):
+			per[nm] = []
+		var s := rng.randf_range(2.0, 3.2) if not nm.begins_with("B") or nm.begins_with("Birch") else rng.randf_range(1.5, 2.4)
+		var p := Vector3(-LANE - rng.randf_range(3.0, 22.0), 0.0, 25.0 - rng.randf() * 235.0)
+		per[nm].append(Maps._tf(p, Vector3(s, s, s), rng.randf() * TAU))
+	for nm in per.keys():
+		Maps._nat_mm(self, String(nm), per[nm])
 
 
 func _add_wall(z: float, speed: float, phase: float, width: float) -> void:
@@ -270,8 +372,64 @@ func _long_tick(delta: float) -> void:
 						safe = true
 						break
 				if not safe:
+					for tl in _tiles:
+						var tp: Vector2 = tl[1]
+						if int(tl[3]) < 2 and absf(pp.x - tp.x) < 1.5 and absf(pp.z - tp.y) < 1.5:
+							safe = true
+							break
+				if not safe:
+					for bm in _beams:
+						if absf(pp.x - float(bm[0])) < float(bm[3]) + 0.15 and pp.z < float(bm[1]) and pp.z > float(bm[2]):
+							safe = true
+							break
+				if not safe:
 					_fall(float(_cps[_cp]))
 					return
+	# ubin: goyang lalu jatuh, muncul lagi
+	for tl in _tiles:
+		var tn: Node3D = tl[0]
+		var tp2: Vector2 = tl[1]
+		var st2: int = tl[3]
+		if st2 == 0:
+			if pp.y < 0.6 and absf(pp.x - tp2.x) < 1.45 and absf(pp.z - tp2.y) < 1.45:
+				tl[3] = 1
+				tl[2] = 0.0
+		elif st2 == 1:
+			tl[2] = float(tl[2]) + delta
+			tn.position.x = tp2.x + sin(_t * 60.0) * 0.06
+			if float(tl[2]) > 0.6:
+				tl[3] = 2
+				tl[2] = 0.0
+		else:
+			tl[2] = float(tl[2]) + delta
+			tn.position.y = lerpf(-0.1, -6.0, clampf(float(tl[2]) / 0.6, 0.0, 1.0))
+			if float(tl[2]) > 3.5:
+				tl[3] = 0
+				tn.position = Vector3(tp2.x, -0.1, tp2.y)
+	# bantalan pantul
+	for pd in _pads:
+		var dv := Vector2(pp.x - (pd as Vector2).x, pp.z - (pd as Vector2).y)
+		if dv.length() < 1.6 and pp.y < 0.5 and "_vy" in player and float(player._vy) <= 0.0:
+			player._vy = 15.5
+			player._grounded = false
+			Fx.ring(self, Vector3(pd.x, 0.2, pd.y), Color(1.0, 0.4, 0.8), 2.0)
+	# palu pendulum
+	for hm in _hammers:
+		var pv2: Node3D = hm[0]
+		pv2.rotation.z = sin(_t * float(hm[1]) + float(hm[2])) * 1.15
+		var hp: Vector3 = pv2.global_transform * Vector3(0.0, -5.3, 0.0)
+		if hp.distance_to(pp + Vector3(0, 0.9, 0)) < 1.7:
+			_hurt(10, Vector3(pp.x - hp.x, 0, 0.1))
+			if player.has_method("knock"):
+				player.knock(hp, 10.0)
+	# tinju dari samping
+	for pc in _punchers:
+		var pn: Node3D = pc[0]
+		var ext := maxf(sin(_t * TAU / float(pc[3]) + float(pc[4])), 0.0)
+		pn.position.x = float(pc[2]) * (LANE + 1.0 - ext * 5.2)
+		if absf(pp.z - float(pc[1])) < 1.2 and absf(pp.x - pn.position.x) < 2.0 and pp.y < 1.8 and ext > 0.25:
+			if player.has_method("knock"):
+				player.knock(pn.global_position, 12.0)
 	# dinding geser
 	for w in _walls:
 		var node: Node3D = w[0]
