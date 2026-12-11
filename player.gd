@@ -477,12 +477,12 @@ func _process_move(delta: float) -> void:
 		_clamp_arena()
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(facing.x, facing.z), minf(1.0, 14.0 * delta))
 		if _grounded:
-			Util.play(_anim, STYLE_IDLE[style_idx] if riding else "Jog_Fwd")
+			Util.play(_anim, "Crouch_Idle" if riding else "Jog_Fwd")
 		else:
 			_air_pose()
 	else:
 		if _grounded:
-			Util.play(_anim, STYLE_IDLE[style_idx])
+			Util.play(_anim, "Crouch_Idle" if riding else STYLE_IDLE[style_idx])
 		else:
 			_air_pose()
 

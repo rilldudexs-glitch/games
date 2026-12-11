@@ -1219,7 +1219,8 @@ func _mount(f: Node3D) -> void:
 	if f == _player:
 		_player.riding = true
 	else:
-		f._walk_anim = f._idle_anim
+		f._idle_anim = "Crouch_Idle"
+		f._walk_anim = "Crouch_Idle"
 	_horses.append([f, h])
 
 
