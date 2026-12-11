@@ -155,6 +155,21 @@ func _ready() -> void:
 	_walk_speed = float(cfg["walk_speed"])
 	_bar_w = 1.2 * s
 	_idle_anim = String(cfg["idle"])
+	var _fs := -1
+	if kind == "bot":
+		# Tiap komputer punya gaya tarung sendiri: tinju, kungfu, sumo, ngawur
+		_fs = randi() % 4
+		_idle_anim = "Idle"
+		match _fs:
+			0:
+				_attack_anim = "Punch_Cross"; _attack_time = 0.45; _cooldown_time = 0.7
+			1:
+				_attack_anim = "Kick_Front"; _attack_time = 0.55; _atk_range = 2.3; _damage += 2
+			2:
+				_attack_anim = "Shield_Dash"; _attack_time = 0.75; _atk_range = 2.2; _speed *= 0.85
+				max_hp += 20; hp = max_hp; _damage += 3
+			3:
+				_attack_anim = "Kick_Round"; _attack_time = 0.6; _atk_range = 2.4; _speed *= 1.1
 	var genders: Array = cfg["genders"]
 	var tints: Array = cfg["tints"]
 	_is_chicken = kind == "chicken"
@@ -176,7 +191,10 @@ func _ready() -> void:
 		_model = Util.make_character(genders.pick_random(), tint_override if tint_override.a > 0.0 else tints.pick_random())
 	_model.scale = Vector3(s, s, s)
 	add_child(_model)
-	if bool(cfg["sword"]):
+	if kind == "bot":
+		Util.attach_hand(_model, Util.make_gauntlet(), "hand_r")
+		Util.attach_hand(_model, Util.make_gauntlet(), "hand_l")
+	elif bool(cfg["sword"]):
 		Util.attach_hand(_model, Util.make_sword(1.2 if kind == "boss" else 0.9))
 	if kind == "boss":
 		add_to_group("boss")
