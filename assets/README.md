@@ -9,3 +9,4 @@ Ayam: Čestmír Dammer (CDmir), CC0, opengameart.org - assets/chicken/
 Hewan: Quaternius Farm Animals (CC0) - assets/animals/
 
 - assets/nature: Ultimate Nature Pack by Quaternius (CC0), https://quaternius.com
+- assets/music, assets/sfx beep/go/win/lose/fall/bonk: synthesized in-house (no external credit needed)

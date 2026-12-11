@@ -286,6 +286,34 @@ func show_result(title: String, info: String, best: int, record: bool, win: bool
 	_missions.visible = false
 	_refresh()
 	visible = true
+	_title.pivot_offset = _title.size * 0.5
+	_title.scale = Vector2(0.2, 0.2)
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(_title, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	if win or record:
+		_confetti()
+
+
+func _confetti() -> void:
+	var cols := [Color(1, 0.4, 0.4), Color(1, 0.85, 0.3), Color(0.4, 0.9, 0.5), Color(0.4, 0.7, 1), Color(0.8, 0.5, 1)]
+	var w := size.x if size.x > 100.0 else 1280.0
+	for i in 60:
+		var c := ColorRect.new()
+		c.color = cols[randi() % cols.size()]
+		c.size = Vector2(randf_range(8, 16), randf_range(8, 16))
+		c.position = Vector2(randf() * w, -30.0 - randf() * 200.0)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.rotation = randf() * TAU
+		add_child(c)
+		var tw := create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.set_parallel(true)
+		var dur := randf_range(1.8, 3.2)
+		tw.tween_property(c, "position:y", 780.0, dur).set_delay(randf() * 0.8)
+		tw.tween_property(c, "position:x", c.position.x + randf_range(-120, 120), dur).set_delay(0.0)
+		tw.tween_property(c, "rotation", c.rotation + randf_range(-8, 8), dur)
+		tw.chain().tween_callback(c.queue_free)
 
 
 func _on_pressed() -> void:

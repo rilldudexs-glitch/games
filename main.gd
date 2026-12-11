@@ -11,6 +11,8 @@ const Overlay = preload("res://overlay.gd")
 const Fx = preload("res://fx.gd")
 const Course = preload("res://course.gd")
 const Maps = preload("res://maps.gd")
+const Sfx = preload("res://sfx.gd")
+const Music = preload("res://music.gd")
 const Absurd = preload("res://absurd.gd")
 const Store = preload("res://store.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
@@ -104,6 +106,7 @@ func _ready() -> void:
 	Store.load_all()
 	Store.apply_settings(get_viewport())
 	_set_map("plaza")
+	Music.play.call_deferred(self, "menu")
 
 	_player = Player.new()
 	_player.died.connect(_on_player_died)
@@ -178,6 +181,8 @@ func _ready() -> void:
 		_overlay.show_menu(_best, sel_mode, sel_bots, sel_rounds)
 
 
+var _cd_label: Label
+var _counting := false
 var _pause_btn: Button
 var _pause_box: Control
 
@@ -199,6 +204,17 @@ func _build_pause() -> void:
 	_pause_btn.visible = false
 	_pause_btn.pressed.connect(_set_pause.bind(true))
 	pl.add_child(_pause_btn)
+
+	_cd_label = Label.new()
+	_cd_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cd_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cd_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cd_label.add_theme_font_size_override("font_size", 190)
+	_cd_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_cd_label.add_theme_constant_override("outline_size", 18)
+	_cd_label.pivot_offset = Vector2(640, 360)
+	_cd_label.visible = false
+	pl.add_child(_cd_label)
 
 	_pause_box = Control.new()
 	_pause_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -237,6 +253,31 @@ func _build_pause() -> void:
 			b.pressed.connect(_pause_then.bind(_on_menu))
 
 
+func _countdown() -> void:
+	_counting = true
+	_pause_btn.visible = false
+	get_tree().paused = true
+	var seq := ["3", "2", "1", "GO!"]
+	var cols := [Color(1, 0.4, 0.4), Color(1, 0.8, 0.3), Color(0.5, 1, 0.5), Color(0.4, 0.9, 1)]
+	for i in seq.size():
+		if not is_inside_tree():
+			return
+		_cd_label.text = seq[i]
+		_cd_label.add_theme_color_override("font_color", cols[i])
+		_cd_label.visible = true
+		_cd_label.scale = Vector2(1.7, 1.7)
+		var tw := create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(_cd_label, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		Sfx.play(self, "go" if i == 3 else "beep", -4.0)
+		if i == 3:
+			get_tree().paused = false
+			_counting = false
+		await get_tree().create_timer(0.8 if i < 3 else 0.5, true, false, true).timeout
+	if is_inside_tree():
+		_cd_label.visible = false
+
+
 func _set_pause(on: bool) -> void:
 	get_tree().paused = on
 	_pause_box.visible = on
@@ -261,7 +302,7 @@ func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: Stri
 
 func _process(delta: float) -> void:
 	if _pause_btn != null and not get_tree().paused:
-		_pause_btn.visible = _state == "play"
+		_pause_btn.visible = _state == "play" and not _counting
 	if _state == "menu":
 		_yaw += delta * 0.15
 	_update_camera(delta)
@@ -443,6 +484,7 @@ func _on_player_died() -> void:
 # Akhir satu ronde pada mode tunggal: lanjut ke ronde berikutnya atau tampilkan hasil akhir
 func _round_end(win: bool, info: String) -> void:
 	_state = "over"
+	Sfx.play(self, "win" if win else "lose", -2.0)
 	Engine.time_scale = 1.0
 	if win:
 		_score += 500
@@ -513,6 +555,7 @@ func _finish(win: bool, info: String) -> void:
 		_round_end(win, info)
 		return
 	_state = "over"
+	Sfx.play(self, "win" if win else "lose", -2.0)
 	Engine.time_scale = 1.0
 	if win:
 		_score += 500
@@ -532,6 +575,8 @@ func _finish(win: bool, info: String) -> void:
 # ---------------------------------------------------------------- alur game
 
 func _start_game(mode: String = "pvp", bots: int = 4) -> void:
+	Music.play.call_deferred(self, "battle")
+	_countdown.call_deferred()
 	sel_mode = mode
 	sel_bots = bots
 	_state = "play"

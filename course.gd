@@ -3,6 +3,7 @@ extends Node3D
 
 const Fx = preload("res://fx.gd")
 const Maps = preload("res://maps.gd")
+const Sfx = preload("res://sfx.gd")
 
 signal finished
 signal checkpoint(n: int)
@@ -340,6 +341,7 @@ func _fall(msg_cp: float) -> void:
 	if _fall_cd > 0.0:
 		return
 	_fall_cd = 0.8
+	Sfx.play(self, "fall", -4.0)
 	Fx.ring(self, player.position, Color(0.4, 0.7, 1.0), 3.0)
 	Fx.spark(self, player.position + Vector3(0, 0.5, 0), Color(0.5, 0.8, 1.0), 20, 5.0)
 	player.position = Vector3(0.0, 0.0, msg_cp)
