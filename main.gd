@@ -18,6 +18,24 @@ const Store = preload("res://store.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
 const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box", "chickens", "balloon", "bomb", "football"]
 const POWER_MODES := ["pvp", "ffa", "gravity", "ice", "koth"]
+const TIPS := {
+	"pvp": "Habisi semua komputer. Terakhir berdiri menang!",
+	"ffa": "Semua lawan semua. Sisakan kamu sendiri!",
+	"gravity": "Gravitasi bergantian kuat dan lemah. Habisi semua lawan!",
+	"dynamite": "Sentuh orang lain untuk oper dinamit. Yang pegang pas meledak kalah!",
+	"koth": "Jaga lingkaran kuning sampai 30 poin. Dorong yang lain keluar!",
+	"ice": "Lantai licin dan mengecil. Dorong lawan sampai jatuh!",
+	"horse": "Naik kuda, sampai garis finis duluan!",
+	"box": "Cari kardus yang asli. Kardus palsu kena denda!",
+	"chickens": "Pukul 25 ayam sebelum waktu habis!",
+	"balloon": "Pecahkan 30 balon sebelum waktu habis!",
+	"bomb": "Hindari lingkaran merah. Bom akan jatuh!",
+	"football": "Dorong bola raksasa ke gawang lawan. Dulu-duluan 3 gol!",
+	"race": "Sampai garis finis. Awas palu, ubin jatuh, dan air!",
+	"survive": "Bertahan dari serbuan musuh sampai waktu habis.",
+	"boss": "Kalahkan ayam raksasa dan pasukannya!",
+	"wave": "Habisi semua musuh di tiap gelombang.",
+}
 const MODE_NAMES := {"chickens": "TANGKAP AYAM", "balloon": "PECAH BALON", "bomb": "HUJAN BOM", "football": "SEPAK BOLA", "ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "koth_hill": "RAJA BUKIT", "koth_cars": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
 const SAVE_PATH := "user://save.cfg"
 
@@ -276,6 +294,8 @@ func _countdown() -> void:
 		await get_tree().create_timer(0.8 if i < 3 else 0.5, true, false, true).timeout
 	if is_inside_tree():
 		_cd_label.visible = false
+		if TIPS.has(_mode) and _state == "play":
+			_show_banner(String(TIPS[_mode]), 3.5)
 
 
 func _set_pause(on: bool) -> void:

@@ -16,16 +16,16 @@ const LIST := [
 	["koth_cars", "BUKIT: MOBIL", "Raja bukit di tumpukan mobil. Mulai dari bawah, panjat sampai puncak dan jaga lingkaran kuning. 30 poin menang.", true, true],
 	["koth_hill", "BUKIT: BOLA", "Raja bukit di bukit asli. Mulai dari bawah, hindari bola menggelinding dari puncak. 30 poin menang.", true, true],
 	["gravity", "GRAVITASI GILA", "Free for all di kota modern, tapi gravitasi bergantian kuat dan lemah.", true, true],
-	["race", "OBSTACLE RACE", "Lintasan panjang 200 m, air di sisi kanan! Lewati bola, palang, lava, kolam, dan dinding geser dalam 170 detik. Jatuh ke air = balik ke checkpoint.", false, true],
+	["race", "OBSTACLE RACE", "Lintasan warna-warni 200 m ala Stumble Guys, air di sisi kanan! Lewati bola, palang, palu, ubin jatuh, titian, lava, dan dinding geser dalam 170 detik. Jatuh = balik ke checkpoint.", false, true],
 	["survive", "BERTAHAN HIDUP", "Selamat 35 detik dari serbuan musuh.", false, true],
 	["boss", "BOSS AYAM", "Kalahkan ayam raksasa dan pasukannya.", false, true],
-	["chickens", "TANGKAP AYAM", "Tebas 25 ayam yang lari berhamburan dalam 45 detik.", false, true],
+	["chickens", "TANGKAP AYAM", "Pukul 25 ayam yang lari berhamburan dalam 45 detik.", false, true],
 	["balloon", "PECAH BALON", "Pecahkan 30 balon warna-warni dalam 45 detik.", false, true],
 	["bomb", "HUJAN BOM", "Bom jatuh dari langit. Hindari lingkaran merah selama 40 detik!", false, true],
 	["football", "SEPAK BOLA", "Tendang bola raksasa ke gawang lawan (utara). Dulu-duluan 3 gol, atau terbanyak dalam 100 detik.", true, true],
 	["horse", "BALAP KUDA", "Balap lari naik kuda lawan komputer. Garis finis di ujung, siapa duluan menang!", true, true],
 	["ice", "LANTAI LICIN", "Arena es licin dan makin mengecil. Dorong lawan sampai jatuh dari tepi!", true, true],
-	["box", "KARDUS KABUR", "Komputer menyamar jadi kardus di antara kardus palsu. Tebas yang asli (palsu = kena denda)! Waktu 90 detik.", true, true],
+	["box", "KARDUS KABUR", "Komputer menyamar jadi kardus di antara kardus palsu. Pukul yang asli (palsu = kena denda)! Waktu 90 detik.", true, true],
 ]
 
 var _title: Label
