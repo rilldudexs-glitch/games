@@ -158,7 +158,7 @@ var _dodge_dir := Vector3.ZERO
 var _dodge_noted := false
 
 var _gun_left := 0.0
-var style_idx := 0
+var style_idx := 1
 var _gun_cd := 0.0
 
 var _invuln := 0.0
@@ -208,7 +208,7 @@ func notify_hit(kind: String) -> void:
 func _process(delta: float) -> void:
 	var gs := 1.0 + float(mini(_combo, 8)) * 0.3 if _combo_timer > 0.0 else 1.0
 	_sword.scale = _sword.scale.lerp(Vector3(gs, gs, gs), minf(delta * 10.0, 1.0))
-	_sword.visible = style_idx == 0 and _gun_left <= 0.0
+	_sword.visible = style_idx == 1 and _gun_left <= 0.0 and String(Store.sel["weapon"]) != "pedang"
 	_pistol.visible = style_idx == 2 or _gun_left > 0.0
 	for g in _gauntlets:
 		g.visible = style_idx == 1
@@ -446,7 +446,7 @@ func _cancel_actions() -> void:
 func cycle_style() -> void:
 	if _dead:
 		return
-	style_idx = (style_idx + 1) % STYLE_NAMES.size()
+	style_idx = 2 if style_idx == 1 else 1
 	_cancel_actions()
 	_combo = 0
 	_air_combo = 0
