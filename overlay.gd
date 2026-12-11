@@ -93,7 +93,7 @@ func _ready() -> void:
 	gc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(gc)
 	_scroll = ScrollContainer.new()
-	_scroll.custom_minimum_size = Vector2(640, 172)
+	_scroll.custom_minimum_size = Vector2(640, 236)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	gc.add_child(_scroll)
 	_grid = GridContainer.new()
@@ -129,30 +129,30 @@ func _ready() -> void:
 	var bc := CenterContainer.new()
 	bc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(bc)
+	var opts := HBoxContainer.new()
+	opts.add_theme_constant_override("separation", 30)
+	bc.add_child(opts)
 	_bots_row = HBoxContainer.new()
-	_bots_row.add_theme_constant_override("separation", 12)
-	bc.add_child(_bots_row)
-	var l1 := _label(24, Color(1, 1, 1))
-	l1.text = "KOMPUTER:"
+	_bots_row.add_theme_constant_override("separation", 8)
+	opts.add_child(_bots_row)
+	var l1 := _label(22, Color(1, 1, 1))
+	l1.text = "KOMPUTER"
 	_bots_row.add_child(l1)
 	_bots_row.add_child(_step_button("-", -1, "bots"))
 	_bots_label = _label(32, Color(1.0, 0.85, 0.3))
-	_bots_label.custom_minimum_size = Vector2(50, 0)
+	_bots_label.custom_minimum_size = Vector2(36, 0)
 	_bots_row.add_child(_bots_label)
 	_bots_row.add_child(_step_button("+", 1, "bots"))
 
-	var rc := CenterContainer.new()
-	rc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(rc)
 	_rounds_row = HBoxContainer.new()
-	_rounds_row.add_theme_constant_override("separation", 12)
-	rc.add_child(_rounds_row)
-	var l2 := _label(24, Color(1, 1, 1))
-	l2.text = "JUMLAH RONDE:"
+	_rounds_row.add_theme_constant_override("separation", 8)
+	opts.add_child(_rounds_row)
+	var l2 := _label(22, Color(1, 1, 1))
+	l2.text = "RONDE"
 	_rounds_row.add_child(l2)
 	_rounds_row.add_child(_step_button("-", -1, "rounds"))
 	_rounds_label = _label(32, Color(1.0, 0.85, 0.3))
-	_rounds_label.custom_minimum_size = Vector2(50, 0)
+	_rounds_label.custom_minimum_size = Vector2(36, 0)
 	_rounds_row.add_child(_rounds_label)
 	_rounds_row.add_child(_step_button("+", 1, "rounds"))
 
@@ -190,7 +190,7 @@ func _ready() -> void:
 func _step_button(t: String, d: int, which: String) -> Button:
 	var b := Button.new()
 	b.text = t
-	b.custom_minimum_size = Vector2(64, 46)
+	b.custom_minimum_size = Vector2(52, 46)
 	b.add_theme_font_size_override("font_size", 30)
 	b.pressed.connect(func():
 		if which == "rounds":
