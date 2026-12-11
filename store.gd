@@ -18,6 +18,9 @@ static var m_prog := {"kills": 0, "wins": 0, "games": 0}
 static var m_done: Array = []
 static var gfx := 1
 static var vol := 2
+static var mus := 2
+static var vib := 1
+static var sens := 1
 static var _loaded := false
 
 
@@ -35,6 +38,9 @@ static func load_all() -> void:
 		sel[k] = String(c.get_value("sel", k, sel[k]))
 	gfx = int(c.get_value("set", "gfx", 1))
 	vol = int(c.get_value("set", "vol", 2))
+	mus = int(c.get_value("set", "mus", 2))
+	vib = int(c.get_value("set", "vib", 1))
+	sens = int(c.get_value("set", "sens", 1))
 	m_date = String(c.get_value("mission", "date", ""))
 	m_prog = Dictionary(c.get_value("mission", "prog", m_prog))
 	m_done = Array(c.get_value("mission", "done", []))
@@ -49,6 +55,9 @@ static func save_all() -> void:
 		c.set_value("sel", k, sel[k])
 	c.set_value("set", "gfx", gfx)
 	c.set_value("set", "vol", vol)
+	c.set_value("set", "mus", mus)
+	c.set_value("set", "vib", vib)
+	c.set_value("set", "sens", sens)
 	c.set_value("mission", "date", m_date)
 	c.set_value("mission", "prog", m_prog)
 	c.set_value("mission", "done", m_done)
@@ -119,3 +128,12 @@ static func apply_settings(vp: Viewport) -> void:
 	vp.scaling_3d_scale = [0.6, 0.8, 1.0][gfx]
 	var db: float = [-80.0, -12.0, 0.0][vol]
 	AudioServer.set_bus_volume_db(0, db)
+	var mdb: float = [-80.0, -22.0, -12.0][mus]
+	Engine.set_meta("mus_db", mdb)
+	Engine.set_meta("vib_on", vib == 1)
+	Engine.set_meta("sens_mul", [0.6, 1.0, 1.7][sens])
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		var mp := (ml as SceneTree).root.get_node_or_null("MusicPlayer")
+		if mp != null:
+			mp.volume_db = mdb

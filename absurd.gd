@@ -142,7 +142,8 @@ static func ragdoll(model: Node3D, spin: float, flips: int, hold: float, stay: b
 
 
 static func vibe(ms: int) -> void:
-	Input.vibrate_handheld(ms)
+	if bool(Engine.get_meta("vib_on", true)):
+		Input.vibrate_handheld(ms)
 
 
 static func pop_hat(att: Node3D, world: Node) -> void:

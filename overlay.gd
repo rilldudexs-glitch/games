@@ -520,22 +520,15 @@ func _build_home() -> void:
 	var lc := CenterContainer.new()
 	lc.add_child(_sub_label)
 	vb.add_child(lc)
-	var gfx := Button.new()
-	gfx.name = "gfx"
-	gfx.custom_minimum_size = Vector2(520, 74)
-	gfx.add_theme_font_size_override("font_size", 32)
-	gfx.pressed.connect(_cycle_gfx)
-	var gc2 := CenterContainer.new()
-	gc2.add_child(gfx)
-	vb.add_child(gc2)
-	var vol := Button.new()
-	vol.name = "vol"
-	vol.custom_minimum_size = Vector2(520, 74)
-	vol.add_theme_font_size_override("font_size", 32)
-	vol.pressed.connect(_cycle_vol)
-	var vc := CenterContainer.new()
-	vc.add_child(vol)
-	vb.add_child(vc)
+	for spec in [["gfx", _cycle_gfx], ["vol", _cycle_vol], ["mus", _cycle_mus], ["vib", _cycle_vib], ["sens", _cycle_sens]]:
+		var sb := Button.new()
+		sb.name = String(spec[0])
+		sb.custom_minimum_size = Vector2(560, 60)
+		sb.add_theme_font_size_override("font_size", 28)
+		sb.pressed.connect(spec[1])
+		var sc := CenterContainer.new()
+		sc.add_child(sb)
+		vb.add_child(sc)
 	var back := Button.new()
 	back.text = "KEMBALI"
 	back.custom_minimum_size = Vector2(320, 74)
@@ -572,15 +565,12 @@ func _open_costume_home() -> void:
 func _open_sub(kind: String) -> void:
 	Store.check_day()
 	_sub.visible = true
-	var gfx: Button = _sub.find_child("gfx", true, false)
-	var vol: Button = _sub.find_child("vol", true, false)
-	gfx.visible = kind == "settings"
-	vol.visible = kind == "settings"
+	for bn in ["gfx", "vol", "mus", "vib", "sens"]:
+		(_sub.find_child(bn, true, false) as Button).visible = kind == "settings"
 	match kind:
 		"settings":
 			_sub_label.text = "PENGATURAN"
-			_gfx_text(gfx)
-			_vol_text(vol)
+			_set_texts()
 		"rekor":
 			_sub_label.text = "REKOR\nSkor tertinggi: %d\nKoin: %d" % [Store.best, Store.coins]
 		"misi":
@@ -589,6 +579,37 @@ func _open_sub(kind: String) -> void:
 				var key: String = ms[0]
 				t += "%s: %d/%d%s  (hadiah %d koin)\n" % [String(ms[3]) % int(ms[1]), mini(int(Store.m_prog.get(key, 0)), int(ms[1])), int(ms[1]), "  SELESAI" if Store.m_done.has(key) else "", int(ms[2])]
 			_sub_label.text = t
+
+
+func _set_texts() -> void:
+	_gfx_text(_sub.find_child("gfx", true, false))
+	_vol_text(_sub.find_child("vol", true, false))
+	(_sub.find_child("mus", true, false) as Button).text = "MUSIK: " + ["MATI", "PELAN", "NORMAL"][Store.mus]
+	(_sub.find_child("vib", true, false) as Button).text = "GETAR: " + ["MATI", "HIDUP"][Store.vib]
+	(_sub.find_child("sens", true, false) as Button).text = "KAMERA: " + ["PELAN", "NORMAL", "CEPAT"][Store.sens]
+
+
+func _cycle_mus() -> void:
+	Store.mus = (Store.mus + 1) % 3
+	_after_set()
+
+
+func _cycle_vib() -> void:
+	Store.vib = (Store.vib + 1) % 2
+	_after_set()
+	if Store.vib == 1:
+		Input.vibrate_handheld(80)
+
+
+func _cycle_sens() -> void:
+	Store.sens = (Store.sens + 1) % 3
+	_after_set()
+
+
+func _after_set() -> void:
+	Store.save_all()
+	Store.apply_settings(get_viewport())
+	_set_texts()
 
 
 func _gfx_text(b: Button) -> void:

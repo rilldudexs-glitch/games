@@ -2,7 +2,8 @@ extends RefCounted
 # Musik latar (sintetis, loop). Satu pemutar di root dipakai ulang supaya tidak restart
 # saat scene dimuat ulang antar ronde.
 
-static func play(from: Node, track: String, volume_db: float = -12.0) -> void:
+static func play(from: Node, track: String) -> void:
+	var volume_db: float = float(Engine.get_meta("mus_db", -12.0))
 	if from == null or not from.is_inside_tree():
 		return
 	var root := from.get_tree().root

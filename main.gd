@@ -373,8 +373,9 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- kamera
 
 func _on_look(relative: Vector2) -> void:
-	_yaw -= relative.x * LOOK_SENS
-	_pitch = clampf(_pitch + relative.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
+	var sm: float = float(Engine.get_meta("sens_mul", 1.0))
+	_yaw -= relative.x * LOOK_SENS * sm
+	_pitch = clampf(_pitch + relative.y * LOOK_SENS * sm, PITCH_MIN, PITCH_MAX)
 
 
 # Kamera orbit di belakang pemain
