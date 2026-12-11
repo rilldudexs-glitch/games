@@ -26,10 +26,60 @@ static func _get_lib() -> AnimationLibrary:
 				if not _lib.has_animation(n):
 					_lib.add_animation(n, src.get_animation(n))
 			scene.free()
+		_make_kicks(_lib)
 		for n in ["Sword_Idle"]:
 			if _lib.has_animation(n):
 				_lib.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	return _lib
+
+
+# Animasi tendangan buatan sendiri (kaki digerakkan lewat kunci rotasi tulang).
+# Tiap kunci: [waktu, paha X, paha Z, betis X, paha kiri X, betis kiri X]  (derajat)
+# Paha X negatif = angkat ke depan, betis X positif = lutut menekuk, paha Z positif = ke samping.
+const KICKS := {
+	"Kick_Front": [[0.0, 0, 0, 0, 0, 0], [0.16, -75, 0, 105, -8, 18], [0.27, -88, 0, 4, -10, 22], [0.4, -88, 0, 4, -10, 22], [0.58, 0, 0, 0, 0, 0]],
+	"Kick_Round": [[0.0, 0, 0, 0, 0, 0], [0.16, -55, 55, 110, -8, 20], [0.27, -70, 85, 6, -10, 24], [0.4, -70, 85, 6, -10, 24], [0.58, 0, 0, 0, 0, 0]],
+	"Kick_Fly": [[0.0, 0, 0, 0, 0, 0], [0.14, -60, 0, 100, 25, 70], [0.24, -90, 0, 3, 25, 80], [0.5, -90, 0, 3, 25, 80], [0.62, 0, 0, 0, 0, 0]],
+}
+
+
+static func _q(rest: Quaternion, ax: Vector3, deg: float) -> Quaternion:
+	return rest * Quaternion(ax, deg_to_rad(deg))
+
+
+static func _make_kicks(lib: AnimationLibrary) -> void:
+	var tmp := (load(CHARS["male"]) as PackedScene).instantiate()
+	var sk := tmp.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var bones := {}
+	for b in ["thigh_r", "calf_r", "thigh_l", "calf_l"]:
+		bones[b] = sk.get_bone_rest(sk.find_bone(b)).basis.get_rotation_quaternion()
+	tmp.free()
+	for name in KICKS:
+		var keys: Array = KICKS[name]
+		var a: Animation = lib.get_animation("Idle").duplicate()
+		a.loop_mode = Animation.LOOP_NONE
+		a.length = float(keys[keys.size() - 1][0])
+		for t in range(a.get_track_count() - 1, -1, -1):
+			var p := String(a.track_get_path(t))
+			if a.track_get_type(t) == Animation.TYPE_ROTATION_3D and p.get_slice(":", 1) in bones:
+				a.remove_track(t)
+		for b in bones:
+			var ti := a.add_track(Animation.TYPE_ROTATION_3D)
+			a.track_set_path(ti, NodePath("Armature/Skeleton3D:" + b))
+			for k in keys:
+				var rest: Quaternion = bones[b]
+				var q: Quaternion = rest
+				match b:
+					"thigh_r":
+						q = _q(_q(rest, Vector3.BACK, float(k[2])), Vector3.RIGHT, float(k[1]))
+					"calf_r":
+						q = _q(rest, Vector3.RIGHT, float(k[3]))
+					"thigh_l":
+						q = _q(rest, Vector3.RIGHT, float(k[4]))
+					"calf_l":
+						q = _q(rest, Vector3.RIGHT, float(k[5]))
+				a.rotation_track_insert_key(ti, float(k[0]), q)
+		lib.add_animation(name, a)
 
 
 # Bikin karakter + AnimationPlayer berisi animasi UAL. tint mewarnai kulit/badan.

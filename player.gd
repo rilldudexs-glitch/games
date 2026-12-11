@@ -93,11 +93,11 @@ const KF_COMBO := [
 		"hits": [[0.1, 6, 0.4, false, 0.0]]},
 	{"kind": "cross", "anim": "Punch_Cross", "from": 0.1, "to": 0.65, "time": 0.24, "range": 2.4, "lunge": 1.0, "cancel": 0.6, "color": KF_COLOR, "size": 0.7,
 		"hits": [[0.1, 6, 0.4, false, 20.0]]},
-	{"kind": "kick", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.34, "range": 2.8, "lunge": 2.0, "cancel": 0.7, "color": KF_COLOR, "size": 1.0, "flip": 0.0, "tilt": -1.2,
+	{"kind": "kick", "anim": "Kick_Front", "from": 0.05, "to": 0.45, "time": 0.36, "range": 2.8, "lunge": 2.0, "cancel": 0.7, "color": KF_COLOR, "size": 1.0, "flip": 0.0, "tilt": -0.8,
 		"hits": [[0.14, 9, 1.2, false, -50.0]]},
 	{"kind": "jab", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.22, "range": 2.4, "lunge": 1.2, "cancel": 0.6, "color": KF_COLOR, "size": 0.7,
 		"hits": [[0.1, 6, 0.4, false, -20.0]]},
-	{"kind": "kick", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.34, "range": 2.8, "lunge": 2.0, "cancel": 0.7, "color": KF_COLOR, "size": 1.0, "tilt": -1.2,
+	{"kind": "kick", "anim": "Kick_Front", "from": 0.05, "to": 0.45, "time": 0.36, "range": 2.8, "lunge": 2.0, "cancel": 0.7, "color": KF_COLOR, "size": 1.0, "tilt": -0.8,
 		"hits": [[0.14, 9, 1.2, false, 50.0]]},
 	{"kind": "hook", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.4, "range": 2.8, "lunge": 1.8, "cancel": 0.9, "color": KF_COLOR, "size": 1.2, "spin": 1.0,
 		"hits": [[0.18, 20, 3.0, true, 90.0]]},
@@ -105,16 +105,16 @@ const KF_COMBO := [
 const KF_AIR := [
 	{"kind": "air_jab", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.24, "range": 2.6, "lunge": 0.0, "cancel": 0.6, "color": KF_COLOR, "size": 0.7,
 		"hits": [[0.1, 6, 0.0, false, 0.0]]},
-	{"kind": "air_kick", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.32, "range": 2.8, "lunge": 0.0, "cancel": 0.7, "color": KF_COLOR, "size": 1.0, "tilt": -1.2,
+	{"kind": "air_kick", "anim": "Kick_Front", "from": 0.05, "to": 0.45, "time": 0.34, "range": 2.8, "lunge": 0.0, "cancel": 0.7, "color": KF_COLOR, "size": 1.0, "tilt": -0.8,
 		"hits": [[0.13, 8, 0.0, false, -50.0]]},
 	{"kind": "airslam", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.45, "range": 2.8, "lunge": 0.0, "cancel": 1.0, "slam": true, "color": KF_COLOR, "size": 1.2, "tilt": -1.4,
 		"hits": [[0.25, 20, 2.0, true, 80.0]]},
 ]
-const KF_DASH := {"kind": "dash", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.45, "range": 3.4, "lunge": 6.0, "cancel": 0.8, "color": KF_COLOR, "size": 1.2, "tilt": -1.3,
+const KF_DASH := {"kind": "dash", "anim": "Kick_Fly", "from": 0.05, "to": 0.5, "time": 0.5, "range": 3.4, "lunge": 6.0, "cancel": 0.8, "color": KF_COLOR, "size": 1.2, "tilt": -1.3,
 	"hits": [[0.15, 16, 2.5, true, 0.0]]}
 const KF_UPPER := {"kind": "upper", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.4, "range": 2.6, "lunge": 1.0, "cancel": 1.0, "launch": true, "color": KF_COLOR, "size": 1.1, "flip": 1.0,
 	"hits": [[0.18, 18, 0.3, true, 75.0]]}
-const KF_SWEEP := {"kind": "fist_sweep", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.5, "range": 3.2, "lunge": 0.0, "cancel": 0.95, "circle": true, "color": KF_COLOR, "size": 1.5, "spin": 2.0,
+const KF_SWEEP := {"kind": "fist_sweep", "anim": "Kick_Round", "from": 0.05, "to": 0.5, "time": 0.5, "range": 3.2, "lunge": 0.0, "cancel": 0.95, "circle": true, "color": KF_COLOR, "size": 1.5, "spin": 2.0,
 	"hits": [[0.15, 12, 2.0, true, 0.0], [0.3, 12, 2.0, true, 180.0], [0.45, 14, 3.0, true, 90.0]]}
 const KF_HEAVY := {"kind": "heavy", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.7, "range": 3.0, "lunge": 3.0, "cancel": 1.0, "color": KF_COLOR, "size": 1.5, "spin": 1.0,
 	"hits": [[0.12, 8, 0.4, false, 0.0], [0.3, 8, 0.4, false, 40.0], [0.5, 22, 4.0, true, 90.0]]}
@@ -149,7 +149,7 @@ const NG_COMBO := [
 		"hits": [[0.1, 5, 1.5, false, 0.0]]},
 	{"kind": "slap", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.25, "range": 2.4, "lunge": 0.8, "cancel": 0.6, "color": NG_COLOR, "size": 0.9,
 		"hits": [[0.1, 5, 1.5, false, 0.0]]},
-	{"kind": "flipkick", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.45, "range": 3.0, "lunge": 2.4, "cancel": 0.85, "color": NG_COLOR, "size": 1.3, "flip": 1.0,
+	{"kind": "flipkick", "anim": "Kick_Round", "from": 0.05, "to": 0.5, "time": 0.45, "range": 3.0, "lunge": 2.4, "cancel": 0.85, "color": NG_COLOR, "size": 1.3, "flip": 1.0,
 		"hits": [[0.22, 16, 2.5, true, 70.0]]},
 ]
 const NG_AIR := [
@@ -160,7 +160,7 @@ const NG_AIR := [
 	{"kind": "airslam", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.45, "range": 3.2, "lunge": 0.0, "cancel": 1.0, "slam": true, "color": NG_COLOR, "size": 1.5, "flip": 1.0,
 		"hits": [[0.25, 22, 2.5, true, 80.0]]},
 ]
-const NG_DASH := {"kind": "dash", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.5, "range": 3.4, "lunge": 6.0, "cancel": 0.8, "color": NG_COLOR, "size": 1.3, "flip": 1.0,
+const NG_DASH := {"kind": "dash", "anim": "Kick_Fly", "from": 0.05, "to": 0.5, "time": 0.5, "range": 3.4, "lunge": 6.0, "cancel": 0.8, "color": NG_COLOR, "size": 1.3, "flip": 1.0,
 	"hits": [[0.2, 16, 3.0, true, 0.0]]}
 const NG_UPPER := {"kind": "upper", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.45, "range": 2.8, "lunge": 1.0, "cancel": 1.0, "launch": true, "color": NG_COLOR, "size": 1.3, "flip": 1.0,
 	"hits": [[0.2, 16, 0.3, true, 75.0]]}
