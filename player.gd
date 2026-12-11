@@ -79,8 +79,95 @@ const SWEEP := {"kind": "sweep", "anim": "Sword_Regular_C", "from": 0.2, "to": 1
 	"hits": [[0.22, 14, 2.0, true, 0.0], [0.36, 16, 2.5, true, 180.0]]}
 
 # Gaya tarung: 0 = pedang, 1 = tinju, 2 = tembak
-const STYLE_NAMES := ["PEDANG", "TINJU", "TEMBAK"]
-const STYLE_IDLE := ["Sword_Idle", "Idle", "Pistol_Idle"]
+const STYLE_NAMES := ["PEDANG", "TINJU", "TEMBAK", "KUNGFU", "SUMO", "NGAWUR"]
+const STYLE_IDLE := ["Sword_Idle", "Idle", "Pistol_Idle", "Idle", "Idle", "Dance"]
+# Urutan saat tombol GAYA ditekan
+const STYLE_CYCLE := [1, 3, 4, 5, 2]
+# Gaya tangan kosong (selain pedang/tembak): tinju, kungfu, sumo, ngawur
+const FIST_STYLES := [1, 3, 4, 5]
+const KF_COLOR := Color(0.4, 1.0, 0.6)
+const SM_COLOR := Color(1.0, 0.85, 0.3)
+const NG_COLOR := Color(1.0, 0.4, 0.9)
+const KF_COMBO := [
+	{"kind": "jab", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.24, "range": 2.4, "lunge": 1.0, "cancel": 0.6, "color": KF_COLOR, "size": 0.7,
+		"hits": [[0.1, 6, 0.4, false, 0.0]]},
+	{"kind": "cross", "anim": "Punch_Cross", "from": 0.1, "to": 0.65, "time": 0.24, "range": 2.4, "lunge": 1.0, "cancel": 0.6, "color": KF_COLOR, "size": 0.7,
+		"hits": [[0.1, 6, 0.4, false, 20.0]]},
+	{"kind": "kick", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.34, "range": 2.8, "lunge": 2.0, "cancel": 0.7, "color": KF_COLOR, "size": 1.0, "flip": 0.0, "tilt": -1.2,
+		"hits": [[0.14, 9, 1.2, false, -50.0]]},
+	{"kind": "jab", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.22, "range": 2.4, "lunge": 1.2, "cancel": 0.6, "color": KF_COLOR, "size": 0.7,
+		"hits": [[0.1, 6, 0.4, false, -20.0]]},
+	{"kind": "kick", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.34, "range": 2.8, "lunge": 2.0, "cancel": 0.7, "color": KF_COLOR, "size": 1.0, "tilt": -1.2,
+		"hits": [[0.14, 9, 1.2, false, 50.0]]},
+	{"kind": "hook", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.4, "range": 2.8, "lunge": 1.8, "cancel": 0.9, "color": KF_COLOR, "size": 1.2, "spin": 1.0,
+		"hits": [[0.18, 20, 3.0, true, 90.0]]},
+]
+const KF_AIR := [
+	{"kind": "air_jab", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.24, "range": 2.6, "lunge": 0.0, "cancel": 0.6, "color": KF_COLOR, "size": 0.7,
+		"hits": [[0.1, 6, 0.0, false, 0.0]]},
+	{"kind": "air_kick", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.32, "range": 2.8, "lunge": 0.0, "cancel": 0.7, "color": KF_COLOR, "size": 1.0, "tilt": -1.2,
+		"hits": [[0.13, 8, 0.0, false, -50.0]]},
+	{"kind": "airslam", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.45, "range": 2.8, "lunge": 0.0, "cancel": 1.0, "slam": true, "color": KF_COLOR, "size": 1.2, "tilt": -1.4,
+		"hits": [[0.25, 20, 2.0, true, 80.0]]},
+]
+const KF_DASH := {"kind": "dash", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.45, "range": 3.4, "lunge": 6.0, "cancel": 0.8, "color": KF_COLOR, "size": 1.2, "tilt": -1.3,
+	"hits": [[0.15, 16, 2.5, true, 0.0]]}
+const KF_UPPER := {"kind": "upper", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.4, "range": 2.6, "lunge": 1.0, "cancel": 1.0, "launch": true, "color": KF_COLOR, "size": 1.1, "flip": 1.0,
+	"hits": [[0.18, 18, 0.3, true, 75.0]]}
+const KF_SWEEP := {"kind": "fist_sweep", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.5, "range": 3.2, "lunge": 0.0, "cancel": 0.95, "circle": true, "color": KF_COLOR, "size": 1.5, "spin": 2.0,
+	"hits": [[0.15, 12, 2.0, true, 0.0], [0.3, 12, 2.0, true, 180.0], [0.45, 14, 3.0, true, 90.0]]}
+const KF_HEAVY := {"kind": "heavy", "anim": "Melee_Hook", "from": 0.0, "to": 0.47, "time": 0.7, "range": 3.0, "lunge": 3.0, "cancel": 1.0, "color": KF_COLOR, "size": 1.5, "spin": 1.0,
+	"hits": [[0.12, 8, 0.4, false, 0.0], [0.3, 8, 0.4, false, 40.0], [0.5, 22, 4.0, true, 90.0]]}
+# Sumo: pelan tapi mendorong jauh
+const SM_COMBO := [
+	{"kind": "shove", "anim": "Shield_Dash", "from": 0.0, "to": 0.8, "time": 0.5, "range": 2.8, "lunge": 1.5, "cancel": 0.8, "color": SM_COLOR, "size": 1.2,
+		"hits": [[0.2, 10, 5.0, true, 0.0]]},
+	{"kind": "slap", "anim": "Punch_Cross", "from": 0.1, "to": 0.65, "time": 0.4, "range": 2.6, "lunge": 0.8, "cancel": 0.8, "color": SM_COLOR, "size": 1.0,
+		"hits": [[0.2, 9, 4.0, true, 20.0]]},
+	{"kind": "stomp", "anim": "Interact", "from": 0.0, "to": 0.6, "time": 0.6, "range": 3.4, "lunge": 0.0, "cancel": 0.9, "circle": true, "color": SM_COLOR, "size": 1.6,
+		"hits": [[0.3, 14, 6.0, true, 0.0]]},
+]
+const SM_AIR := [
+	{"kind": "air_slap", "anim": "Punch_Cross", "from": 0.1, "to": 0.65, "time": 0.35, "range": 2.8, "lunge": 0.0, "cancel": 0.7, "color": SM_COLOR, "size": 1.0,
+		"hits": [[0.15, 8, 2.0, false, 20.0]]},
+	{"kind": "air_slap", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.35, "range": 2.8, "lunge": 0.0, "cancel": 0.7, "color": SM_COLOR, "size": 1.0,
+		"hits": [[0.15, 8, 2.0, false, -20.0]]},
+	{"kind": "airslam", "anim": "Interact", "from": 0.0, "to": 0.6, "time": 0.5, "range": 3.4, "lunge": 0.0, "cancel": 1.0, "slam": true, "circle": true, "color": SM_COLOR, "size": 1.6,
+		"hits": [[0.3, 22, 6.0, true, 0.0]]},
+]
+const SM_DASH := {"kind": "dash", "anim": "Shield_Dash", "from": 0.0, "to": 0.8, "time": 0.6, "range": 3.6, "lunge": 7.0, "cancel": 0.8, "color": SM_COLOR, "size": 1.5,
+	"hits": [[0.2, 20, 8.0, true, 0.0]]}
+const SM_UPPER := {"kind": "upper", "anim": "Interact", "from": 0.0, "to": 0.6, "time": 0.5, "range": 2.8, "lunge": 0.5, "cancel": 1.0, "launch": true, "color": SM_COLOR, "size": 1.3,
+	"hits": [[0.25, 14, 0.3, true, 75.0]]}
+const SM_SWEEP := {"kind": "fist_sweep", "anim": "Interact", "from": 0.0, "to": 0.6, "time": 0.6, "range": 4.0, "lunge": 0.0, "cancel": 0.95, "circle": true, "color": SM_COLOR, "size": 2.0,
+	"hits": [[0.3, 16, 8.0, true, 0.0]]}
+const SM_HEAVY := {"kind": "heavy", "anim": "Shield_Dash", "from": 0.0, "to": 0.8, "time": 0.8, "range": 3.4, "lunge": 4.0, "cancel": 1.0, "color": SM_COLOR, "size": 1.8,
+	"hits": [[0.4, 30, 10.0, true, 0.0]]}
+# Ngawur: tamparan, tendangan salto, joget
+const NG_COMBO := [
+	{"kind": "slap", "anim": "Punch_Cross", "from": 0.1, "to": 0.65, "time": 0.25, "range": 2.4, "lunge": 0.8, "cancel": 0.6, "color": NG_COLOR, "size": 0.9, "tilt": 0.5,
+		"hits": [[0.1, 5, 1.5, false, 0.0]]},
+	{"kind": "slap", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.25, "range": 2.4, "lunge": 0.8, "cancel": 0.6, "color": NG_COLOR, "size": 0.9,
+		"hits": [[0.1, 5, 1.5, false, 0.0]]},
+	{"kind": "flipkick", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.45, "range": 3.0, "lunge": 2.4, "cancel": 0.85, "color": NG_COLOR, "size": 1.3, "flip": 1.0,
+		"hits": [[0.22, 16, 2.5, true, 70.0]]},
+]
+const NG_AIR := [
+	{"kind": "air_slap", "anim": "Punch_Cross", "from": 0.1, "to": 0.65, "time": 0.28, "range": 2.6, "lunge": 0.0, "cancel": 0.6, "color": NG_COLOR, "size": 0.9,
+		"hits": [[0.12, 6, 0.0, false, 0.0]]},
+	{"kind": "air_flip", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.4, "range": 3.0, "lunge": 0.0, "cancel": 0.8, "color": NG_COLOR, "size": 1.3, "flip": 1.0,
+		"hits": [[0.2, 10, 0.0, false, 70.0]]},
+	{"kind": "airslam", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.45, "range": 3.2, "lunge": 0.0, "cancel": 1.0, "slam": true, "color": NG_COLOR, "size": 1.5, "flip": 1.0,
+		"hits": [[0.25, 22, 2.5, true, 80.0]]},
+]
+const NG_DASH := {"kind": "dash", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.5, "range": 3.4, "lunge": 6.0, "cancel": 0.8, "color": NG_COLOR, "size": 1.3, "flip": 1.0,
+	"hits": [[0.2, 16, 3.0, true, 0.0]]}
+const NG_UPPER := {"kind": "upper", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.45, "range": 2.8, "lunge": 1.0, "cancel": 1.0, "launch": true, "color": NG_COLOR, "size": 1.3, "flip": 1.0,
+	"hits": [[0.2, 16, 0.3, true, 75.0]]}
+const NG_SWEEP := {"kind": "fist_sweep", "anim": "Dance", "from": 0.0, "to": 1.0, "time": 0.7, "range": 3.4, "lunge": 0.0, "cancel": 0.95, "circle": true, "color": NG_COLOR, "size": 1.6, "spin": 2.0,
+	"hits": [[0.2, 10, 3.0, true, 0.0], [0.4, 10, 3.0, true, 120.0], [0.6, 14, 4.0, true, 240.0]]}
+const NG_HEAVY := {"kind": "heavy", "anim": "Roll", "from": 0.0, "to": 0.5, "time": 0.7, "range": 3.2, "lunge": 3.5, "cancel": 1.0, "color": NG_COLOR, "size": 1.8, "flip": 2.0,
+	"hits": [[0.35, 32, 5.0, true, 90.0]]}
 const FIST_COLOR := Color(1.0, 0.65, 0.3)
 const FIST_COMBO := [
 	{"kind": "jab", "anim": "Punch_Jab", "from": 0.05, "to": 0.6, "time": 0.3, "range": 2.3, "lunge": 0.9, "cancel": 0.62, "color": FIST_COLOR, "size": 0.7,
@@ -259,10 +346,10 @@ func _process(delta: float) -> void:
 			return
 	var gs := 1.0 + float(mini(_combo, 8)) * 0.3 if _combo_timer > 0.0 else 1.0
 	_sword.scale = _sword.scale.lerp(Vector3(gs, gs, gs), minf(delta * 10.0, 1.0))
-	_sword.visible = style_idx == 1 and _gun_left <= 0.0 and String(Store.sel["weapon"]) != "pedang"
+	_sword.visible = style_idx in FIST_STYLES and _gun_left <= 0.0 and String(Store.sel["weapon"]) != "pedang"
 	_pistol.visible = style_idx == 2 or _gun_left > 0.0
 	for g in _gauntlets:
-		g.visible = style_idx == 1
+		g.visible = style_idx in FIST_STYLES
 	if _btn_down and style_idx == 2:
 		shoot()  # tahan SERANG = tembak terus
 	_apply_gravity(delta)
@@ -284,7 +371,7 @@ func _process(delta: float) -> void:
 		_btn_hold += delta
 		if style_idx != 2 and _btn_hold >= HOLD_TIME and not _heavy_done and _grounded and _stun <= 0.0 and _dodge_left <= 0.0 and _launch_left <= 0.0:
 			_heavy_done = true
-			_begin_attack(HEAVY if style_idx == 0 else FIST_HEAVY)
+			_begin_attack(_sty("heavy"))
 
 	if _stun > 0.0:
 		_stun -= delta
@@ -550,7 +637,7 @@ func _cancel_actions() -> void:
 func cycle_style() -> void:
 	if _dead:
 		return
-	style_idx = 2 if style_idx == 1 else 1
+	style_idx = STYLE_CYCLE[(STYLE_CYCLE.find(style_idx) + 1) % STYLE_CYCLE.size()]
 	_cancel_actions()
 	_combo = 0
 	_air_combo = 0
@@ -598,16 +685,16 @@ func _special_step() -> Dictionary:
 		v = joystick.output
 	if not _grounded:
 		if v.y > 0.7 and absf(v.x) < 0.5:
-			return AIR_COMBO[2] if style_idx == 0 else FIST_AIR[2]
+			return _sty("air")[2]
 		return {}
 	if v.length() < 0.7:
 		return {}
 	if absf(v.x) > 0.55:
 		if v.length() >= 0.9 and absf(v.y) < 0.6:
-			return SWEEP if style_idx == 0 else FIST_SWEEP
+			return _sty("sweep")
 		return {}
-	if style_idx == 1:
-		return FIST_DASH if v.y < 0.0 else FIST_UPPER
+	if style_idx != 0:
+		return _sty("dash") if v.y < 0.0 else _sty("upper")
 	return DASH if v.y < 0.0 else CHAIN
 
 
@@ -615,10 +702,39 @@ func _special_step() -> Dictionary:
 func _follow_for(step: Dictionary) -> Dictionary:
 	match String(step["kind"]):
 		"dash":
-			return DASH_CUT if style_idx == 0 else FIST_UPPER
+			return DASH_CUT if style_idx == 0 else _sty("upper")
 		"chain":
 			return CHAIN_END
 	return {}
+
+
+# Data serangan menurut gaya sekarang
+func _sty(what: String) -> Variant:
+	var t := {
+		0: {"combo": COMBO, "air": AIR_COMBO, "dash": DASH, "upper": DASH_CUT, "sweep": SWEEP, "heavy": HEAVY},
+		1: {"combo": FIST_COMBO, "air": FIST_AIR, "dash": FIST_DASH, "upper": FIST_UPPER, "sweep": FIST_SWEEP, "heavy": FIST_HEAVY},
+		3: {"combo": KF_COMBO, "air": KF_AIR, "dash": KF_DASH, "upper": KF_UPPER, "sweep": KF_SWEEP, "heavy": KF_HEAVY},
+		4: {"combo": SM_COMBO, "air": SM_AIR, "dash": SM_DASH, "upper": SM_UPPER, "sweep": SM_SWEEP, "heavy": SM_HEAVY},
+		5: {"combo": NG_COMBO, "air": NG_AIR, "dash": NG_DASH, "upper": NG_UPPER, "sweep": NG_SWEEP, "heavy": NG_HEAVY},
+	}
+	var d: Dictionary = t.get(style_idx, t[1])
+	return d[what]
+
+
+# Putaran / salto / miring badan saat menyerang (hanya tampilan)
+func _body_fx(step: Dictionary) -> void:
+	if not (step.has("flip") or step.has("spin") or step.has("tilt")):
+		return
+	var dur := float(step["time"])
+	var tw := _model.create_tween()
+	if step.has("flip"):
+		tw.tween_property(_model, "rotation:x", -TAU * float(step["flip"]), dur * 0.9)
+		tw.tween_callback(func() -> void: _model.rotation.x = 0.0)
+	elif step.has("spin"):
+		tw.tween_property(_model, "rotation:y", _model.rotation.y + TAU * float(step["spin"]), dur * 0.9)
+	elif step.has("tilt"):
+		tw.tween_property(_model, "rotation:x", float(step["tilt"]) * 0.5, dur * 0.3)
+		tw.tween_property(_model, "rotation:x", 0.0, dur * 0.5)
 
 
 func _begin_next_attack() -> void:
@@ -630,11 +746,11 @@ func _begin_next_attack() -> void:
 		step = _follow
 		_follow = {}
 	elif _grounded:
-		var combo: Array = COMBO if style_idx == 0 else FIST_COMBO
+		var combo: Array = _sty("combo")
 		step = combo[_combo % combo.size()]
 		_combo = (_combo + 1) % combo.size()
 	else:
-		var air: Array = AIR_COMBO if style_idx == 0 else FIST_AIR
+		var air: Array = _sty("air")
 		step = air[_air_combo % air.size()]
 		_air_combo = (_air_combo + 1) % air.size()
 	_begin_attack(step)
@@ -654,6 +770,7 @@ func _begin_attack(step: Dictionary) -> void:
 	var from := float(step["from"])
 	var speed := (float(step["to"]) - from) / _attack_len
 	Util.restart(_anim, String(step["anim"]), speed, from)
+	_body_fx(step)
 	var heavy := String(step["kind"]) in ["finisher", "airslam", "heavy", "chain", "dash", "dash_cut", "chain_end", "sweep", "fist_sweep", "upper"]
 	Sfx.play(self, "swing_heavy" if heavy else "swing", -5.0)
 
