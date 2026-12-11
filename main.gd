@@ -1346,7 +1346,7 @@ func _build_city() -> void:
 			var pos := Vector3(cos(ang) * rad, h * 0.5, sin(ang) * rad)
 			var basis := Basis(Vector3.UP, -ang).scaled(Vector3(w, h, d))
 			bx.append(Transform3D(basis, pos))
-			bc.append(Color.from_hsv(rng.randf_range(0.05, 0.1), 0.12, rng.randf_range(0.55, 0.9)))
+			bc.append([Color(0.85, 0.8, 0.7), Color(0.7, 0.35, 0.3), Color(0.55, 0.65, 0.75), Color(0.92, 0.92, 0.9), Color(0.6, 0.72, 0.6), Color(0.9, 0.75, 0.5)][rng.randi() % 6])
 			# pita jendela biru
 			var floors := int(h / 4.0)
 			for f in floors:
@@ -1356,6 +1356,7 @@ func _build_city() -> void:
 				wc.append(Color(0.25, 0.4, 0.55))
 	_multi(cube, bx, bc)
 	_multi(cube, wx, wc)
+	_city_street(cube, rng)
 	# marka jalan penyeberangan
 	var zx: Array = []
 	var zc: Array = []
@@ -1366,6 +1367,57 @@ func _build_city() -> void:
 		zx.append(Transform3D(Basis().scaled(Vector3(6.0, 0.02, 0.9)), Vector3(0.0, 0.02, -9.0 + float(i) * 2.0)))
 		zc.append(Color(0.95, 0.95, 0.95))
 	_multi(cube, zx, zc)
+
+
+func _city_street(cube: BoxMesh, rng: RandomNumberGenerator) -> void:
+	var xf: Array = []
+	var cl: Array = []
+	# jalan melingkar + trotoar
+	for i in 64:
+		var ang := TAU * float(i) / 64.0
+		var bs := Basis(Vector3.UP, -ang + PI * 0.5)
+		var seg := TAU * 34.0 / 64.0 + 0.3
+		xf.append(Transform3D(bs.scaled(Vector3(seg, 0.05, 8.0)), Vector3(cos(ang) * 34.0, 0.03, sin(ang) * 34.0)))
+		cl.append(Color(0.2, 0.2, 0.23))
+		xf.append(Transform3D(bs.scaled(Vector3(seg, 0.12, 2.0)), Vector3(cos(ang) * 29.0, 0.06, sin(ang) * 29.0)))
+		cl.append(Color(0.7, 0.7, 0.68))
+		xf.append(Transform3D(bs.scaled(Vector3(seg, 0.12, 2.0)), Vector3(cos(ang) * 39.0, 0.06, sin(ang) * 39.0)))
+		cl.append(Color(0.7, 0.7, 0.68))
+		if i % 2 == 0:
+			xf.append(Transform3D(bs.scaled(Vector3(2.2, 0.06, 0.25)), Vector3(cos(ang) * 34.0, 0.07, sin(ang) * 34.0)))
+			cl.append(Color(0.95, 0.9, 0.3))
+	# mobil parkir
+	for i in 22:
+		var ang2 := TAU * float(i) / 22.0 + 0.1
+		var rr := 31.2 if i % 2 == 0 else 36.8
+		var bs2 := Basis(Vector3.UP, -ang2 + PI * 0.5)
+		var pos := Vector3(cos(ang2) * rr, 0.0, sin(ang2) * rr)
+		var ccol := Color.from_hsv(rng.randf(), 0.65, rng.randf_range(0.6, 0.95))
+		xf.append(Transform3D(bs2.scaled(Vector3(4.2, 0.9, 1.9)), pos + Vector3(0, 0.6, 0)))
+		cl.append(ccol)
+		xf.append(Transform3D(bs2.scaled(Vector3(2.2, 0.7, 1.7)), pos + Vector3(0, 1.4, 0)))
+		cl.append(Color(0.75, 0.85, 0.95))
+	# tiang lampu
+	for i in 18:
+		var ang3 := TAU * float(i) / 18.0
+		var lp := Vector3(cos(ang3) * 28.2, 0.0, sin(ang3) * 28.2)
+		xf.append(Transform3D(Basis().scaled(Vector3(0.2, 6.0, 0.2)), lp + Vector3(0, 3.0, 0)))
+		cl.append(Color(0.25, 0.25, 0.28))
+		xf.append(Transform3D(Basis().scaled(Vector3(0.7, 0.3, 0.7)), lp + Vector3(0, 6.1, 0)))
+		cl.append(Color(1.0, 0.95, 0.7))
+	_multi(cube, xf, cl)
+	# pohon di trotoar luar
+	var per := {}
+	var names := ["CommonTree_1", "CommonTree_3", "BirchTree_1", "BirchTree_2", "Bush_1"]
+	for i in 26:
+		var nm: String = names[rng.randi() % names.size()]
+		if not per.has(nm):
+			per[nm] = []
+		var ang4 := TAU * float(i) / 26.0 + 0.07
+		var s := rng.randf_range(2.0, 3.0)
+		per[nm].append(Maps._tf(Vector3(cos(ang4) * 39.3, 0.1, sin(ang4) * 39.3), Vector3(s, s, s), rng.randf() * TAU))
+	for nm in per.keys():
+		Maps._nat_mm(_world, String(nm), per[nm])
 
 
 func _build_hill() -> void:
