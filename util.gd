@@ -53,6 +53,9 @@ static func _make_kicks(lib: AnimationLibrary) -> void:
 	var bones := {}
 	for b in ["thigh_r", "calf_r", "thigh_l", "calf_l"]:
 		bones[b] = sk.get_bone_rest(sk.find_bone(b)).basis.get_rotation_quaternion()
+	var arm_rest := {}
+	for b in ["upperarm_r", "lowerarm_r", "upperarm_l", "lowerarm_l"]:
+		arm_rest[b] = sk.get_bone_rest(sk.find_bone(b)).basis.get_rotation_quaternion()
 	tmp.free()
 	for name in KICKS:
 		var keys: Array = KICKS[name]
@@ -61,7 +64,8 @@ static func _make_kicks(lib: AnimationLibrary) -> void:
 		a.length = float(keys[keys.size() - 1][0])
 		for t in range(a.get_track_count() - 1, -1, -1):
 			var p := String(a.track_get_path(t))
-			if a.track_get_type(t) == Animation.TYPE_ROTATION_3D and p.get_slice(":", 1) in bones:
+			var bn2 := p.get_slice(":", 1)
+			if a.track_get_type(t) == Animation.TYPE_ROTATION_3D and (bn2 in bones or bn2.begins_with("upperarm_") or bn2.begins_with("lowerarm_")):
 				a.remove_track(t)
 		for b in bones:
 			var ti := a.add_track(Animation.TYPE_ROTATION_3D)
@@ -79,6 +83,20 @@ static func _make_kicks(lib: AnimationLibrary) -> void:
 					"calf_l":
 						q = _q(rest, Vector3.RIGHT, float(k[5]))
 				a.rotation_track_insert_key(ti, float(k[0]), q)
+		# Lengan: kuda-kuda kungfu, kepalan di depan dada
+		for side in ["r", "l"]:
+			var sg := 1.0 if side == "r" else -1.0
+			for bn in ["upperarm_", "lowerarm_"]:
+				var ti2 := a.add_track(Animation.TYPE_ROTATION_3D)
+				a.track_set_path(ti2, NodePath("Armature/Skeleton3D:" + bn + side))
+				var rq: Quaternion = arm_rest[bn + side]
+				var q2: Quaternion
+				if bn == "upperarm_":
+					q2 = _q(_q(rq, Vector3.BACK, 75.0 * sg), Vector3.UP, 40.0)
+				else:
+					q2 = _q(rq, Vector3.BACK, 100.0 * sg)
+				a.rotation_track_insert_key(ti2, 0.0, q2)
+				a.rotation_track_insert_key(ti2, a.length, q2)
 		lib.add_animation(name, a)
 
 
