@@ -103,6 +103,10 @@ var _hit_pending := false
 var _stun := 0.0
 var _dead := false
 var _lie := 0.0
+var _clim_t := -1.0
+var _clim_from := Vector3.ZERO
+var _clim_to := Vector3.ZERO
+var _last_ok := Vector3.ZERO
 var _hats: Array = []
 var balloon := false
 var decoy := false
@@ -258,8 +262,27 @@ func _apply_air(delta: float) -> void:
 					o.take_damage(12, global_position, 2.8, true)
 					_fly *= 0.6
 					break
+	if _clim_t >= 0.0:
+		_clim_t += delta
+		var kk := clampf(_clim_t / 0.9, 0.0, 1.0)
+		position = Vector3(lerpf(_clim_from.x, _clim_to.x, clampf((kk - 0.6) / 0.4, 0.0, 1.0)), lerpf(_clim_from.y, _clim_to.y, ease(clampf(kk / 0.7, 0.0, 1.0), -1.6)), lerpf(_clim_from.z, _clim_to.z, clampf((kk - 0.6) / 0.4, 0.0, 1.0)))
+		if kk >= 1.0:
+			_clim_t = -1.0
+			position = _clim_to
+		return
 	if not _air:
-		position.y = Absurd.ground(position.x, position.z)
+		var gyc := Absurd.ground(position.x, position.z)
+		if gyc - position.y > 0.45 and gyc - position.y < 3.4 and not _is_chicken:
+			var fwd := Vector3(sin(_model.rotation.y), 0.0, cos(_model.rotation.y))
+			_clim_from = Vector3(_last_ok.x, position.y, _last_ok.z)
+			_clim_to = Vector3(position.x + fwd.x * 0.8, gyc, position.z + fwd.z * 0.8)
+			_clim_t = 0.0
+			_stun = maxf(_stun, 0.95)
+			position = _clim_from
+			Util.restart(_anim, "ClimbUp_1m", Util.length(_anim, "ClimbUp_1m") / 0.9)
+			return
+		position.y = gyc
+		_last_ok = position
 		return
 	_vy -= GRAVITY * Absurd.grav * (0.3 if ev == "gravity" else 1.0) * delta
 	position.y += _vy * delta

@@ -210,6 +210,66 @@ const HILL_TOP := 12.0
 const TIER_H := 2.0
 
 
+const CARS_N := 14
+const CARS_CELL := 4.0
+static var cars_grid := PackedInt32Array()
+
+
+# Peta mobil bertumpuk: tiap sel 4 m punya tinggi sendiri (ada yang tinggi, ada yang pendek).
+# Selisih tinggi sel bertetangga paling banyak 1 tingkat supaya semua bisa dipanjat.
+static func build_cars_grid() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	cars_grid = PackedInt32Array()
+	cars_grid.resize(CARS_N * CARS_N)
+	for j in CARS_N:
+		for i in CARS_N:
+			var cx := (float(i) + 0.5) * CARS_CELL - CARS_N * CARS_CELL * 0.5
+			var cz := (float(j) + 0.5) * CARS_CELL - CARS_N * CARS_CELL * 0.5
+			var r := sqrt(cx * cx + cz * cz)
+			var k := 0
+			if r < 6.0:
+				k = 5
+			elif r < 10.0:
+				k = 4
+			elif r < 14.0:
+				k = 3
+			elif r < 18.0:
+				k = 2
+			elif r < 22.0:
+				k = 1
+			if r >= 6.0 and k > 0:
+				var roll := rng.randf()
+				if roll < 0.22:
+					k += 1
+				elif roll < 0.5:
+					k -= 1
+			cars_grid[j * CARS_N + i] = maxi(k, 0)
+	for _it in 8:
+		for j in CARS_N:
+			for i in CARS_N:
+				var mn := 99
+				for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+					var ni: int = i + d[0]
+					var nj: int = j + d[1]
+					if ni >= 0 and ni < CARS_N and nj >= 0 and nj < CARS_N:
+						mn = mini(mn, cars_grid[nj * CARS_N + ni])
+					else:
+						mn = mini(mn, 0)
+				cars_grid[j * CARS_N + i] = mini(cars_grid[j * CARS_N + i], mn + 1)
+
+
+static func cars_tier(x: float, z: float) -> int:
+	if cars_grid.is_empty():
+		build_cars_grid()
+	var half := CARS_N * CARS_CELL * 0.5
+	var i := int(floorf((x + half) / CARS_CELL))
+	var j := int(floorf((z + half) / CARS_CELL))
+	if i < 0 or i >= CARS_N or j < 0 or j >= CARS_N:
+		return 0
+	return cars_grid[j * CARS_N + i]
+
+
 static func ground(x: float, z: float) -> float:
 	if map == "":
 		return 0.0
@@ -217,16 +277,7 @@ static func ground(x: float, z: float) -> float:
 	if map == "hill":
 		return clampf((26.0 - r) * 0.571, 0.0, HILL_TOP)
 	if map == "cars":
-		if r < 6.0:
-			return 5.0 * TIER_H
-		if r < 10.0:
-			return 4.0 * TIER_H
-		if r < 14.0:
-			return 3.0 * TIER_H
-		if r < 18.0:
-			return 2.0 * TIER_H
-		if r < 22.0:
-			return TIER_H
+		return float(cars_tier(x, z)) * TIER_H
 	return 0.0
 
 

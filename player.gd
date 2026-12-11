@@ -119,6 +119,12 @@ var hp := MAX_HP
 var facing := Vector3(0, 0, 1)
 var _slide := Vector3.ZERO
 var _kv := Vector3.ZERO
+var _climb_t := -1.0
+var _climb_dur := 1.0
+var _climb_from := Vector3.ZERO
+var _climb_to := Vector3.ZERO
+var _climb_half := false
+var _last_ok := Vector3.ZERO
 var riding := false
 var grabbed: Node3D = null
 var _grab_t := 0.0
@@ -217,6 +223,8 @@ func _process(delta: float) -> void:
 	_apply_gravity(delta)
 	if _dead:
 		return
+	if _climb_t >= 0.0:
+		return
 
 	_invuln = maxf(_invuln - delta, 0.0)
 	_dodge_cd = maxf(_dodge_cd - delta, 0.0)
@@ -314,6 +322,9 @@ func _throw() -> void:
 
 
 func _apply_gravity(delta: float) -> void:
+	if _climb_t >= 0.0:
+		_tick_climb(delta)
+		return
 	if _kv.length() > 0.3:
 		position += _kv * delta
 		_kv *= maxf(1.0 - 3.5 * delta, 0.0)
@@ -331,13 +342,61 @@ func _apply_gravity(delta: float) -> void:
 		_vy = maxf(_vy, -1.2)
 	position.y += _vy * delta
 	var gy := Absurd.ground(position.x, position.z)
+	if gy - position.y > 0.45 and gy - position.y < 3.4 and _vy <= 0.5 and not riding and grabbed == null and _dodge_left <= 0.0:
+		_start_climb(gy)
+		return
 	if position.y <= gy + (0.2 if _vy <= 0.0 else 0.0):
 		position.y = gy
 		_vy = 0.0
 		_grounded = true
 		_jumps_left = MAX_JUMPS
+		_last_ok = position
 	else:
 		_grounded = false
+
+
+# Memanjat tepi tinggi: tangan memegang tepi dulu (naik), baru kaki menyusul (maju ke atas)
+func _start_climb(gy: float) -> void:
+	var h := gy - position.y
+	var fwd := facing
+	fwd.y = 0.0
+	if fwd.length() < 0.1:
+		fwd = Vector3(0, 0, 1)
+	fwd = fwd.normalized()
+	var base := _last_ok if _last_ok != Vector3.ZERO else position
+	_climb_from = Vector3(base.x, position.y, base.z)
+	_climb_to = Vector3(position.x + fwd.x * 0.8, gy, position.z + fwd.z * 0.8)
+	position = _climb_from
+	_climb_dur = 0.6 + 0.3 * h
+	_climb_t = 0.0
+	_climb_half = false
+	_vy = 0.0
+	_kv = Vector3.ZERO
+	_grounded = false
+	_cancel_actions()
+	_model.rotation.y = atan2(fwd.x, fwd.z)
+	var per := _climb_dur * (0.5 if h > 1.4 else 1.0)
+	Util.restart(_anim, "ClimbUp_1m", Util.length(_anim, "ClimbUp_1m") / per)
+	Sfx.play(self, "swing", -10.0, 0.7)
+
+
+func _tick_climb(delta: float) -> void:
+	_climb_t += delta
+	var k := clampf(_climb_t / _climb_dur, 0.0, 1.0)
+	if not _climb_half and _climb_to.y - _climb_from.y > 1.4 and k >= 0.5:
+		_climb_half = true
+		Util.restart(_anim, "ClimbUp_1m", Util.length(_anim, "ClimbUp_1m") / (_climb_dur * 0.5))
+	var up := ease(clampf(k / 0.7, 0.0, 1.0), -1.6)
+	var fw := clampf((k - 0.6) / 0.4, 0.0, 1.0)
+	position = Vector3(lerpf(_climb_from.x, _climb_to.x, fw), lerpf(_climb_from.y, _climb_to.y, up), lerpf(_climb_from.z, _climb_to.z, fw))
+	if k >= 1.0:
+		_climb_t = -1.0
+		position = _climb_to
+		_vy = 0.0
+		_grounded = true
+		_jumps_left = MAX_JUMPS
+		_last_ok = position
+		Util.restart(_anim, STYLE_IDLE[style_idx])
 
 
 func _input_dir() -> Vector3:
@@ -458,6 +517,8 @@ func cycle_style() -> void:
 
 
 func attack() -> void:
+	if _climb_t >= 0.0:
+		return
 	if grabbed != null:
 		_throw()
 		return

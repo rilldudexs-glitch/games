@@ -1410,37 +1410,24 @@ func _build_cars() -> void:
 	var cube := BoxMesh.new()
 	cube.size = Vector3(1, 1, 1)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
+	rng.seed = 9
+	Absurd.build_cars_grid()
 	var xf: Array = []
 	var cl: Array = []
-	var radii := [22.0, 18.0, 14.0, 10.0, 6.0]
-	for k in radii.size():
-		var rr: float = radii[k]
-		var top := float(k + 1) * Absurd.TIER_H
-		# alas tiap tingkat
-		var disc := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = rr - 1.4
-		cm.bottom_radius = rr - 1.4
-		cm.height = top
-		disc.mesh = cm
-		var dm := StandardMaterial3D.new()
-		dm.albedo_color = Color(0.22, 0.22, 0.25)
-		disc.material_override = dm
-		disc.position.y = top * 0.5
-		_world.add_child(disc)
-		# mobil melingkar di tepi tingkat
-		var cnt := int(TAU * (rr - 0.9) / 4.1)
-		for i in cnt:
-			var ang := TAU * float(i) / float(cnt)
-			var pos := Vector3(cos(ang) * (rr - 0.9), top - 0.5, sin(ang) * (rr - 0.9))
-			# mobil tambahan menumpuk di tepi supaya tebing tampak tinggi
-			if top > Absurd.TIER_H:
-				xf.append(Transform3D(Basis(Vector3.UP, -ang + PI * 0.5).scaled(Vector3(4.0, 1.0, 1.9)), pos - Vector3(0, 1.0, 0)))
-				cl.append(Color.from_hsv(rng.randf(), 0.7, rng.randf_range(0.5, 0.9)))
-			var b := Basis(Vector3.UP, -ang + PI * 0.5).scaled(Vector3(4.0, 1.0, 1.9))
-			xf.append(Transform3D(b, pos))
-			cl.append(Color.from_hsv(rng.randf(), 0.7, rng.randf_range(0.6, 1.0)))
+	var half := Absurd.CARS_N * Absurd.CARS_CELL * 0.5
+	for j in Absurd.CARS_N:
+		for i in Absurd.CARS_N:
+			var k: int = Absurd.cars_grid[j * Absurd.CARS_N + i]
+			var cx := (float(i) + 0.5) * Absurd.CARS_CELL - half
+			var cz := (float(j) + 0.5) * Absurd.CARS_CELL - half
+			for lvl in k * 2:
+				var y := float(lvl) * 1.0 + 0.5
+				var alongx := lvl % 2 == 0
+				for side in [-1.0, 1.0]:
+					var off := Vector3(0, y, side * 1.0) if alongx else Vector3(side * 1.0, y, 0)
+					var sz := Vector3(3.9, 0.95, 1.85) if alongx else Vector3(1.85, 0.95, 3.9)
+					xf.append(Transform3D(Basis.IDENTITY.scaled(sz), Vector3(cx, 0, cz) + off))
+					cl.append(Color.from_hsv(rng.randf(), 0.7, rng.randf_range(0.55, 1.0)))
 	_multi(cube, xf, cl)
 
 
