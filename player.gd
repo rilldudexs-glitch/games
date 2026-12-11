@@ -120,6 +120,8 @@ var facing := Vector3(0, 0, 1)
 var _slide := Vector3.ZERO
 var _kv := Vector3.ZERO
 var _climb_t := -1.0
+var held_by: Node3D = null
+var _held_t := 0.0
 var _climb_dur := 1.0
 var _climb_from := Vector3.ZERO
 var _climb_to := Vector3.ZERO
@@ -211,7 +213,50 @@ func notify_hit(kind: String) -> void:
 
 # ---------------------------------------------------------------- loop
 
+# Diangkat komputer (Raja Bukit): terbawa beberapa detik lalu dilempar menjauh dari puncak
+func get_grabbed(by: Node3D, dur: float) -> void:
+	if _dead or held_by != null or _invuln > 0.0 or grabbed != null:
+		return
+	_cancel_actions()
+	held_by = by
+	_held_t = dur
+	_climb_t = -1.0
+	_vy = 0.0
+	Util.restart(_anim, "Hit_Chest")
+	Sfx.play(self, "boing", -3.0)
+
+
+func _release_held() -> void:
+	var by := held_by
+	held_by = null
+	var out := global_position
+	out.y = 0.0
+	if out.length() < 1.0:
+		out = Vector3(randf() - 0.5, 0.0, randf() - 0.5)
+	var dir := out.normalized()
+	if by != null and is_instance_valid(by):
+		var fwd: Vector3 = Vector3(sin(by._model.rotation.y), 0.0, cos(by._model.rotation.y))
+		dir = (dir + fwd).normalized()
+	_kv = dir * 15.0
+	_vy = 8.0
+	_grounded = false
+	_stun = 0.7
+	_invuln = 0.4
+	Fx.ring(get_parent(), global_position, Color(1.0, 0.6, 0.2), 2.5)
+	Sfx.play(self, ["honk", "boing", "quack"].pick_random(), -3.0)
+
+
 func _process(delta: float) -> void:
+	if held_by != null:
+		if not is_instance_valid(held_by) or held_by.get("_dead") == true:
+			held_by = null
+		else:
+			_held_t -= delta
+			global_position = held_by.global_position + Vector3(0.0, 2.2, 0.0)
+			Util.play(_anim, "Hit_Chest")
+			if _held_t <= 0.0:
+				_release_held()
+			return
 	var gs := 1.0 + float(mini(_combo, 8)) * 0.3 if _combo_timer > 0.0 else 1.0
 	_sword.scale = _sword.scale.lerp(Vector3(gs, gs, gs), minf(delta * 10.0, 1.0))
 	_sword.visible = style_idx == 1 and _gun_left <= 0.0 and String(Store.sel["weapon"]) != "pedang"

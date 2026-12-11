@@ -358,7 +358,11 @@ func _process(delta: float) -> void:
 			if _ranged:
 				_throw_bolt()
 			elif dist <= _atk_range + 0.7 and target.position.y - Absurd.ground(target.position.x, target.position.z) < 1.5:
-				if Absurd.nodmg and target.has_method("knock"):
+				if Absurd.nodmg and target.has_method("get_grabbed") and randf() < 0.4 and target.held_by == null:
+					target.get_grabbed(self, 1.6)
+					_stun = 1.8
+					Util.restart(_anim, "Interact")
+				elif Absurd.nodmg and target.has_method("knock"):
 					target.knock(global_position, 11.0)
 				else:
 					target.take_damage(_damage)
