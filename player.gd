@@ -474,7 +474,7 @@ func _in_cone(e, rng: float) -> bool:
 	if absf(to.y) > 2.6:
 		return false
 	to.y = 0.0
-	var d := to.length()
+	var d := to.length() - float(e.body_r)
 	return d <= rng and (d < 0.9 or to.normalized().dot(facing) > 0.1)
 
 
@@ -486,7 +486,7 @@ func _in_step(e, step: Dictionary, rng: float) -> bool:
 	if absf(to.y) > 2.6:
 		return false
 	to.y = 0.0
-	return to.length() <= rng
+	return to.length() - float(e.body_r) <= rng
 
 
 func _cancel_actions() -> void:

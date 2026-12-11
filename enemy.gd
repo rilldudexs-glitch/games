@@ -59,9 +59,9 @@ const KINDS := {
 	},
 	"boss": {
 		"genders": ["male"], "tints": [Color(0.5, 0.3, 0.3)],
-		"hp": 400, "speed": 2.3, "damage": 28, "scale": 1.5, "armor": true,
-		"attack": "Sword_Regular_C", "attack_time": 1.4, "idle": "Sword_Idle", "walk": "Jog_Fwd",
-		"walk_speed": 0.7, "sword": true, "range": 2.9, "cooldown": 1.8, "ranged": false,
+		"hp": 400, "speed": 2.6, "damage": 28, "scale": 3.0, "armor": true,
+		"attack": "Pecking1", "attack_time": 1.0, "idle": "Idle1", "walk": "Walk",
+		"walk_speed": 1.0, "sword": false, "range": 2.6, "cooldown": 1.8, "ranged": false,
 	},
 }
 
@@ -87,6 +87,7 @@ var _idle_anim := "Zombie_Idle"
 var _walk_anim := "Zombie_Walk_Fwd"
 var _model: Node3D
 var _is_chicken := false
+var body_r := 0.0
 var held_by: Node3D = null
 var _hit_anim := "Hit_Chest"
 var _ko_anim := "Hit_Knockback"
@@ -141,6 +142,9 @@ func _ready() -> void:
 		s *= 0.6
 	_base_scale = s
 	_bar_y = 2.1 * s + (0.3 if kind == "boss" else 0.0)
+	if kind == "boss":
+		_bar_y = 1.35 * s
+		body_r = 1.2
 
 	_attack_anim = String(cfg["attack"])
 	_walk_anim = String(cfg["walk"])
@@ -154,7 +158,7 @@ func _ready() -> void:
 	var genders: Array = cfg["genders"]
 	var tints: Array = cfg["tints"]
 	_is_chicken = kind == "chicken"
-	if _is_chicken:
+	if _is_chicken or kind == "boss":
 		_model = Node3D.new()
 		var cm: Node3D = (load("res://assets/chicken/chicken.glb") as PackedScene).instantiate()
 		cm.scale = Vector3.ONE * 0.1
@@ -165,6 +169,8 @@ func _ready() -> void:
 		_hit_anim = ""
 		_ko_anim = ""
 		_death_anim = "Dying"
+		if kind == "boss":
+			_walk_speed = 1.0
 		Util.loop_anims(Util.find_anim_player(_model), ["Idle1", "Walk", "Idle2"])
 	else:
 		_model = Util.make_character(genders.pick_random(), tint_override if tint_override.a > 0.0 else tints.pick_random())
@@ -177,7 +183,7 @@ func _ready() -> void:
 	var prop := String(cfg.get("prop", ""))
 	if kind == "boss":
 		prop = "chicken"
-	if _is_chicken:
+	if _is_chicken or kind == "boss":
 		prop = ""
 	elif prop == "" and randf() < 0.6:
 		prop = Absurd.HATS.pick_random()
