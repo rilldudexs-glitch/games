@@ -9,10 +9,17 @@ const WEAPONS := [["pedang", "Pedang", 0], ["api", "Pedang api", 50], ["pisang",
 const MOUNTS := [["kuda", "Kuda", 0], ["zebra", "Zebra", 30], ["llama", "Llama", 30], ["bebek", "Bebek raksasa", 30], ["babi", "Babi", 30], ["sapi", "Sapi", 40], ["motor", "Motor", 50]]
 const COLORS := [["coklat", "Coklat", 0, Color(0.36, 0.15, 0.09)], ["hitam", "Hitam", 20, Color(0.1, 0.1, 0.12)], ["merah", "Merah", 20, Color(0.6, 0.08, 0.08)], ["biru", "Biru", 20, Color(0.1, 0.2, 0.5)], ["hijau", "Hijau", 20, Color(0.1, 0.35, 0.15)], ["ungu", "Ungu", 20, Color(0.35, 0.12, 0.45)]]
 
+const STYLES := [["tinju", "Tinju", 0], ["kungfu", "Kungfu", 40], ["sumo", "Sumo", 40], ["ngawur", "Ngawur", 60]]
+const HPS := [["h0", "Darah 100", 0], ["h1", "Darah 125", 60], ["h2", "Darah 150", 150]]
+const SPDS := [["s0", "Lari normal", 0], ["s1", "Lari +10%", 60], ["s2", "Lari +20%", 150]]
+const FREE := ["style:tinju", "hp:h0", "spd:s0"]
+# gaya tarung (indeks di player.gd) -> id toko
+const STYLE_ID := {1: "tinju", 3: "kungfu", 4: "sumo", 5: "ngawur"}
+
 static var coins := 0
 static var best := 0
-static var owned: Array = ["hat:cone", "hat:none", "weapon:pedang", "mount:kuda", "color:coklat"]
-static var sel := {"hat": "cone", "weapon": "pedang", "mount": "kuda", "color": "coklat"}
+static var owned: Array = ["hat:cone", "hat:none", "weapon:pedang", "mount:kuda", "color:coklat", "style:tinju", "hp:h0", "spd:s0"]
+static var sel := {"hat": "cone", "weapon": "pedang", "mount": "kuda", "color": "coklat", "style": "tinju", "hp": "h0", "spd": "s0"}
 static var m_date := ""
 static var m_prog := {"kills": 0, "wins": 0, "games": 0}
 static var m_done: Array = []
@@ -36,6 +43,9 @@ static func load_all() -> void:
 	owned = Array(c.get_value("shop", "owned", owned))
 	for k in sel.keys():
 		sel[k] = String(c.get_value("sel", k, sel[k]))
+	for f in FREE:
+		if not owned.has(f):
+			owned.append(f)
 	gfx = int(c.get_value("set", "gfx", 1))
 	vol = int(c.get_value("set", "vol", 2))
 	mus = int(c.get_value("set", "mus", 2))
@@ -77,6 +87,21 @@ static func buy(kind: String, id: String, cost: int) -> bool:
 	owned.append(kind + ":" + id)
 	save_all()
 	return true
+
+
+# Bonus upgrade dari toko
+static func max_hp() -> int:
+	return {"h0": 100, "h1": 125, "h2": 150}.get(String(sel["hp"]), 100)
+
+
+static func speed_mul() -> float:
+	return {"s0": 1.0, "s1": 1.1, "s2": 1.2}.get(String(sel["spd"]), 1.0)
+
+
+static func style_owned(idx: int) -> bool:
+	if not STYLE_ID.has(idx):
+		return true  # tembak (dan pedang) selalu ada
+	return has("style", String(STYLE_ID[idx]))
 
 
 static func jacket_color() -> Color:

@@ -350,10 +350,10 @@ func _update_info() -> void:
 
 func _build_panel(box: VBoxContainer) -> void:
 	_panel = VBoxContainer.new()
-	_panel.add_theme_constant_override("separation", 10)
+	_panel.add_theme_constant_override("separation", 4)
 	_panel.visible = false
 	box.add_child(_panel)
-	var cats := [["hat", "TOPI", Store.HATS], ["color", "JAKET", Store.COLORS], ["weapon", "SENJATA", Store.WEAPONS], ["mount", "TUNGGANGAN", Store.MOUNTS]]
+	var cats := [["hat", "TOPI", Store.HATS], ["color", "JAKET", Store.COLORS], ["weapon", "SENJATA", Store.WEAPONS], ["mount", "TUNGGANGAN", Store.MOUNTS], ["style", "GAYA", Store.STYLES], ["hp", "DARAH", Store.HPS], ["spd", "LARI", Store.SPDS]]
 	for c in cats:
 		var kind: String = c[0]
 		var list: Array = c[2]
@@ -367,7 +367,7 @@ func _build_panel(box: VBoxContainer) -> void:
 		row.add_child(name_l)
 		var prev := Button.new()
 		prev.text = "<"
-		prev.custom_minimum_size = Vector2(80, 64)
+		prev.custom_minimum_size = Vector2(80, 52)
 		prev.add_theme_font_size_override("font_size", 34)
 		row.add_child(prev)
 		var val := _label(30, Color(1, 1, 1))
@@ -375,11 +375,11 @@ func _build_panel(box: VBoxContainer) -> void:
 		row.add_child(val)
 		var nxt := Button.new()
 		nxt.text = ">"
-		nxt.custom_minimum_size = Vector2(80, 64)
+		nxt.custom_minimum_size = Vector2(80, 52)
 		nxt.add_theme_font_size_override("font_size", 34)
 		row.add_child(nxt)
 		var act := Button.new()
-		act.custom_minimum_size = Vector2(240, 64)
+		act.custom_minimum_size = Vector2(240, 52)
 		act.add_theme_font_size_override("font_size", 26)
 		row.add_child(act)
 		var idx := 0
@@ -392,7 +392,7 @@ func _build_panel(box: VBoxContainer) -> void:
 		act.pressed.connect(_buy.bind(kind))
 	var done := Button.new()
 	done.text = "SELESAI"
-	done.custom_minimum_size = Vector2(300, 74)
+	done.custom_minimum_size = Vector2(300, 60)
 	done.add_theme_font_size_override("font_size", 36)
 	done.pressed.connect(func(): visible = false; costume_done.emit())
 	var cc := CenterContainer.new()

@@ -267,6 +267,8 @@ var _dead := false
 
 func _ready() -> void:
 	Store.load_all()
+	max_hp = Store.max_hp()
+	hp = max_hp
 	OutfitLib.jacket_col = jacket_override if jacket_override.a > 0.0 else Store.jacket_color()
 	_model = Util.make_character("male", Color.WHITE, true)
 	add_child(_model)
@@ -566,7 +568,7 @@ func _process_move(delta: float) -> void:
 	if dir.length() > 0.05:
 		facing = dir.normalized()
 		if not Absurd.ice:
-			position += dir * SPEED * Absurd.spd * delta
+			position += dir * SPEED * Store.speed_mul() * Absurd.spd * delta
 		_clamp_arena()
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(facing.x, facing.z), minf(1.0, 14.0 * delta))
 		if _grounded:
@@ -652,7 +654,10 @@ func _cancel_actions() -> void:
 func cycle_style() -> void:
 	if _dead:
 		return
-	style_idx = STYLE_CYCLE[(STYLE_CYCLE.find(style_idx) + 1) % STYLE_CYCLE.size()]
+	for _n in STYLE_CYCLE.size():
+		style_idx = STYLE_CYCLE[(STYLE_CYCLE.find(style_idx) + 1) % STYLE_CYCLE.size()]
+		if Store.style_owned(style_idx):
+			break
 	_cancel_actions()
 	_combo = 0
 	_air_combo = 0

@@ -109,6 +109,8 @@ var _fb_you := 0
 var _fb_cpu := 0
 var _pu: Array = []
 var _pu_t := 4.0
+var _ev_t := 14.0
+var _wind := Vector3.ZERO
 var _fx_t := {}
 var _taunt_cd := 0.0
 var _hl_combo := 0
@@ -1145,6 +1147,8 @@ func _arena_tick(delta: float) -> void:
 	_hl_combo = maxi(_hl_combo, _player._combo)
 	if POWER_MODES.has(_mode):
 		_pu_tick(delta)
+		if net_role == "":
+			_ev_tick(delta)
 	var bots := _alive_bots()
 	_retarget_t -= delta
 	var retarget := _retarget_t <= 0.0
@@ -1911,6 +1915,56 @@ func _pu_tick(delta: float) -> void:
 			_apply_pu()
 
 
+# Kejadian acak absurd tiap ~18 detik di mode arena
+func _ev_tick(delta: float) -> void:
+	if _wind != Vector3.ZERO:
+		_player._kv += _wind * delta * 5.0
+		for b in _alive_bots():
+			b._fly += _wind * delta * 6.0
+	_ev_t -= delta
+	if _ev_t > 0.0:
+		return
+	_ev_t = randf_range(16.0, 22.0)
+	match ["rain", "wind", "boss", "mini", "bounce"].pick_random():
+		"rain":
+			_show_banner("HUJAN AYAM!", 1.6)
+			for i in 7:
+				var c := Enemy.new()
+				c.kind = "chicken"
+				c.target = _player
+				c.flee_from = _player
+				c.no_attack = true
+				var p := _rand_spot(2.0, 14.0)
+				c.position = Vector3(p.x, Absurd.ground(p.x, p.z) + 9.0 + randf() * 5.0, p.z)
+				c._air = true
+				add_child(c)
+				c.get_tree().create_timer(9.0).timeout.connect(func(): if is_instance_valid(c): c.queue_free())
+		"wind":
+			_show_banner("ANGIN KENCANG!", 1.6)
+			var a := randf() * TAU
+			_wind = Vector3(cos(a), 0.0, sin(a)) * 3.0
+			get_tree().create_timer(4.0).timeout.connect(func(): _wind = Vector3.ZERO)
+		"boss":
+			var bots := _alive_bots()
+			if not bots.is_empty():
+				var b = bots.pick_random()
+				_show_banner("MUSUH RAKSASA!", 1.6)
+				b._model.scale *= 1.7
+				b.body_r = maxf(b.body_r, 0.5) * 1.5
+				b.hp = int(b.hp * 1.6)
+				b.max_hp = maxi(b.max_hp, b.hp)
+				b._update_bar()
+		"mini":
+			_show_banner("KAMU MENGECIL!", 1.6)
+			_fx_t["mini"] = 8.0
+			_player.scale = Vector3.ONE * 0.6
+			Absurd.spd = 1.4
+		"bounce":
+			_show_banner("LANTAI PEGAS!", 1.6)
+			_fx_t["bounce"] = 6.0
+			Absurd.jump = 2.0
+
+
 func _apply_pu() -> void:
 	var k: String = ["giant", "speed", "jump", "bomb"].pick_random()
 	match k:
@@ -1942,8 +1996,11 @@ func _fx_tick(delta: float) -> void:
 					_player.scale = Vector3.ONE
 				"speed":
 					Absurd.spd = 1.0
-				"jump":
+				"jump", "bounce":
 					Absurd.jump = 1.0
+				"mini":
+					_player.scale = Vector3.ONE
+					Absurd.spd = 1.0
 
 
 # ---------------------------------------------------------------- tangkap ayam, balon, hujan bom
