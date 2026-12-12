@@ -138,7 +138,7 @@ func _ready() -> void:
 	_player.hit_landed.connect(_on_hit_landed)
 	_player.got_hit.connect(_on_got_hit)
 	_player.perfect_dodge.connect(_on_perfect_dodge)
-	_player.style_changed.connect(func(_i): _style.register("switch", 5.0))
+	_player.style_changed.connect(_on_style_changed)
 	add_child(_player)
 
 	_style = StyleMeter.new()
@@ -613,6 +613,24 @@ func _hit_stop(duration: float) -> void:
 
 # ---------------------------------------------------------------- kejadian
 
+const STYLE_FX := {
+	1: {"col": Color(1.0, 0.7, 0.3), "words": ["BAK!", "BUK!", "DUAK!"]},
+	3: {"col": Color(0.4, 1.0, 0.6), "words": ["HIYAA!", "WATAA!", "HAIYAH!"]},
+	4: {"col": Color(1.0, 0.85, 0.3), "words": ["DUGG!", "BRUAAK!", "HUUUP!"]},
+	5: {"col": Color(1.0, 0.4, 0.9), "words": ["PLAK!", "WKWK!", "BONK!", "CIAAT!"]},
+	2: {"col": Color(0.6, 0.8, 1.0), "words": ["DOR!"]},
+}
+
+
+func _on_style_changed(i: int) -> void:
+	_style.register("switch", 5.0)
+	var fx: Dictionary = STYLE_FX.get(i, STYLE_FX[1])
+	_show_banner("GAYA: " + String(Player.STYLE_NAMES[i]), 0.9)
+	Fx.ring(self, _player.global_position + Vector3(0, 0.1, 0), fx["col"], 2.2)
+	Fx.spark(self, _player.global_position + Vector3(0, 1.0, 0), fx["col"], 14, 5.0)
+	Sfx.play(self, "boing", -6.0, 1.0 + 0.15 * float(i))
+
+
 func _on_hit_landed(kind: String, strong: bool) -> void:
 	var base := 6.0
 	match kind:
@@ -626,9 +644,20 @@ func _on_hit_landed(kind: String, strong: bool) -> void:
 		base += 4.0
 	_style.register(kind, base)
 	Absurd.vibe(45 if strong else 20)
+	var fx: Dictionary = STYLE_FX.get(_player.style_idx, STYLE_FX[1])
 	if strong:
 		_shake = maxf(_shake, 0.3)
 		_hit_stop(0.07)
+		# Teriak khas tiap gaya + gelombang kejut
+		var near: Vector3 = _player.global_position + _player.facing * 1.6 + Vector3(0, 0.1, 0)
+		Fx.ring(self, near, fx["col"], 2.4 if _player.style_idx != 4 else 4.0)
+		if _player.style_idx == 4:
+			_shake = maxf(_shake, 0.7)
+			Absurd.vibe(70)
+		if randf() < 0.6:
+			_hud.banner = String(fx["words"].pick_random())
+			_banner_t = 0.45
+			_hud.banner_alpha = 1.0
 
 
 func _on_got_hit() -> void:
@@ -1818,7 +1847,7 @@ func _highlight() -> String:
 	if Absurd.stat_hats >= 3:
 		return "Adegan terkonyol: %d topi mental ke langit" % Absurd.stat_hats
 	if _hl_combo >= 3:
-		return "Adegan terkonyol: kombo %d hit dengan pedang makin raksasa" % _hl_combo
+		return "Adegan terkonyol: kombo %d hit dengan tinju makin raksasa" % _hl_combo
 	return "Adegan terkonyol: belum ada, coba lebih absurd!"
 
 
