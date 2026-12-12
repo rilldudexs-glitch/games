@@ -258,6 +258,8 @@ func _popup(amount: int) -> void:
 	var parent := get_parent()
 	if parent == null:
 		return
+	if Absurd.fx_tx.is_valid():
+		Absurd.fx_tx.call("pop", [global_position + Vector3(0.0, _bar_y - 0.2, 0.0), amount])
 	var label := Label3D.new()
 	label.text = str(amount)
 	label.font_size = 72

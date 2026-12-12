@@ -1,9 +1,13 @@
 extends RefCounted
+
+const Absurd = preload("res://absurd.gd")
 # Efek visual: percikan saat kena dan bekas tebasan.
 
 
 # Percikan. Dipanggil di posisi dunia pos.
 static func spark(parent: Node, pos: Vector3, color: Color = Color(1.0, 0.75, 0.3), amount: int = 12, speed: float = 5.0) -> void:
+	if Absurd.fx_tx.is_valid():
+		Absurd.fx_tx.call("spark", [pos, color, amount, speed])
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 1.0
@@ -31,6 +35,8 @@ static func spark(parent: Node, pos: Vector3, color: Color = Color(1.0, 0.75, 0.
 
 # Gelombang kejut melebar di lantai
 static func ring(parent: Node, pos: Vector3, color: Color = Color(1.0, 0.4, 0.2), size: float = 3.0) -> void:
+	if Absurd.fx_tx.is_valid():
+		Absurd.fx_tx.call("ring", [pos, color, size])
 	var mi := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.9
@@ -90,6 +96,8 @@ static func _make_arc() -> ArrayMesh:
 
 # Bekas tebasan di depan pemain. tilt: 0 = mendatar, 90 = tegak (dari atas ke bawah)
 static func slash(parent: Node, pos: Vector3, facing: Vector3, tilt_deg: float, size: float = 1.0, color: Color = Color(0.85, 0.9, 1.0)) -> void:
+	if Absurd.fx_tx.is_valid():
+		Absurd.fx_tx.call("slash", [pos, facing, tilt_deg, size, color])
 	if _arc_mesh == null:
 		_arc_mesh = _make_arc()
 	var mi := MeshInstance3D.new()
@@ -115,6 +123,8 @@ static func slash(parent: Node, pos: Vector3, facing: Vector3, tilt_deg: float, 
 
 # Lidah api yang naik (untuk pukulan/tebasan ke atas)
 static func flame(parent: Node, pos: Vector3, color: Color = Color(1.0, 0.55, 0.2)) -> void:
+	if Absurd.fx_tx.is_valid():
+		Absurd.fx_tx.call("flame", [pos, color])
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 0.9
@@ -142,5 +152,7 @@ static func flame(parent: Node, pos: Vector3, color: Color = Color(1.0, 0.55, 0.
 
 # Ledakan confetti warna-warni
 static func confetti(parent: Node, pos: Vector3) -> void:
+	if Absurd.fx_tx.is_valid():
+		Absurd.fx_tx.call("confetti", [pos])
 	for c in [Color(1, 0.2, 0.3), Color(0.2, 0.8, 1), Color(1, 0.9, 0.1), Color(0.4, 1, 0.3), Color(1, 0.4, 0.9)]:
 		spark(parent, pos, c, 10, randf_range(6.0, 10.0))

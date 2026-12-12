@@ -1,6 +1,8 @@
 extends RefCounted
 # Hal-hal absurd: topi konyol, kepala ayam, kardus. Semua dari bentuk dasar, tanpa aset luar.
 
+# Multiplayer (host): dipanggil tiap efek/suara agar bisa dikirim ke HP tamu
+static var fx_tx := Callable()
 static var grav := 1.0
 static var ice := false
 static var spd := 1.0

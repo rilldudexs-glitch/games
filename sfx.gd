@@ -1,4 +1,6 @@
 extends RefCounted
+
+const Absurd = preload("res://absurd.gd")
 # Pemutar suara. Suara nyata: Kenney RPG Audio (CC0) dan StarNinjas sword (CC0).
 # Suara dengan variasi: nama_1..nama_N (acak tiap main).
 
@@ -31,6 +33,8 @@ static func _load(sfx_name: String) -> AudioStream:
 static func play(from: Node, sfx_name: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if from == null or not from.is_inside_tree():
 		return
+	if Absurd.fx_tx.is_valid():
+		Absurd.fx_tx.call("sfx", [sfx_name, volume_db, pitch])
 	var p := AudioStreamPlayer.new()
 	p.stream = _load(sfx_name)
 	p.volume_db = volume_db

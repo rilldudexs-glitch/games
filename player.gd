@@ -936,6 +936,8 @@ func shoot() -> void:
 	b.damage = GUN_DAMAGE if style_idx != 2 else 6
 	get_parent().add_child(b)
 	b.global_position = global_position + Vector3(0.0, 1.2, 0.0) + facing * 0.8
+	if Absurd.fx_tx.is_valid():
+		Absurd.fx_tx.call("bullet", [b.global_position, facing])
 
 
 # ---------------------------------------------------------------- kena serang

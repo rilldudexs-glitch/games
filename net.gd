@@ -4,6 +4,10 @@ extends Node
 
 const Enemy = preload("res://enemy.gd")
 const Player = preload("res://player.gd")
+const Fx = preload("res://fx.gd")
+const Sfx = preload("res://sfx.gd")
+const Bullet = preload("res://bullet.gd")
+const Absurd = preload("res://absurd.gd")
 
 signal connected          # host: tamu masuk, tamu: berhasil tersambung
 signal lost               # sambungan putus
@@ -37,6 +41,7 @@ func _ready() -> void:
 
 
 func _gone() -> void:
+	Absurd.fx_tx = Callable()
 	# jangan tutup peer di dalam sinyalnya sendiri (bisa crash)
 	_have_peer = false
 	_drop.call_deferred()
@@ -51,6 +56,7 @@ func _drop() -> void:
 
 
 func close() -> void:
+	Absurd.fx_tx = Callable()
 	_drop()
 	role = ""
 
@@ -138,7 +144,57 @@ func r_snap(data: Dictionary) -> void:
 		_apply(data)
 
 
+# Efek + suara dari host -> tamu
+func _tx(kind: String, args: Array) -> void:
+	if role == "host" and _have_peer:
+		r_fx.rpc(kind, args)
+
+
+@rpc("authority", "call_remote", "reliable")
+func r_fx(kind: String, a: Array) -> void:
+	if role != "client" or main == null:
+		return
+	match kind:
+		"sfx":
+			Sfx.play(main, String(a[0]), float(a[1]), float(a[2]))
+		"spark":
+			Fx.spark(main, a[0], a[1], int(a[2]), float(a[3]))
+		"ring":
+			Fx.ring(main, a[0], a[1], float(a[2]))
+		"slash":
+			Fx.slash(main, a[0], a[1], float(a[2]), float(a[3]), a[4])
+		"flame":
+			Fx.flame(main, a[0], a[1])
+		"confetti":
+			Fx.confetti(main, a[0])
+		"pop":
+			_pop(a[0], int(a[1]))
+		"bullet":
+			var b := Bullet.new()
+			b.direction = a[1]
+			main.add_child(b)
+			b.global_position = a[0]
+
+
+func _pop(pos: Vector3, amount: int) -> void:
+	var label := Label3D.new()
+	label.text = str(amount)
+	label.font_size = 72
+	label.pixel_size = 0.01
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.modulate = Color(1.0, 0.9, 0.3)
+	label.outline_size = 12
+	main.add_child(label)
+	label.global_position = pos + Vector3(randf_range(-0.3, 0.3), 0.0, 0.0)
+	var tw := label.create_tween()
+	tw.tween_property(label, "position:y", label.position.y + 1.0, 0.5)
+	tw.parallel().tween_property(label, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(label.queue_free)
+
+
 func host_start(mode: String, bots: int) -> void:
+	Absurd.fx_tx = Callable(self, "_tx")
 	if role == "host" and _have_peer:
 		r_start.rpc(mode, bots)
 
