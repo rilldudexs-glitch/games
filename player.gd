@@ -199,6 +199,10 @@ const FIST_HEAVY := {"kind": "heavy", "anim": "Punch_Cross", "from": 0.1, "to": 
 
 # Diisi oleh main.gd
 var joystick = null
+# Multiplayer: puppet = avatar di HP tamu (hanya tampilan), jacket_override = warna jaket pemain kedua
+var puppet := false
+var jacket_override := Color(0, 0, 0, 0)
+var body_r := 0.5
 var cam_yaw := 0.0
 
 var max_hp := MAX_HP
@@ -263,7 +267,7 @@ var _dead := false
 
 func _ready() -> void:
 	Store.load_all()
-	OutfitLib.jacket_col = Store.jacket_color()
+	OutfitLib.jacket_col = jacket_override if jacket_override.a > 0.0 else Store.jacket_color()
 	_model = Util.make_character("male", Color.WHITE, true)
 	add_child(_model)
 	_sword = Util.attach_hand(_model, Absurd.make_weapon(String(Store.sel["weapon"]), Util))
@@ -350,6 +354,8 @@ func _process(delta: float) -> void:
 	_pistol.visible = style_idx == 2 or _gun_left > 0.0
 	for g in _gauntlets:
 		g.visible = style_idx in FIST_STYLES
+	if puppet:
+		return
 	if _btn_down and style_idx == 2:
 		shoot()  # tahan SERANG = tembak terus
 	_apply_gravity(delta)
@@ -583,10 +589,19 @@ func _air_pose() -> void:
 		_anim.pause()
 
 
+# Musuh + (mode VS) pemain lawan
+func _targets() -> Array:
+	var out: Array = get_tree().get_nodes_in_group("enemies")
+	for r in get_tree().get_nodes_in_group("rivals"):
+		if r != self and not r._dead:
+			out.append(r)
+	return out
+
+
 func _aim_at_nearest(max_dist: float) -> void:
 	var best = null
 	var best_d := max_dist
-	for node in get_tree().get_nodes_in_group("enemies"):
+	for node in _targets():
 		var e = node
 		var to: Vector3 = e.global_position - global_position
 		to.y = 0.0
@@ -805,7 +820,7 @@ func _process_attack(delta: float) -> void:
 func _do_hit(step: Dictionary, h: Array) -> void:
 	var rng := float(step["range"])
 	var landed := false
-	for node in get_tree().get_nodes_in_group("enemies"):
+	for node in _targets():
 		var e = node
 		if _in_step(e, step, rng):
 			e.take_damage(int(h[1]), global_position, float(h[2]), bool(step.get("launch", false)))
@@ -838,7 +853,7 @@ func _process_launch(delta: float) -> void:
 	if _launch_hit_pending and elapsed >= LAUNCH_HIT:
 		_launch_hit_pending = false
 		var landed := false
-		for node in get_tree().get_nodes_in_group("enemies"):
+		for node in _targets():
 			var e = node
 			if _in_cone(e, LAUNCH_RANGE):
 				e.take_damage(LAUNCH_DAMAGE, global_position, 0.3, true)
@@ -920,9 +935,18 @@ func shoot() -> void:
 
 # ---------------------------------------------------------------- kena serang
 
-func take_damage(amount: int) -> void:
+func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.0, launch: bool = false) -> void:
 	if _dead or Absurd.nodmg:
 		return
+	if source != Vector3.ZERO and _dodge_left <= 0.0 and _invuln <= 0.0:
+		# Dipukul pemain lain: terdorong
+		var d := global_position - source
+		d.y = 0.0
+		if d.length() > 0.01:
+			_kv = d.normalized() * (3.0 + kb * 2.5)
+		if launch:
+			_vy = 8.0
+			_grounded = false
 	if _dodge_left > 0.0:
 		# Berhasil menghindar tepat waktu
 		if not _dodge_noted:

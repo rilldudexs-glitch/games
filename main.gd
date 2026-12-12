@@ -15,6 +15,8 @@ const Sfx = preload("res://sfx.gd")
 const Music = preload("res://music.gd")
 const Absurd = preload("res://absurd.gd")
 const Store = preload("res://store.gd")
+const Net = preload("res://net.gd")
+const Lobby = preload("res://lobby.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
 const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box", "chickens", "balloon", "bomb", "football"]
 const POWER_MODES := ["pvp", "ffa", "gravity", "ice", "koth"]
@@ -48,6 +50,11 @@ const PITCH_MIN := 0.12
 const PITCH_MAX := 1.2
 
 var _player
+var _player2   # multiplayer (host): pemain kedua yang dikendalikan lewat jaringan
+var _net
+var _lobby
+var net_role := ""
+var _net_cw := -1
 var _style
 var _camera: Camera3D
 var _spawn_timer := 0.0
@@ -160,17 +167,17 @@ func _ready() -> void:
 	var launch_btn = _make_button(layer, Vector2(270, 235), 50.0, "LAUNCH", Color(1.0, 0.8, 0.2))
 	var gun_btn = _make_button(layer, Vector2(440, 110), 48.0, "TEMBAK", Color(0.8, 0.5, 1.0))
 	var style_btn = _make_button(layer, Vector2(450, 245), 46.0, "GAYA", Color(0.9, 0.9, 0.9))
-	style_btn.pressed.connect(_player.cycle_style)
-	attack_btn.pressed.connect(_player.attack)
-	attack_btn.released.connect(_player.attack_released)
-	dodge_btn.pressed.connect(_player.dodge)
-	jump_btn.pressed.connect(_player.jump)
-	launch_btn.pressed.connect(_player.launcher)
-	gun_btn.pressed.connect(_player.shoot)
+	style_btn.pressed.connect(func(): _act("style"))
+	attack_btn.pressed.connect(func(): _act("attack"))
+	attack_btn.released.connect(func(): _act("attack_up"))
+	dodge_btn.pressed.connect(func(): _act("dodge"))
+	jump_btn.pressed.connect(func(): _act("jump"))
+	launch_btn.pressed.connect(func(): _act("launch"))
+	gun_btn.pressed.connect(func(): _act("shoot"))
 	var taunt_btn = _make_button(layer, Vector2(610, 110), 44.0, "EJEK", Color(1.0, 0.5, 0.8))
 	taunt_btn.pressed.connect(_taunt)
 	_grab_btn = _make_button(layer, Vector2(610, 235), 44.0, "GRAB", Color(1.0, 0.6, 0.2))
-	_grab_btn.pressed.connect(_player.grab)
+	_grab_btn.pressed.connect(func(): _act("grab"))
 	_grab_btn.visible = false
 	look.buttons = [attack_btn, dodge_btn, jump_btn, launch_btn, gun_btn, style_btn, taunt_btn, _grab_btn]
 
@@ -191,6 +198,21 @@ func _ready() -> void:
 	_overlay.retry_pressed.connect(_on_retry)
 	_overlay.menu_pressed.connect(_on_menu)
 	_overlay.costume_done.connect(_on_menu)
+	_overlay.net_pressed.connect(_open_lobby)
+	_net = Net.new()
+	_net.name = "Net"
+	_net.main = self
+	add_child(_net)
+	_net.connected.connect(_on_net_connected)
+	_net.lost.connect(_on_net_lost)
+	_net.start_requested.connect(_on_net_start)
+	_lobby = Lobby.new()
+	_lobby.visible = false
+	top.add_child(_lobby)
+	_lobby.host_pressed.connect(_lobby_host)
+	_lobby.join_pressed.connect(_lobby_join)
+	_lobby.mode_pressed.connect(_lobby_mode)
+	_lobby.cancel_pressed.connect(_lobby_cancel)
 	if autostart:
 		autostart = false
 		_overlay.visible = false
@@ -271,6 +293,163 @@ func _build_pause() -> void:
 			b.pressed.connect(_pause_then.bind(_on_menu))
 
 
+# ---------------------------------------------------------------- multiplayer
+
+# Tombol layar: pemain lokal langsung, tamu kirim ke host
+func _act(a: String) -> void:
+	if net_role == "client":
+		_net.send_act(a)
+		return
+	_do_act(_player, a)
+
+
+func _remote_act(a: String) -> void:
+	if _player2 != null and is_instance_valid(_player2) and _state == "play":
+		_do_act(_player2, a)
+
+
+func _do_act(p, a: String) -> void:
+	match a:
+		"style":
+			p.cycle_style()
+		"attack":
+			p.attack()
+		"attack_up":
+			p.attack_released()
+		"dodge":
+			p.dodge()
+		"jump":
+			p.jump()
+		"launch":
+			p.launcher()
+		"shoot":
+			p.shoot()
+		"grab":
+			p.grab()
+
+
+func _humans() -> Array:
+	var out: Array = []
+	for p in [_player, _player2]:
+		if p != null and is_instance_valid(p) and not p._dead:
+			out.append(p)
+	return out
+
+
+func _nearest_human(b) -> Node3D:
+	var hs := _humans()
+	if hs.is_empty():
+		return _player
+	return _nearest(b, hs)
+
+
+func _spawn_player2(vs: bool) -> void:
+	if _player2 != null and is_instance_valid(_player2):
+		_player2.queue_free()
+	_player2 = Player.new()
+	_player2.jacket_override = Color(0.2, 0.4, 0.95)
+	_player2.joystick = _net.stick
+	_player2.died.connect(func(): _net_down(false))
+	add_child(_player2)
+	if vs:
+		_player.add_to_group("rivals")
+		_player2.add_to_group("rivals")
+
+
+# Salah satu pemain kalah (host_down = pemain host)
+func _net_down(host_down: bool) -> void:
+	if _state != "play" or net_role != "host":
+		return
+	if _mode == "ffa":
+		_net_end(not host_down, host_down)
+	elif _player._dead and (_player2 == null or _player2._dead):
+		_net_end(false, false)
+
+
+func _net_end(host_win: bool, client_win: bool) -> void:
+	_net_cw = 1 if client_win else 0
+	_round_end(host_win, MODE_NAMES[_mode])
+
+
+func _net_result(win: bool, title: String, text: String) -> void:
+	if _state == "over":
+		return
+	_state = "over"
+	Sfx.play(self, "win" if win else "lose", -2.0)
+	_overlay.show_result(title, text, 0, false, win)
+
+
+func _open_lobby() -> void:
+	_lobby.reset()
+	_lobby.visible = true
+
+
+func _lobby_host() -> void:
+	var err: String = _net.host()
+	if err != "":
+		_lobby.set_status(err)
+		return
+	net_role = "host"
+	var ips: Array = _net.local_ips()
+	_lobby.set_status("Menunggu tamu...\nIP kamu: " + (", ".join(ips) if not ips.is_empty() else "(cek WiFi)"))
+
+
+func _lobby_join(ip: String) -> void:
+	var err: String = _net.join(ip)
+	if err != "":
+		_lobby.set_status(err)
+		return
+	net_role = "client"
+	_lobby.set_status("Menyambung ke %s..." % ip)
+
+
+func _lobby_mode(mode: String) -> void:
+	sel_rounds = 1
+	round_no = 1
+	_lobby.visible = false
+	_overlay.visible = false
+	var bots := 5 if mode == "pvp" else 2
+	_net.host_start(mode, bots)
+	_start_game(mode, bots)
+
+
+func _lobby_cancel() -> void:
+	_net.close()
+	net_role = ""
+	_player.puppet = false
+	_lobby.visible = false
+
+
+func _on_net_connected() -> void:
+	if net_role == "host":
+		_lobby.set_connected(true)
+		_lobby.set_status("Tamu sudah masuk! Pilih mode:")
+	else:
+		_player.puppet = true
+		_lobby.set_connected(false)
+		_lobby.set_status("Tersambung! Menunggu host memilih mode...")
+
+
+func _on_net_start(mode: String, bots: int) -> void:
+	sel_rounds = 1
+	round_no = 1
+	_lobby.visible = false
+	_overlay.visible = false
+	_start_game(mode, bots)
+
+
+func _on_net_lost() -> void:
+	if _state == "play":
+		_show_banner("Sambungan putus", 2.0)
+		await get_tree().create_timer(2.0, true, false, true).timeout
+		_on_menu()
+	else:
+		_lobby.reset()
+		_lobby.set_status("Sambungan putus")
+		_player.puppet = false
+		net_role = ""
+
+
 func _countdown() -> void:
 	_counting = true
 	_pause_btn.visible = false
@@ -322,7 +501,7 @@ func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: Stri
 
 func _process(delta: float) -> void:
 	if _pause_btn != null and not get_tree().paused:
-		_pause_btn.visible = _state == "play" and not _counting
+		_pause_btn.visible = _state == "play" and not _counting and net_role == ""
 	if _state == "menu":
 		_yaw += delta * 0.15
 	_update_camera(delta)
@@ -343,7 +522,11 @@ func _process(delta: float) -> void:
 		_hud.round_text = "RONDE %d/5 · %s" % [(_wave - 1) % 5 + 1, MODE_NAMES[_mode]]
 	_hud.score = _score
 
+	if net_role == "host" and _player2 != null and is_instance_valid(_player2):
+		_player2.cam_yaw = _net.p2_yaw
 	if _state != "play":
+		return
+	if net_role == "client":
 		return
 	if _wave_gap > 0.0:
 		_wave_gap -= delta
@@ -486,6 +669,9 @@ func _boom() -> void:
 func _on_player_died() -> void:
 	if _state != "play":
 		return
+	if net_role == "host":
+		_net_down(true)
+		return
 	if _single:
 		_round_end(false, MODE_NAMES[_mode])
 		return
@@ -505,6 +691,9 @@ func _on_player_died() -> void:
 # Akhir satu ronde pada mode tunggal: lanjut ke ronde berikutnya atau tampilkan hasil akhir
 func _round_end(win: bool, info: String) -> void:
 	_state = "over"
+	if net_role == "host":
+		var cw := win if _net_cw < 0 else _net_cw == 1
+		_net.host_result(cw, "MENANG!" if cw else "KAMU KALAH", info)
 	Sfx.play(self, "win" if win else "lose", -2.0)
 	Engine.time_scale = 1.0
 	if win:
@@ -556,6 +745,9 @@ func _reset_match() -> void:
 
 
 func _on_retry() -> void:
+	if net_role != "":
+		_on_menu()
+		return
 	Engine.time_scale = 1.0
 	_reset_match()
 	autostart = true
@@ -563,6 +755,9 @@ func _on_retry() -> void:
 
 
 func _on_menu() -> void:
+	if net_role != "":
+		_net.close()
+		net_role = ""
 	Engine.time_scale = 1.0
 	_reset_match()
 	autostart = false
@@ -636,6 +831,14 @@ func _start_game(mode: String = "pvp", bots: int = 4) -> void:
 	elif Maps.HAS.has(mode):
 		map = String(Maps.HAS[mode])
 	_set_map(map)
+	if net_role == "client":
+		_wave = 1
+		_mode = mode
+		_single = true
+		_extra = ""
+		return
+	if net_role == "host":
+		_spawn_player2(mode == "ffa")
 	if _single:
 		_wave = 1
 		_mode = "koth" if mode.begins_with("koth") else mode
@@ -716,6 +919,8 @@ func _begin_wave() -> void:
 		_player.position = Vector3(0.0, 0.0, 26.0)
 	elif _mode != "race":
 		_player.position = Vector3(0.0, 0.0, 0.0)
+	if _player2 != null and is_instance_valid(_player2):
+		_player2.position = _player.position + Vector3(2.5, 0.0, 0.0)
 	_extra = ""
 
 
@@ -744,6 +949,8 @@ func _wave_clear() -> void:
 
 
 func _show_banner(text: String, secs: float) -> void:
+	if net_role == "host":
+		_net.host_banner(text, secs)
 	_hud.banner = text
 	_banner_t = secs
 	_hud.banner_alpha = 1.0
@@ -916,13 +1123,16 @@ func _arena_tick(delta: float) -> void:
 		_retarget_t = 0.4
 	match _mode:
 		"pvp":
-			for b in bots:
-				b.target = _player
+			if retarget or _player2 == null:
+				for b in bots:
+					b.target = _nearest_human(b)
 			_extra = "  Sisa %d" % bots.size()
 		"ffa", "gravity":
 			if retarget:
 				var all: Array = bots.duplicate()
 				all.append(_player)
+				if _player2 != null and is_instance_valid(_player2) and not _player2._dead:
+					all.append(_player2)
 				for b in bots:
 					b.target = _nearest(b, all)
 			_extra = "  Sisa %d" % bots.size()
@@ -960,6 +1170,8 @@ func _arena_tick(delta: float) -> void:
 		"koth":
 			_hill_tick(delta, bots, retarget)
 			return
+	if net_role == "host" and _mode == "ffa":
+		return  # VS: berakhir kalau salah satu pemain kalah
 	if bots.is_empty():
 		Absurd.grav = 1.0
 		_finish(true, MODE_NAMES[_mode])

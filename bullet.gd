@@ -32,7 +32,11 @@ func _process(delta: float) -> void:
 	if _life <= 0.0:
 		queue_free()
 		return
-	for node in get_tree().get_nodes_in_group("enemies"):
+	var cands: Array = get_tree().get_nodes_in_group("enemies")
+	for r in get_tree().get_nodes_in_group("rivals"):
+		if r != shooter and not r._dead:
+			cands.append(r)
+	for node in cands:
 		var e = node
 		var center: Vector3 = e.global_position + Vector3(0.0, 1.0, 0.0)
 		if center.distance_to(global_position) <= RADIUS:

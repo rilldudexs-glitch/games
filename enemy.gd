@@ -67,6 +67,7 @@ const KINDS := {
 
 # Diisi oleh main.gd
 var target = null
+var puppet := false  # multiplayer: hanya tampilan di HP tamu
 var kind := "minion"
 var hp_mult := 1.0
 
@@ -126,7 +127,8 @@ const WORDS := ["BONK!", "WKWK", "DUAR!", "AWOK", "BOING!", "CIAKK", "YAHAHA", "
 
 
 func _ready() -> void:
-	add_to_group("enemies")
+	if not puppet:
+		add_to_group("enemies")
 	var cfg: Dictionary = KINDS[kind]
 	max_hp = int(float(cfg["hp"]) * hp_mult)
 	hp = max_hp
@@ -202,6 +204,8 @@ func _ready() -> void:
 	if kind == "boss":
 		prop = "chicken"
 	if _is_chicken or kind == "boss":
+		prop = ""
+	elif puppet:
 		prop = ""
 	elif prop == "" and randf() < 0.6:
 		prop = Absurd.HATS.pick_random()
@@ -321,6 +325,8 @@ func _apply_air(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if puppet:
+		return
 	if held_by != null:
 		if not is_instance_valid(held_by):
 			held_by = null

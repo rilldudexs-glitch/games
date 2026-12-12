@@ -5,6 +5,7 @@ signal start_pressed(mode: String, bots: int, rounds: int)
 signal retry_pressed
 signal menu_pressed
 signal costume_done
+signal net_pressed
 
 const Store = preload("res://store.gd")
 
@@ -38,6 +39,7 @@ var _desc: Label
 var _bots_row: HBoxContainer
 var _bots_label: Label
 var _button3: Button
+var _button_net: Button
 var _missions: Label
 var _panel: VBoxContainer
 var _scroll: ScrollContainer
@@ -181,6 +183,14 @@ func _ready() -> void:
 	_button3.text = "KOSTUM"
 	_button3.pressed.connect(_open_costume)
 	hb.add_child(_button3)
+	_button_net = Button.new()
+	_button_net.custom_minimum_size = Vector2(240, 56)
+	_button_net.add_theme_font_size_override("font_size", 30)
+	_button_net.text = "BERDUA"
+	_button_net.visible = false
+	_button_net.pressed.connect(func(): net_pressed.emit())
+	_style_btn(_button_net, Color(0.35, 0.8, 0.45))
+	hb.add_child(_button_net)
 	_build_panel(box)
 	_build_mbg()
 	_build_home()
@@ -256,6 +266,7 @@ func _show_modes() -> void:
 	_button2.text = "KEMBALI"
 	_button2.visible = true
 	_button3.visible = false
+	_button_net.visible = true
 	_button.get_parent().get_parent().visible = true
 	_panel.visible = false
 	_update_info()
@@ -283,6 +294,7 @@ func show_result(title: String, info: String, best: int, record: bool, win: bool
 	_button.text = "MAIN LAGI"
 	_button2.visible = true
 	_button3.visible = false
+	_button_net.visible = false
 	_missions.visible = false
 	_refresh()
 	visible = true
@@ -540,6 +552,7 @@ func _build_home() -> void:
 
 
 func _show_home() -> void:
+	_button_net.visible = false
 	_set_layout(false)
 	_mbg.visible = false
 	_state = "home"
