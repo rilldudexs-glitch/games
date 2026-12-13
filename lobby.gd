@@ -15,7 +15,7 @@ var _start_row: HBoxContainer
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.1, 0.2, 0.94)
+	dim.color = Color(0.05, 0.1, 0.2, 1.0)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var center := CenterContainer.new()
