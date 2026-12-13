@@ -35,6 +35,7 @@ const LAUNCH_DAMAGE := 8
 
 const GUN_COOLDOWN := 0.18
 const GUN_DAMAGE := 4
+const DMG_MUL := 1.6  # pukulan terasa lebih berisi
 
 # Combo di tanah: tebas, tebas, tusuk (maju jauh), tebasan penutup (kuat)
 # Tiap serangan: anim dimainkan dari "from" sampai "to" selama "time" detik.
@@ -828,7 +829,7 @@ func _do_hit(step: Dictionary, h: Array) -> void:
 	for node in _targets():
 		var e = node
 		if _in_step(e, step, rng):
-			e.take_damage(int(h[1]), global_position, float(h[2]), bool(step.get("launch", false)))
+			e.take_damage(int(float(h[1]) * DMG_MUL), global_position, float(h[2]), bool(step.get("launch", false)))
 			landed = true
 	Fx.slash(get_parent(), global_position, facing, float(h[4]), float(step.get("size", 1.0)), step.get("color", Color(0.85, 0.9, 1.0)))
 	if landed:

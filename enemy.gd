@@ -53,7 +53,7 @@ const KINDS := {
 	},
 	"bot": {
 		"genders": ["male", "female"], "tints": [Color(0.7, 0.7, 0.7)],
-		"hp": 80, "speed": 4.6, "damage": 12, "scale": 1.0, "armor": false,
+		"hp": 80, "speed": 4.6, "damage": 9, "scale": 1.0, "armor": false,
 		"attack": "Sword_Regular_C", "attack_time": 0.8, "idle": "Sword_Idle", "walk": "Jog_Fwd",
 		"walk_speed": 1.0, "sword": true, "range": 2.0, "cooldown": 1.0, "ranged": false,
 	},
