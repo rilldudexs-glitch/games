@@ -18,7 +18,7 @@ const Store = preload("res://store.gd")
 const Net = preload("res://net.gd")
 const Lobby = preload("res://lobby.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
-const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box", "chickens", "balloon", "bomb", "football"]
+const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box", "chickens", "balloon", "bomb", "football", "bowling"]
 const POWER_MODES := ["pvp", "ffa", "gravity", "ice", "koth"]
 const TIPS := {
 	"pvp": "Habisi semua komputer. Terakhir berdiri menang!",
@@ -30,6 +30,7 @@ const TIPS := {
 	"horse": "Naik kuda, sampai garis finis duluan!",
 	"box": "Cari kardus yang asli. Kardus palsu kena denda!",
 	"chickens": "Pukul 25 ayam sebelum waktu habis!",
+	"bowling": "Hajar pin manusia! Lempar satu ke yang lain biar strike. 10 pin, 60 detik!",
 	"balloon": "Pecahkan 30 balon sebelum waktu habis!",
 	"bomb": "Hindari lingkaran merah. Bom akan jatuh!",
 	"football": "Dorong bola raksasa ke gawang lawan. Dulu-duluan 3 gol!",
@@ -38,7 +39,7 @@ const TIPS := {
 	"boss": "Kalahkan ayam raksasa dan pasukannya!",
 	"wave": "Habisi semua musuh di tiap gelombang.",
 }
-const MODE_NAMES := {"chickens": "TANGKAP AYAM", "balloon": "PECAH BALON", "bomb": "HUJAN BOM", "football": "SEPAK BOLA", "ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "koth_hill": "RAJA BUKIT", "koth_cars": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
+const MODE_NAMES := {"bowling": "BOWLING MANUSIA", "chickens": "TANGKAP AYAM", "balloon": "PECAH BALON", "bomb": "HUJAN BOM", "football": "SEPAK BOLA", "ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "koth_hill": "RAJA BUKIT", "koth_cars": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
 const SAVE_PATH := "user://save.cfg"
 
 const MAX_ENEMIES := 7
@@ -921,6 +922,12 @@ func _begin_wave() -> void:
 			_to_spawn = _wave_kinds(_wave).slice(0, 5)
 		"boss":
 			_to_spawn = ["boss", "chicken", "chicken", "minion", "minion"]
+		"bowling":
+			_mode_cnt = 0
+			_mode_t = 60.0
+			_player.position = Vector3(0.0, 0.0, 20.0)
+			_yaw = 0.0
+			_bowling_pins()
 		"chickens", "balloon", "bomb":
 			_mode_cnt = 0
 			_mode_t = 40.0 if _mode == "bomb" else 45.0
@@ -1181,6 +1188,9 @@ func _arena_tick(delta: float) -> void:
 			return
 		"ice":
 			_ice_tick(delta, bots, retarget)
+			return
+		"bowling":
+			_bowling_tick(delta)
 			return
 		"chickens":
 			_chickens_tick(delta)
@@ -2017,6 +2027,33 @@ func _rand_spot(rmin: float, rmax: float) -> Vector3:
 	var a := randf() * TAU
 	var r := randf_range(rmin, rmax)
 	return Vector3(cos(a) * r, 0.0, sin(a) * r)
+
+
+# Bowling manusia: 10 pin berdiri segitiga, pukul sampai terlempar menabrak yang lain
+func _bowling_pins() -> void:
+	var rows := [4, 3, 2, 1]
+	for r in rows.size():
+		var n: int = rows[r]
+		for i in n:
+			var b := Enemy.new()
+			b.kind = "bot"
+			b.target = _player
+			b.still = true
+			b.no_attack = true
+			b.hp_mult = 0.2
+			b.tint_override = Color(0.95, 0.95, 1.0)
+			b.killed.connect(_on_enemy_killed)
+			b.position = Vector3((float(i) - float(n - 1) * 0.5) * 1.7, 0.0, -16.0 - float(r) * 1.5)
+			add_child(b)
+
+
+func _bowling_tick(delta: float) -> void:
+	_mode_t -= delta
+	_extra = "  Pin %d/10  %ds" % [_mode_cnt, maxi(ceili(_mode_t), 0)]
+	if _mode_cnt >= 10:
+		_finish(true, MODE_NAMES[_mode])
+	elif _mode_t <= 0.0:
+		_finish(false, "Waktu habis")
 
 
 func _chickens_tick(delta: float) -> void:

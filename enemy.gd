@@ -118,6 +118,7 @@ var _w_dir := Vector3.ZERO
 var _w_t := 0.0
 var tint_override := Color(0, 0, 0, 0)
 var no_attack := false
+var still := false  # diam di tempat (pin bowling)
 var flee_from: Node3D
 var _fly := Vector3.ZERO
 var _bowl_cd := 0.0
@@ -352,6 +353,10 @@ func _process(delta: float) -> void:
 
 	if _stun > 0.0:
 		_stun -= delta
+		return
+
+	if still:
+		Util.play(_anim, _idle_anim)
 		return
 
 	if flee_from != null and is_instance_valid(flee_from):

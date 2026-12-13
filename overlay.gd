@@ -20,6 +20,7 @@ const LIST := [
 	["race", "OBSTACLE RACE", "Lintasan warna-warni 200 m ala Stumble Guys, air di sisi kanan! Lewati bola, palang, palu, ubin jatuh, titian, lava, dan dinding geser dalam 170 detik. Jatuh = balik ke checkpoint.", false, true],
 	["survive", "BERTAHAN HIDUP", "Selamat 35 detik dari serbuan musuh.", false, true],
 	["boss", "BOSS AYAM", "Kalahkan ayam raksasa dan pasukannya.", false, true],
+	["bowling", "BOWLING MANUSIA", "10 pin manusia berdiri segitiga. Hajar sampai terlempar dan lempar satu ke yang lain biar strike. 60 detik!", false, true],
 	["chickens", "TANGKAP AYAM", "Pukul 25 ayam yang lari berhamburan dalam 45 detik.", false, true],
 	["balloon", "PECAH BALON", "Pecahkan 30 balon warna-warni dalam 45 detik.", false, true],
 	["bomb", "HUJAN BOM", "Bom jatuh dari langit. Hindari lingkaran merah selama 40 detik!", false, true],
