@@ -14,6 +14,7 @@ const Maps = preload("res://maps.gd")
 const Sfx = preload("res://sfx.gd")
 const Music = preload("res://music.gd")
 const Absurd = preload("res://absurd.gd")
+const Util = preload("res://util.gd")
 const Store = preload("res://store.gd")
 const Net = preload("res://net.gd")
 const Lobby = preload("res://lobby.gd")
@@ -51,6 +52,7 @@ const PITCH_MIN := 0.12
 const PITCH_MAX := 1.2
 
 var _player
+var _touch_layer
 var _player2   # multiplayer (host): pemain kedua yang dikendalikan lewat jaringan
 var _net
 var _lobby
@@ -155,6 +157,7 @@ func _ready() -> void:
 	# UI layar sentuh
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	_touch_layer = layer
 
 	var look := LookPad.new()
 	layer.add_child(look)
@@ -453,10 +456,97 @@ func _on_net_lost() -> void:
 		net_role = ""
 
 
+# Cutscene pembuka: kamera dari bawah menatap karakter, lalu berputar ke posisi bermain.
+# Ketuk layar untuk melewati.
+func _intro() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 18
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	var skip := [false]
+	var vp := get_viewport().get_visible_rect().size
+	for top in [true, false]:
+		var bar := ColorRect.new()
+		bar.color = Color.BLACK
+		bar.size = Vector2(vp.x, 80.0)
+		bar.position = Vector2(0.0, 0.0 if top else vp.y - 80.0)
+		layer.add_child(bar)
+	var title := Label.new()
+	title.text = String(MODE_NAMES.get(_mode, "SLASHING WORLD"))
+	title.size = Vector2(vp.x, 120.0)
+	title.position = Vector2(0.0, 100.0)
+	title.pivot_offset = Vector2(vp.x * 0.5, 60.0)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 78)
+	title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
+	title.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.0))
+	title.add_theme_constant_override("outline_size", 14)
+	title.modulate.a = 0.0
+	layer.add_child(title)
+	var tap := Control.new()
+	tap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tap.gui_input.connect(func(ev: InputEvent): if ev is InputEventScreenTouch or ev is InputEventMouseButton: skip[0] = true)
+	layer.add_child(tap)
+
+	var p = _player
+	_touch_layer.visible = false
+	_hud.visible = false
+	p._anim.process_mode = Node.PROCESS_MODE_ALWAYS
+	p._sword.visible = false
+	Util.play(p._anim, "Idle")
+	var face: Vector3 = p.facing
+	face.y = 0.0
+	face = face.normalized() if face.length() > 0.01 else Vector3(0, 0, 1)
+	var side := face.cross(Vector3.UP)
+	var base_fov := _camera.fov
+	const A := 2.2
+	const B := 1.1
+	var tw := title.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(title, "modulate:a", 1.0, 0.5).set_delay(0.5)
+	tw.tween_interval(1.0)
+	tw.tween_property(title, "modulate:a", 0.0, 0.4)
+	Sfx.play(self, "boing", -8.0, 0.6)
+	var start := Time.get_ticks_msec()
+	var end_pos := Vector3.ZERO
+	var end_look := Vector3.ZERO
+	while is_inside_tree() and not skip[0]:
+		await get_tree().process_frame
+		var t := float(Time.get_ticks_msec() - start) / 1000.0
+		if t >= A + B:
+			break
+		var pos: Vector3
+		var look: Vector3
+		if t < A:
+			var k := t / A
+			pos = p.position + face * lerpf(3.6, 2.6, k) + side * lerpf(1.2, 0.3, k) + Vector3(0.0, lerpf(0.08, 0.7, k), 0.0)
+			look = p.position + Vector3(0.0, lerpf(1.5, 1.75, k), 0.0)
+			_camera.fov = lerpf(66.0, 52.0, k)
+			end_pos = pos
+			end_look = look
+		else:
+			var k := smoothstep(0.0, 1.0, (t - A) / B)
+			var focus: Vector3 = p.position + Vector3(0.0, CAM_HEIGHT, 0.0)
+			var off := Vector3(sin(_yaw) * cos(_pitch), sin(_pitch), cos(_yaw) * cos(_pitch)) * CAM_DIST
+			pos = end_pos.lerp(focus + off, k)
+			look = end_look.lerp(focus, k)
+			_camera.fov = lerpf(52.0, base_fov, k)
+		_camera.position = pos
+		_camera.look_at(look, Vector3.UP)
+	_camera.fov = base_fov
+	_focus = p.position + Vector3(0.0, CAM_HEIGHT, 0.0)
+	p._anim.process_mode = Node.PROCESS_MODE_INHERIT
+	_touch_layer.visible = true
+	_hud.visible = true
+	layer.queue_free()
+
+
 func _countdown() -> void:
 	_counting = true
 	_pause_btn.visible = false
 	get_tree().paused = true
+	if round_no <= 1 and is_inside_tree():
+		await _intro()
 	var seq := ["3", "2", "1", "GO!"]
 	var cols := [Color(1, 0.4, 0.4), Color(1, 0.8, 0.3), Color(0.5, 1, 0.5), Color(0.4, 0.9, 1)]
 	for i in seq.size():
