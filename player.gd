@@ -479,6 +479,8 @@ func _apply_gravity(delta: float) -> void:
 	if floating:
 		g *= 0.12
 	_vy -= g * delta
+	if not _grounded and _vy < -2.5 and _attack_left <= 0.0 and _wall_normal() != Vector3.ZERO and position.y > Absurd.ground(position.x, position.z) + 0.8:
+		_vy = -2.5
 	if floating:
 		_vy = maxf(_vy, -1.2)
 	position.y += _vy * delta
@@ -911,12 +913,65 @@ func jump() -> void:
 		return
 	if _jumps_left <= 0:
 		return
+	var air := not _grounded
+	var wn := _wall_normal() if air else Vector3.ZERO
 	_vy = JUMP_SPEED * Absurd.jump
 	_grounded = false
 	_jumps_left -= 1
 	_gun_left = 0.0
-	_air_pose()
+	if wn != Vector3.ZERO:
+		_wall_jump(wn)
+	elif air:
+		_salto()
+	else:
+		_air_pose()
 	Sfx.play(self, "jump", -6.0)
+
+
+# Dinding terdekat (batas arena atau tebing/petak lebih tinggi): arah normal menjauhi dinding
+func _wall_normal() -> Vector3:
+	var p := position
+	if p.x <= Absurd.lim_x0 + 1.0:
+		return Vector3(1, 0, 0)
+	if p.x >= Absurd.lim_x1 - 1.0:
+		return Vector3(-1, 0, 0)
+	if p.z <= Absurd.lim_z0 + 1.0:
+		return Vector3(0, 0, 1)
+	if p.z >= Absurd.lim_z1 - 1.0:
+		return Vector3(0, 0, -1)
+	for d in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		if Absurd.ground(p.x + d.x * 1.0, p.z + d.z * 1.0) - p.y > 0.6:
+			return -d
+	return Vector3.ZERO
+
+
+# Lompat kedua di udara: salto ke depan (sambil bergerak) atau backflip (diam)
+func _salto() -> void:
+	var moving := _input_dir().length() > 0.2
+	var dir := -1.0 if moving else 1.0
+	if not moving:
+		_vy *= 1.12
+		_kv = -facing * 3.0
+	_air_pose()
+	var tw := _model.create_tween()
+	tw.tween_property(_model, "rotation:x", TAU * dir, 0.5).from(0.0)
+	tw.tween_callback(func() -> void: _model.rotation.x = 0.0)
+	Fx.ring(get_parent(), global_position + Vector3(0, 0.6, 0), Color(0.7, 0.9, 1.0), 1.6)
+	Sfx.play(self, "swing", -8.0, 1.5)
+
+
+# Tendang dinding: mental menjauh, memutar badan, dan boleh lanjut ke dinding berikutnya
+func _wall_jump(n: Vector3) -> void:
+	_kv = n * 11.0
+	_vy = JUMP_SPEED * 1.1 * Absurd.jump
+	_jumps_left = 1
+	facing = n
+	var tw := _model.create_tween()
+	tw.tween_property(_model, "rotation:y", atan2(n.x, n.z) + TAU, 0.45).from(atan2(-n.x, -n.z))
+	_air_pose()
+	Fx.spark(get_parent(), global_position + Vector3(0, 0.8, 0) - n * 0.4, Color(1.0, 0.9, 0.4), 14)
+	Fx.ring(get_parent(), global_position + Vector3(0, 0.8, 0) - n * 0.4, Color(1.0, 0.9, 0.4), 1.4)
+	Sfx.play(self, "bonk", -6.0, 1.6)
 
 
 # ---------------------------------------------------------------- tembak
