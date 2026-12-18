@@ -16,12 +16,13 @@ const Music = preload("res://music.gd")
 const Absurd = preload("res://absurd.gd")
 const Util = preload("res://util.gd")
 const Store = preload("res://store.gd")
+const Mods = preload("res://mods.gd")
 const Net = preload("res://net.gd")
 const Lobby = preload("res://lobby.gd")
 const MODES := ["wave", "race", "wave", "survive", "boss"]
 const ARENA := ["pvp", "ffa", "gravity", "dynamite", "koth", "ice", "horse", "box", "chickens", "balloon", "bomb", "football", "bowling"]
 const POWER_MODES := ["pvp", "ffa", "gravity", "ice", "koth"]
-const TIPS := {
+static var TIPS := {
 	"pvp": "Habisi semua komputer. Terakhir berdiri menang!",
 	"ffa": "Semua lawan semua. Sisakan kamu sendiri!",
 	"gravity": "Gravitasi bergantian kuat dan lemah. Habisi semua lawan!",
@@ -40,7 +41,7 @@ const TIPS := {
 	"boss": "Kalahkan ayam raksasa dan pasukannya!",
 	"wave": "Habisi semua musuh di tiap gelombang.",
 }
-const MODE_NAMES := {"bowling": "BOWLING MANUSIA", "chickens": "TANGKAP AYAM", "balloon": "PECAH BALON", "bomb": "HUJAN BOM", "football": "SEPAK BOLA", "ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "koth_hill": "RAJA BUKIT", "koth_cars": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
+static var MODE_NAMES := {"bowling": "BOWLING MANUSIA", "chickens": "TANGKAP AYAM", "balloon": "PECAH BALON", "bomb": "HUJAN BOM", "football": "SEPAK BOLA", "ice": "LANTAI LICIN", "horse": "BALAP KUDA", "box": "KARDUS KABUR", "pvp": "PvP", "ffa": "FREE FOR ALL", "gravity": "GRAVITASI GILA", "dynamite": "PEGANG DINAMIT", "koth": "RAJA BUKIT", "koth_hill": "RAJA BUKIT", "koth_cars": "RAJA BUKIT", "wave": "LAWAN MUSUH", "race": "OBSTACLE RACE!", "survive": "BERTAHAN HIDUP", "boss": "BOSS AYAM RAKSASA"}
 const SAVE_PATH := "user://save.cfg"
 
 const MAX_ENEMIES := 7
@@ -72,6 +73,7 @@ var _wave := 0
 var _mode := "wave"
 var _course: Node3D
 var _mode_t := 0.0
+var _mr = null
 var _score := 0
 var _best := 0
 var _to_spawn: Array = []
@@ -132,6 +134,10 @@ var _box_total := 0
 
 
 func _ready() -> void:
+	Mods.init()
+	for mid in Mods.ORDER:
+		MODE_NAMES[mid] = Mods.DEFS[mid]["n"]
+		TIPS[mid] = Mods.DEFS[mid]["d"]
 	Engine.time_scale = 1.0
 	Store.load_all()
 	Store.apply_settings(get_viewport())
@@ -727,7 +733,7 @@ func _process(delta: float) -> void:
 			_begin_wave()
 		return
 
-	if ARENA.has(_mode):
+	if ARENA.has(_mode) or Mods.DEFS.has(_mode):
 		_arena_tick(delta)
 		return
 	var alive := get_tree().get_nodes_in_group("enemies").size()
@@ -1025,6 +1031,10 @@ func _start_game(mode: String = "pvp", bots: int = 4) -> void:
 	_to_spawn.clear()
 	for e in get_tree().get_nodes_in_group("enemies"):
 		e.queue_free()
+	if _mr != null:
+		_mr.stop()
+		_mr = null
+	Engine.time_scale = 1.0
 	Absurd.ice = false
 	Absurd.spd = 1.0
 	Absurd.grav = 1.0
@@ -1050,6 +1060,8 @@ func _start_game(mode: String = "pvp", bots: int = 4) -> void:
 		map = "pitch"
 	elif mode == "race":
 		map = "race"
+	elif Mods.DEFS.has(mode):
+		map = String(Mods.DEFS[mode].get("map", "plaza"))
 	elif Maps.HAS.has(mode):
 		map = String(Maps.HAS[mode])
 	_set_map(map)
@@ -1092,6 +1104,12 @@ func _next_wave() -> void:
 func _begin_wave() -> void:
 	_spawn_timer = 0.0
 	_to_spawn.clear()
+	if Mods.DEFS.has(_mode):
+		_player.position = Vector3.ZERO
+		_extra = ""
+		_mr = Mods.new()
+		_mr.start(self, Mods.DEFS[_mode])
+		return
 	match _mode:
 		"race":
 			_course = Course.new()
@@ -1344,6 +1362,9 @@ func _nearest(from: Node3D, list: Array) -> Node3D:
 func _arena_tick(delta: float) -> void:
 	_fx_tick(delta)
 	_hl_combo = maxi(_hl_combo, _player._combo)
+	if _mr != null and Mods.DEFS.has(_mode):
+		_mr.tick(delta)
+		return
 	if POWER_MODES.has(_mode):
 		_pu_tick(delta)
 		if net_role == "":

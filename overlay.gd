@@ -8,6 +8,7 @@ signal costume_done
 signal net_pressed
 
 const Store = preload("res://store.gd")
+const Mods = preload("res://mods.gd")
 
 # [id, nama, keterangan, pakai komputer?, aktif?]
 const LIST := [
@@ -61,11 +62,19 @@ var _rounds_row: HBoxContainer
 var _rounds_label: Label
 var _pending_bots := 4
 var _sel := 0
+var _list: Array = []
+var _filter := 0
+var _chips: Array = []
 var _bots := 4
 var _state := "menu"
 
 
 func _ready() -> void:
+	_list = LIST.duplicate()
+	Mods.init()
+	for id in Mods.ORDER:
+		var d: Dictionary = Mods.DEFS[id]
+		_list.append([id, d["n"], d["d"], false, true, int(d["c"])])
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg := ColorRect.new()
@@ -92,11 +101,27 @@ func _ready() -> void:
 
 	_missions = _label(20, Color(0.7, 1.0, 0.8))
 	box.add_child(_missions)
+	var chip_c := CenterContainer.new()
+	chip_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(chip_c)
+	var chip_row := HBoxContainer.new()
+	chip_row.add_theme_constant_override("separation", 5)
+	chip_c.add_child(chip_row)
+	var chip_names := ["KLASIK", "TUJUAN", "FISIKA", "LOMBA", "SENJATA", "SOSIAL", "TEMA"]
+	for ci in chip_names.size():
+		var cb := Button.new()
+		cb.text = chip_names[ci]
+		cb.custom_minimum_size = Vector2(88, 34)
+		cb.add_theme_font_size_override("font_size", 17)
+		_style_btn(cb, Color(0.3, 0.45, 0.75))
+		cb.pressed.connect(_set_filter.bind(ci, true))
+		chip_row.add_child(cb)
+		_chips.append(cb)
 	var gc := CenterContainer.new()
 	gc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(gc)
 	_scroll = ScrollContainer.new()
-	_scroll.custom_minimum_size = Vector2(640, 236)
+	_scroll.custom_minimum_size = Vector2(640, 200)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	gc.add_child(_scroll)
 	_grid = GridContainer.new()
@@ -105,20 +130,21 @@ func _ready() -> void:
 	_grid.add_theme_constant_override("v_separation", 8)
 	_scroll.add_child(_grid)
 	var group := ButtonGroup.new()
-	for i in LIST.size():
+	for i in _list.size():
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_group = group
-		b.text = String(LIST[i][1])
+		b.text = String(_list[i][1])
 		b.custom_minimum_size = Vector2(312, 54)
 		b.add_theme_font_size_override("font_size", 24)
-		b.disabled = not bool(LIST[i][4])
+		b.disabled = not bool(_list[i][4])
 		var pal := [Color(0.98, 0.7, 0.1), Color(0.2, 0.5, 0.95), Color(0.6, 0.3, 0.9), Color(0.2, 0.7, 0.3), Color(0.9, 0.25, 0.25)]
 		_style_btn(b, pal[i % pal.size()])
 		b.pressed.connect(_pick.bind(i))
 		_grid.add_child(b)
 		if i == 0:
 			b.button_pressed = true
+	_set_filter(0, false)
 
 	_desc = _label(26, Color(0.85, 0.9, 1.0))
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -223,14 +249,35 @@ func _label(size: int, col: Color) -> Label:
 	return l
 
 
+func _cat_of(i: int) -> int:
+	var e: Array = _list[i]
+	return int(e[5]) if e.size() > 5 else -1
+
+
+func _set_filter(f: int, pick_first: bool) -> void:
+	_filter = f
+	var first := -1
+	for i in _list.size():
+		var vis := _cat_of(i) == f - 1
+		(_grid.get_child(i) as Control).visible = vis
+		if vis and first < 0:
+			first = i
+	for ci in _chips.size():
+		(_chips[ci] as Button).modulate = Color(1, 1, 1) if ci == f else Color(0.7, 0.7, 0.8)
+	_scroll.scroll_vertical = 0
+	if pick_first and first >= 0:
+		(_grid.get_child(first) as Button).button_pressed = true
+		_pick(first)
+
+
 func _pick(i: int) -> void:
 	_sel = i
 	_refresh()
 
 
 func _refresh() -> void:
-	_desc.text = String(LIST[_sel][2])
-	_bots_row.visible = bool(LIST[_sel][3]) and _state == "menu"
+	_desc.text = String(_list[_sel][2])
+	_bots_row.visible = bool(_list[_sel][3]) and _state == "menu"
 	_bots_label.text = str(_bots)
 	_rounds_row.visible = _state == "menu"
 	_rounds_label.text = str(_rounds)
@@ -252,9 +299,10 @@ func _show_modes() -> void:
 	_box.visible = true
 	_set_layout(true)
 	_state = "menu"
-	for i in LIST.size():
-		if String(LIST[i][0]) == mode:
+	for i in _list.size():
+		if String(_list[i][0]) == mode:
 			_sel = i
+			_set_filter(_cat_of(i) + 1, false)
 			(_grid.get_child(i) as Button).button_pressed = true
 	_bots = bots
 	_rounds = _pending_rounds
@@ -333,7 +381,7 @@ func _on_pressed() -> void:
 	visible = false
 	if _state == "menu":
 		_title.add_theme_color_override("font_color", Color(0.95, 0.25, 0.2))
-		start_pressed.emit(String(LIST[_sel][0]), _bots, _rounds)
+		start_pressed.emit(String(_list[_sel][0]), _bots, _rounds)
 	else:
 		retry_pressed.emit()
 
