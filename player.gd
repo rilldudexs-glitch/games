@@ -211,6 +211,9 @@ var hp := MAX_HP
 var facing := Vector3(0, 0, 1)
 var _slide := Vector3.ZERO
 var _kv := Vector3.ZERO
+var _wr_t := 0.0
+var _wallrunning := false
+var _side_t := 0.0
 var _climb_t := -1.0
 var held_by: Node3D = null
 var _held_t := 0.0
@@ -474,6 +477,31 @@ func _apply_gravity(delta: float) -> void:
 		_grab_t -= delta
 		if _grab_t <= 0.0 or not is_instance_valid(grabbed):
 			_throw()
+	_side_t = maxf(_side_t - delta, 0.0)
+	_wallrunning = false
+	if _grounded:
+		_wr_t = 0.0
+	elif _attack_left <= 0.0 and _stun <= 0.0 and _wr_t < 1.1 and _side_t <= 0.0:
+		var wn := _wall_normal()
+		var d := _input_dir()
+		if wn != Vector3.ZERO and d.length() > 0.3:
+			var tang := d - wn * d.dot(wn)
+			if tang.length() > 0.6 and d.dot(wn) < 0.35:
+				tang = tang.normalized()
+				_wallrunning = true
+				_wr_t += delta
+				if _vy < 0.3:
+					_vy = lerpf(maxf(_vy, -1.0), 0.3, minf(1.0, 10.0 * delta))
+				position += tang * SPEED * Store.speed_mul() * delta
+				_clamp_arena()
+				facing = tang
+				_model.rotation.y = lerp_angle(_model.rotation.y, atan2(tang.x, tang.z), minf(1.0, 14.0 * delta))
+				var lean := signf(tang.cross(-wn).y) * 0.5
+				_model.rotation.z = lerpf(_model.rotation.z, lean, minf(1.0, 10.0 * delta))
+				if int(_wr_t * 8.0) != int((_wr_t - delta) * 8.0):
+					Fx.spark(get_parent(), global_position - wn * 0.4, Color(1.0, 0.9, 0.5), 4, 2.5)
+	if not _wallrunning and absf(_model.rotation.z) > 0.01 and _side_t <= 0.0:
+		_model.rotation.z = lerpf(_model.rotation.z, 0.0, minf(1.0, 12.0 * delta))
 	var g := GRAVITY * Absurd.grav
 	var floating := _attack_left > 0.0 and not _grounded and not bool(_attack_step.get("slam", false))
 	if floating:
@@ -569,11 +597,13 @@ func _process_move(delta: float) -> void:
 		position += _slide * delta
 		_clamp_arena()
 	if dir.length() > 0.05:
-		facing = dir.normalized()
+		if _side_t <= 0.0:
+			facing = dir.normalized()
 		if not Absurd.ice:
 			position += dir * SPEED * Store.speed_mul() * Absurd.spd * delta
 		_clamp_arena()
-		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(facing.x, facing.z), minf(1.0, 14.0 * delta))
+		if _side_t <= 0.0:
+			_model.rotation.y = lerp_angle(_model.rotation.y, atan2(facing.x, facing.z), minf(1.0, 14.0 * delta))
 		if _grounded:
 			Util.play(_anim, "Crouch_Idle" if riding else "Jog_Fwd")
 		else:
@@ -587,6 +617,9 @@ func _process_move(delta: float) -> void:
 
 # Pose melayang: pakai bagian akhir Jump_Start (kaki lurus), ditahan saat turun
 func _air_pose() -> void:
+	if _wallrunning:
+		Util.play(_anim, "Jog_Fwd")
+		return
 	if _anim.current_animation != "Jump_Start":
 		_anim.play("Jump_Start", 0.08, 1.4)
 		_anim.seek(0.45, true)
@@ -947,7 +980,35 @@ func _wall_normal() -> Vector3:
 
 # Lompat kedua di udara: salto ke depan (sambil bergerak) atau backflip (diam)
 func _salto() -> void:
-	var moving := _input_dir().length() > 0.2
+	var d := _input_dir()
+	var moving := d.length() > 0.2
+	if moving:
+		var tgt: Node3D = null
+		var bd := 14.0
+		for e in _targets():
+			if is_instance_valid(e):
+				var dd: float = e.global_position.distance_to(global_position)
+				if dd < bd:
+					bd = dd
+					tgt = e
+		if tgt != null:
+			var to: Vector3 = tgt.global_position - global_position
+			to.y = 0.0
+			to = to.normalized()
+			if absf(d.normalized().dot(to)) < 0.6:
+				# salto samping (side flip): badan menghadap musuh, berputar ke samping
+				var sgn := signf(d.dot(to.cross(Vector3.UP)))
+				facing = to
+				_model.rotation.y = atan2(to.x, to.z)
+				_side_t = 0.55
+				_kv = d.normalized() * 5.0
+				_air_pose()
+				var tw2 := _model.create_tween()
+				tw2.tween_property(_model, "rotation:z", TAU * sgn, 0.5).from(0.0)
+				tw2.tween_callback(func() -> void: _model.rotation.z = 0.0)
+				Fx.ring(get_parent(), global_position + Vector3(0, 0.6, 0), Color(1.0, 0.8, 0.5), 1.6)
+				Sfx.play(self, "swing", -8.0, 1.8)
+				return
 	var dir := -1.0 if moving else 1.0
 	if not moving:
 		_vy *= 1.12
