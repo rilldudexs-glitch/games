@@ -11,6 +11,7 @@ var round_text := ""
 var score := 0
 var banner := ""
 var banner_alpha := 0.0
+var banner_age := 1.0
 var flash := 0.0
 
 
@@ -60,7 +61,7 @@ func _draw() -> void:
 	if banner != "" and banner_alpha > 0.0:
 		var ln := banner.split("\n")
 		for i in ln.size():
-			draw_string(f2, Vector2(0, vp2.y * 0.34 + i * (76.0 if i == 0 else 56.0)), ln[i], HORIZONTAL_ALIGNMENT_CENTER, vp2.x, mini(72 if i == 0 else 44, int(vp2.x * 0.92 / (maxf(float(ln[i].length()), 1.0) * 0.52))), Color(1.0, 0.9, 0.7, banner_alpha))
+			draw_string(f2, Vector2(0, vp2.y * 0.34 + i * (76.0 if i == 0 else 56.0)), ln[i], HORIZONTAL_ALIGNMENT_CENTER, vp2.x, int(float(mini(72 if i == 0 else 44, int(vp2.x * 0.92 / (maxf(float(ln[i].length()), 1.0) * 0.52)))) * (1.0 + maxf(0.0, 0.25 - banner_age) * 1.6)), Color(1.0, 0.9, 0.7, banner_alpha))
 
 	# Layar berkedip merah saat terkena serangan
 	if flash > 0.0:

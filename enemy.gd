@@ -193,6 +193,11 @@ func _ready() -> void:
 	else:
 		_model = Util.make_character(genders.pick_random(), tint_override if tint_override.a > 0.0 else tints.pick_random())
 	_model.scale = Vector3(s, s, s)
+	if not puppet and is_inside_tree():
+		_model.scale = Vector3(s, s, s) * 0.05
+		var spt := create_tween()
+		spt.tween_property(_model, "scale", Vector3(s, s, s), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		Fx.ring(get_parent(), global_position + Vector3(0, 0.05, 0), Color(0.8, 0.75, 0.65), 1.8)
 	add_child(_model)
 	if kind == "bot":
 		Util.attach_hand(_model, Util.make_gauntlet(), "hand_r")
@@ -523,7 +528,14 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		_bar_fill.visible = false
 		Absurd.ragdoll(_model, 0.5, 1, 0.0, true)
 		killed.emit(self)
-		await get_tree().create_timer(1.5).timeout
+		await get_tree().create_timer(1.1).timeout
+		if not is_inside_tree():
+			return
+		var dtw := create_tween()
+		dtw.tween_property(_model, "scale", Vector3.ONE * 0.02, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		await dtw.finished
+		if is_inside_tree():
+			Fx.spark(get_parent(), global_position + Vector3(0, 0.5, 0), Color(0.9, 0.9, 0.95), 8, 3.0)
 		queue_free()
 		return
 

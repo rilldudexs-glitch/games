@@ -212,6 +212,9 @@ var facing := Vector3(0, 0, 1)
 var _slide := Vector3.ZERO
 var _kv := Vector3.ZERO
 var _wr_t := 0.0
+var _anim_lock := 0.0
+var _fall_v := 0.0
+var _t_idle := 0.0
 var _wallrunning := false
 var _side_t := 0.0
 var _climb_t := -1.0
@@ -517,6 +520,8 @@ func _apply_gravity(delta: float) -> void:
 		_start_climb(gy)
 		return
 	if position.y <= gy + (0.2 if _vy <= 0.0 else 0.0):
+		if not _grounded and _fall_v < -5.0:
+			_land_fx(_fall_v)
 		position.y = gy
 		_vy = 0.0
 		_grounded = true
@@ -524,6 +529,39 @@ func _apply_gravity(delta: float) -> void:
 		_last_ok = position
 	else:
 		_grounded = false
+		_fall_v = _vy
+
+
+# Pendaratan: badan gepeng sebentar lalu membal, debu keluar
+func _land_fx(v: float) -> void:
+	var k := clampf(-v / 18.0, 0.0, 1.0)
+	_anim_lock = 0.25
+	var sq := 1.0 - 0.22 * k
+	var tw := _model.create_tween()
+	tw.tween_property(_model, "scale", Vector3(2.0 - sq, sq, 2.0 - sq), 0.07)
+	tw.tween_property(_model, "scale", Vector3.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	Fx.spark(get_parent(), global_position + Vector3(0, 0.1, 0), Color(0.85, 0.8, 0.7), int(4 + 8 * k), 2.0 + 2.0 * k)
+	if k > 0.45:
+		Fx.ring(get_parent(), global_position + Vector3(0, 0.05, 0), Color(0.9, 0.85, 0.7), 1.2 + k)
+	Sfx.play(self, "roll", -12.0 + 4.0 * k, 0.6)
+
+
+# Miring ke depan saat lari, napas halus saat diam
+func _body_life(delta: float, moving: bool) -> void:
+	_anim_lock = maxf(_anim_lock - delta, 0.0)
+	if _anim_lock > 0.0 or _side_t > 0.0 or not _grounded or _attack_left > 0.0 or _climb_t >= 0.0 or _dodge_left > 0.0:
+		return
+	var lean := 0.14 if moving else 0.0
+	if Absurd.ice and moving:
+		lean = 0.22
+	_model.rotation.x = lerpf(_model.rotation.x, lean, minf(1.0, 9.0 * delta))
+	if moving:
+		_t_idle = 0.0
+		_model.scale = _model.scale.lerp(Vector3.ONE, minf(1.0, 10.0 * delta))
+	else:
+		_t_idle += delta
+		var b := sin(_t_idle * 2.4) * 0.012
+		_model.scale = Vector3(1.0 - b * 0.5, 1.0 + b, 1.0 - b * 0.5)
 
 
 # Memanjat tepi tinggi: tangan memegang tepi dulu (naik), baru kaki menyusul (maju ke atas)
@@ -613,6 +651,7 @@ func _process_move(delta: float) -> void:
 			Util.play(_anim, "Crouch_Idle" if riding else STYLE_IDLE[style_idx])
 		else:
 			_air_pose()
+	_body_life(delta, dir.length() > 0.05)
 
 
 # Pose melayang: pakai bagian akhir Jump_Start (kaki lurus), ditahan saat turun
@@ -1014,6 +1053,7 @@ func _salto() -> void:
 		_vy *= 1.12
 		_kv = -facing * 3.0
 	_air_pose()
+	_anim_lock = 0.6
 	var tw := _model.create_tween()
 	tw.tween_property(_model, "rotation:x", TAU * dir, 0.5).from(0.0)
 	tw.tween_callback(func() -> void: _model.rotation.x = 0.0)

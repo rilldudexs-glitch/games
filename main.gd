@@ -518,6 +518,8 @@ func _intro() -> void:
 	var end_look := Vector3.ZERO
 	while is_inside_tree() and not skip[0]:
 		await get_tree().process_frame
+		if not is_instance_valid(boss):
+			break
 		var t := float(Time.get_ticks_msec() - start) / 1000.0
 		if t >= A + B:
 			break
@@ -699,6 +701,7 @@ func _make_button(layer: CanvasLayer, offset: Vector2, radius: float, text: Stri
 
 
 func _process(delta: float) -> void:
+	_hud.banner_age += delta
 	if _pause_btn != null and not get_tree().paused:
 		_pause_btn.visible = _state == "play" and not _counting and net_role == ""
 	if _state == "menu":
@@ -830,6 +833,14 @@ func _on_style_changed(i: int) -> void:
 	Sfx.play(self, "boing", -6.0, 1.0 + 0.15 * float(i))
 
 
+func _fov_punch() -> void:
+	if _camera == null or get_tree().paused:
+		return
+	var tw := create_tween()
+	tw.tween_property(_camera, "fov", 55.0, 0.05)
+	tw.tween_property(_camera, "fov", 60.0, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
 func _on_hit_landed(kind: String, strong: bool) -> void:
 	var base := 6.0
 	match kind:
@@ -847,6 +858,7 @@ func _on_hit_landed(kind: String, strong: bool) -> void:
 	if strong:
 		_shake = maxf(_shake, 0.3)
 		_hit_stop(0.07)
+		_fov_punch()
 		# Teriak khas tiap gaya + gelombang kejut
 		var near: Vector3 = _player.global_position + _player.facing * 1.6 + Vector3(0, 0.1, 0)
 		Fx.ring(self, near, fx["col"], 2.4 if _player.style_idx != 4 else 4.0)
@@ -1200,6 +1212,7 @@ func _show_banner(text: String, secs: float) -> void:
 	_hud.banner = text
 	_banner_t = secs
 	_hud.banner_alpha = 1.0
+	_hud.banner_age = 0.0
 
 
 # Susunan musuh tiap gelombang; boss tiap kelipatan 4
