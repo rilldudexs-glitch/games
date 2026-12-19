@@ -176,6 +176,8 @@ var _bar_a := 0.0
 var _ring: MeshInstance3D
 var _hit_cd := 0.0
 var _static_rules: Array = []
+var _egg_lbl: Label3D
+var _last_sec := 99
 
 
 func start(m: Node, d: Dictionary) -> void:
@@ -213,6 +215,7 @@ func start(m: Node, d: Dictionary) -> void:
 		"king":
 			_crown = _make_orb(Color(1.0, 0.85, 0.1), 0.6)
 			_crown.position = Vector3(0, 1.2, -8)
+			_pillar(_crown, Color(1.0, 0.85, 0.1), 12.0)
 			_crown_on = false
 		"avoid":
 			if String(d.get("haz", "")) == "sweep":
@@ -357,6 +360,42 @@ func _make_orb(c: Color, r: float) -> MeshInstance3D:
 	return m
 
 
+func _pillar(parent: Node3D, c: Color, h: float = 16.0) -> void:
+	var m := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.3
+	cm.bottom_radius = 0.45
+	cm.height = h
+	m.mesh = cm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(c.r, c.g, c.b, 0.22)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_enabled = true
+	mat.emission = c
+	mat.emission_energy_multiplier = 0.9
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.material_override = mat
+	m.position.y = h * 0.5
+	parent.add_child(m)
+
+
+func _float(text: String, pos: Vector3, c: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 96
+	l.pixel_size = 0.012
+	l.modulate = c
+	l.outline_size = 24
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.position = pos
+	main.add_child(l)
+	var tw := l.create_tween()
+	tw.tween_property(l, "position:y", pos.y + 2.0, 0.8)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(l.queue_free)
+
+
 func _make_disc(rad: float, c: Color, alpha: float) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -387,6 +426,7 @@ func _spot(rmin: float, rmax: float) -> Vector3:
 func _make_zone(rad: float, c: Color = Color(1.0, 0.9, 0.2)) -> void:
 	_zone = _make_disc(rad, c, 0.45)
 	_zone.set_meta("rad", rad)
+	_pillar(_zone, c)
 
 
 func _move_zone() -> void:
@@ -403,6 +443,7 @@ func _new_item() -> void:
 	_item = _make_orb(c, 0.55)
 	var p := _spot(5.0, 18.0)
 	_item.position = Vector3(p.x, 0.9, p.z)
+	_pillar(_item, c, 12.0)
 	_carry = false
 
 
@@ -423,6 +464,15 @@ func _make_egg() -> void:
 	mi.position.y = 0.8
 	e.add_child(mi)
 	e.position = Vector3(0, 0, -4)
+	_pillar(e, c, 12.0)
+	_egg_lbl = Label3D.new()
+	_egg_lbl.font_size = 72
+	_egg_lbl.pixel_size = 0.012
+	_egg_lbl.outline_size = 20
+	_egg_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_egg_lbl.no_depth_test = true
+	_egg_lbl.position = Vector3(0, 2.4, 0)
+	e.add_child(_egg_lbl)
 	_root.add_child(e)
 	_egg = e
 
@@ -528,6 +578,7 @@ func _on_kill(e) -> void:
 		var b := float(def.get("bonus", 0.0))
 		if b > 0.0:
 			_t += b
+			_float("+%ds" % int(b), _player.global_position + Vector3(0, 2.8, 0), Color(0.5, 1.0, 0.6))
 	if "explode" in _static_rules and is_instance_valid(e):
 		var p: Vector3 = e.global_position
 		Fx.ring(main, p + Vector3(0, 0.5, 0), Color(1.0, 0.6, 0.2), 5.0)
@@ -636,6 +687,12 @@ func tick(delta: float) -> void:
 		return
 	_el += delta
 	_t -= delta
+	var sec := ceili(_t)
+	if sec <= 5 and sec > 0 and sec != _last_sec:
+		_last_sec = sec
+		Sfx.play(main, "bonk", -10.0, 1.8)
+	elif sec > 5:
+		_last_sec = 99
 	_tick_rules(delta)
 	_tick_haz(delta)
 	var obj := String(def["obj"])
@@ -670,10 +727,12 @@ func tick(delta: float) -> void:
 			for o in _orbs.duplicate():
 				var on: Node3D = o
 				on.rotation.y += delta * 3.0
+				on.position.y += sin(_el * 4.0 + on.position.x) * delta * 0.5
 				var near := Vector2(pp.x - on.position.x, pp.z - on.position.z).length() < 1.7
 				var hy := absf((pp.y + 1.0) - on.position.y) < (2.2 if air else 2.6)
 				if near and hy:
 					_cnt += 1.0
+					_float("+1", on.global_position + Vector3(0, 0.8, 0), Color(1.0, 0.9, 0.3))
 					Fx.spark(main, on.global_position, Color(1.0, 0.9, 0.3), 8, 4.0)
 					Sfx.play(main, "squeak", -6.0, randf_range(1.4, 1.9))
 					on.queue_free()
@@ -697,6 +756,8 @@ func tick(delta: float) -> void:
 		"protect":
 			if _egg != null and is_instance_valid(_egg):
 				ext = "  Telur %d%%  %ds" % [_egg.hp, maxi(ceili(_t), 0)]
+				_egg_lbl.text = "%d%%" % _egg.hp
+				_egg_lbl.modulate = Color(0.4, 1.0, 0.4).lerp(Color(1.0, 0.25, 0.2), 1.0 - float(_egg.hp) / 100.0)
 				if _egg.hp <= 0:
 					_lose("Inti hancur")
 					return
@@ -714,6 +775,7 @@ func tick(delta: float) -> void:
 					_item.position = pp + Vector3(0, 2.6, 0)
 					if Vector2(pp.x - _zone_pos.x, pp.z - _zone_pos.z).length() < 3.4:
 						_cnt += 1.0
+						_float("ANTAR!", _zone_pos + Vector3(0, 2.5, 0), Color(0.5, 1.0, 0.5))
 						Fx.confetti(main, _zone_pos + Vector3(0, 1.0, 0))
 						Sfx.play(main, "win", -8.0)
 						_zone_pos = _spot(14.0, 21.0)
