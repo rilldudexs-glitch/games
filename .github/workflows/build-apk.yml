@@ -1,5 +1,8 @@
 name: Build APK
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [main]
@@ -75,3 +78,12 @@ jobs:
           name: slashing-world-apk
           path: build/slashing-world.apk
           retention-days: 2
+          if-no-files-found: error
+
+      # APK juga dipasang di halaman Releases (tag "terbaru"), tidak memakai kuota artifact
+      - name: Publish ke Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete terbaru --yes --cleanup-tag || true
+          gh release create terbaru build/slashing-world.apk --title "Build terbaru" --notes "APK dari commit ${GITHUB_SHA::7}" --prerelease
