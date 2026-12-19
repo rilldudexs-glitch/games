@@ -74,3 +74,4 @@ jobs:
         with:
           name: slashing-world-apk
           path: build/slashing-world.apk
+          retention-days: 2
