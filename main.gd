@@ -518,8 +518,6 @@ func _intro() -> void:
 	var end_look := Vector3.ZERO
 	while is_inside_tree() and not skip[0]:
 		await get_tree().process_frame
-		if not is_instance_valid(boss):
-			break
 		var t := float(Time.get_ticks_msec() - start) / 1000.0
 		if t >= A + B:
 			break
@@ -604,6 +602,8 @@ func _boss_cine(boss) -> void:
 	var shook := false
 	while is_inside_tree() and not skip[0] and is_instance_valid(boss):
 		await get_tree().process_frame
+		if not is_instance_valid(boss):
+			break
 		var t := float(Time.get_ticks_msec() - start) / 1000.0
 		if t >= A + B:
 			break
