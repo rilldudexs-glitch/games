@@ -213,6 +213,11 @@ var _slide := Vector3.ZERO
 var _kv := Vector3.ZERO
 var _wr_t := 0.0
 var _anim_lock := 0.0
+var _dodge_tap := 0.0
+var _sliding := false
+var _slide_hit: Array = []
+var _tuck := 0.0
+var carrying := false
 var _fall_v := 0.0
 var _t_idle := 0.0
 var _wallrunning := false
@@ -458,6 +463,7 @@ func _throw() -> void:
 	grabbed = null
 	if e == null or not is_instance_valid(e):
 		return
+	Util.restart(_anim, "OverhandThrow", 1.8)
 	e.held_by = null
 	e.global_position = global_position + facing * 1.0 + Vector3(0.0, 2.0, 0.0)
 	e._air = true
@@ -549,6 +555,8 @@ func _land_fx(v: float) -> void:
 # Miring ke depan saat lari, napas halus saat diam
 func _body_life(delta: float, moving: bool) -> void:
 	_anim_lock = maxf(_anim_lock - delta, 0.0)
+	_dodge_tap = maxf(_dodge_tap - delta, 0.0)
+	_tuck = maxf(_tuck - delta, 0.0)
 	if _anim_lock > 0.0 or _side_t > 0.0 or not _grounded or _attack_left > 0.0 or _climb_t >= 0.0 or _dodge_left > 0.0:
 		return
 	var lean := 0.14 if moving else 0.0
@@ -643,7 +651,7 @@ func _process_move(delta: float) -> void:
 		if _side_t <= 0.0:
 			_model.rotation.y = lerp_angle(_model.rotation.y, atan2(facing.x, facing.z), minf(1.0, 14.0 * delta))
 		if _grounded:
-			Util.play(_anim, "Crouch_Idle" if riding else "Jog_Fwd")
+			Util.play(_anim, "Crouch_Idle" if riding else ("Walk_Carry" if carrying else "Jog_Fwd"))
 		else:
 			_air_pose()
 	else:
@@ -658,6 +666,9 @@ func _process_move(delta: float) -> void:
 func _air_pose() -> void:
 	if _wallrunning:
 		Util.play(_anim, "Jog_Fwd")
+		return
+	if _tuck > 0.0 or _jumps_left <= 0:
+		Util.play(_anim, "NinjaJump_Idle", 0.08)
 		return
 	if _anim.current_animation != "Jump_Start":
 		_anim.play("Jump_Start", 0.08, 1.4)
@@ -955,8 +966,15 @@ func _process_launch(delta: float) -> void:
 # ---------------------------------------------------------------- dodge
 
 func dodge() -> void:
-	if _dead or _stun > 0.0 or _dodge_cd > 0.0 or _dodge_left > 0.0:
+	if _dead or _stun > 0.0:
 		return
+	# Ketuk DODGE dua kali cepat = SLIDE (menyapu lantai, menjatuhkan musuh)
+	if _dodge_tap > 0.0 and not _sliding and _grounded and _climb_t < 0.0 and _input_dir().length() > 0.2:
+		_start_slide()
+		return
+	if _dodge_cd > 0.0 or _dodge_left > 0.0:
+		return
+	_dodge_tap = 0.55
 	_cancel_actions()
 	var d := _input_dir()
 	if d.length() < 0.2:
@@ -970,8 +988,51 @@ func dodge() -> void:
 	Sfx.play(self, "roll", -4.0)
 
 
+func _start_slide() -> void:
+	_cancel_actions()
+	var d := _input_dir()
+	_face(d)
+	_dodge_dir = facing
+	_sliding = true
+	_slide_hit.clear()
+	_dodge_left = 0.85
+	_dodge_cd = 1.0
+	_dodge_tap = 0.0
+	Util.restart(_anim, "Slide_Start", 1.6)
+	Fx.ring(get_parent(), global_position + Vector3(0, 0.1, 0), Color(0.9, 0.85, 0.7), 1.6)
+	Sfx.play(self, "roll", -2.0, 0.7)
+
+
+func _process_slide(delta: float) -> void:
+	var k := 1.0 - _dodge_left / 0.85
+	var spd := lerpf(15.0, 5.0, k)
+	position += _dodge_dir * spd * delta
+	_clamp_arena()
+	_model.rotation.x = lerpf(_model.rotation.x, 0.0, minf(1.0, 12.0 * delta))
+	if k > 0.35 and _anim.current_animation == "Slide_Start":
+		Util.play(_anim, "Slide", 0.1)
+	if k > 0.8 and _anim.current_animation != "Slide_Exit":
+		Util.restart(_anim, "Slide_Exit", 1.3)
+	if int(k * 30.0) % 4 == 0:
+		Fx.spark(get_parent(), global_position + Vector3(0, 0.1, 0), Color(0.85, 0.8, 0.7), 2, 1.5)
+	for e in _targets():
+		if not is_instance_valid(e) or e in _slide_hit or e._dead:
+			continue
+		if e.global_position.distance_to(global_position) < 1.5:
+			_slide_hit.append(e)
+			e.take_damage(int(16 * DMG_MUL), global_position, 5.0, false)
+			Sfx.play(self, "bonk", -4.0, 1.2)
+			Fx.spark(get_parent(), e.global_position + Vector3(0, 0.4, 0), Color(1.0, 0.8, 0.4), 8, 4.0)
+	if _dodge_left <= 0.0:
+		_sliding = false
+		_dodge_left = 0.0
+
+
 func _process_dodge(delta: float) -> void:
 	_dodge_left -= delta
+	if _sliding:
+		_process_slide(delta)
+		return
 	position += _dodge_dir * DODGE_SPEED * delta
 	_clamp_arena()
 	if _dodge_left <= 0.0:
@@ -1052,6 +1113,7 @@ func _salto() -> void:
 	if not moving:
 		_vy *= 1.12
 		_kv = -facing * 3.0
+	_tuck = 0.6
 	_air_pose()
 	_anim_lock = 0.6
 	var tw := _model.create_tween()
@@ -1067,6 +1129,7 @@ func _wall_jump(n: Vector3) -> void:
 	_vy = JUMP_SPEED * 1.1 * Absurd.jump
 	_jumps_left = 1
 	facing = n
+	_tuck = 0.5
 	var tw := _model.create_tween()
 	tw.tween_property(_model, "rotation:y", atan2(n.x, n.z) + TAU, 0.45).from(atan2(-n.x, -n.z))
 	_air_pose()

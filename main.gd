@@ -46,8 +46,8 @@ const SAVE_PATH := "user://save.cfg"
 
 const MAX_ENEMIES := 7
 const SPAWN_RADIUS := 12.0
-const CAM_DIST := 6.0
-const CAM_HEIGHT := 1.5
+const CAM_DIST := 4.8
+const CAM_HEIGHT := 1.6
 const LOOK_SENS := 0.005
 const PITCH_MIN := 0.12
 const PITCH_MAX := 1.2
@@ -1227,7 +1227,7 @@ func _wave_kinds(w: int) -> Array:
 		elif w >= 1 and r > 0.78:
 			kind = "chicken"
 		elif w >= 3 and r > 0.7:
-			kind = "warrior"
+			kind = "warrior" if randf() < 0.5 else "shield"
 		elif w >= 2 and r > 0.65:
 			kind = "thrower"
 		elif w >= 2 and r > 0.45:

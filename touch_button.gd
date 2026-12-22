@@ -40,9 +40,10 @@ func _input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	var c := center()
-	var alpha := 0.55 if _finger != -1 else 0.28
+	var alpha := 0.7 if _finger != -1 else 0.45
 	draw_circle(c, btn_radius, Color(btn_color.r, btn_color.g, btn_color.b, alpha))
-	draw_arc(c, btn_radius, 0.0, TAU, 32, Color(1, 1, 1, 0.6), 3.0)
+	draw_arc(c, btn_radius, 0.0, TAU, 32, Color(1, 1, 1, 0.85), 3.0)
 	var font := get_theme_default_font()
-	var fs := int(btn_radius * 0.38)
-	draw_string(font, c + Vector2(-btn_radius, fs * 0.35), btn_label, HORIZONTAL_ALIGNMENT_CENTER, btn_radius * 2.0, fs, Color(1, 1, 1, 0.9))
+	var fs := int(btn_radius * 0.42)
+	draw_string_outline(font, c + Vector2(-btn_radius, fs * 0.35), btn_label, HORIZONTAL_ALIGNMENT_CENTER, btn_radius * 2.0, fs, 5, Color(0, 0, 0, 0.85))
+	draw_string(font, c + Vector2(-btn_radius, fs * 0.35), btn_label, HORIZONTAL_ALIGNMENT_CENTER, btn_radius * 2.0, fs, Color(1, 1, 1, 1.0))

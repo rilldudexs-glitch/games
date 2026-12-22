@@ -39,6 +39,12 @@ const KINDS := {
 		"attack": "OverhandThrow", "attack_time": 0.9, "idle": "Idle", "walk": "Walk",
 		"walk_speed": 1.2, "sword": false, "range": 11.0, "cooldown": 2.6, "ranged": true,
 	},
+	"shield": {
+		"genders": ["male"], "tints": [Color(0.5, 0.6, 0.75)],
+		"hp": 95, "speed": 3.0, "damage": 14, "scale": 1.1, "armor": true,
+		"attack": "Shield_Dash", "attack_time": 0.9, "idle": "Idle_Shield", "walk": "Walk",
+		"walk_speed": 1.1, "sword": false, "range": 2.4, "cooldown": 1.7, "ranged": false,
+	},
 	"chicken": {
 		"genders": ["male", "female"], "tints": [Color(0.85, 0.75, 0.5)], "prop": "chicken",
 		"hp": 15, "speed": 6.0, "damage": 5, "scale": 0.85, "armor": false,
@@ -144,7 +150,7 @@ func _ready() -> void:
 	elif ev == "mini" and kind != "boss":
 		s *= 0.6
 	_base_scale = s
-	_bar_y = 2.1 * s + (0.3 if kind == "boss" else 0.0)
+	_bar_y = 1.95 * s + (0.3 if kind == "boss" else 0.0)
 	if kind == "boss":
 		_bar_y = 1.35 * s
 		body_r = 1.2
@@ -156,7 +162,7 @@ func _ready() -> void:
 	_cooldown_time = float(cfg["cooldown"])
 	_ranged = bool(cfg["ranged"])
 	_walk_speed = float(cfg["walk_speed"])
-	_bar_w = 1.2 * s
+	_bar_w = 0.85 * s
 	_idle_anim = String(cfg["idle"])
 	var _fs := -1
 	if kind == "bot":
@@ -235,9 +241,24 @@ func _ready() -> void:
 	_bar_fill = _make_quad(Color(0.9, 0.25, 0.25), 1)
 
 
+# Musuh saling menjauh supaya tidak menumpuk jadi satu gumpalan
+func _separate(delta: float) -> void:
+	if _air or _stun > 0.0 or held_by != null:
+		return
+	for o in get_tree().get_nodes_in_group("enemies"):
+		if o == self or not is_instance_valid(o) or o._dead:
+			continue
+		var d: Vector3 = position - o.position
+		d.y = 0.0
+		var l := d.length()
+		var min_d := 0.95 * maxf(scale.x, 1.0)
+		if l < min_d and l > 0.01:
+			position += d / l * (min_d - l) * 4.0 * delta
+
+
 func _make_quad(color: Color, prio: int) -> MeshInstance3D:
 	var mesh := QuadMesh.new()
-	mesh.size = Vector2(_bar_w, 0.14)
+	mesh.size = Vector2(_bar_w + (0.04 if prio == 0 else 0.0), 0.11 if prio == 0 else 0.07)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -351,6 +372,8 @@ func _process(delta: float) -> void:
 	if disguise != null:
 		_disguise_tick(delta)
 		return
+
+	_separate(delta)
 
 	# Di udara: melayang tak berdaya
 	if _air:
@@ -527,6 +550,9 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 		_bar_bg.visible = false
 		_bar_fill.visible = false
 		Absurd.ragdoll(_model, 0.5, 1, 0.0, true)
+		var dd := global_position - source
+		dd.y = 0.0
+		_fly += (dd.normalized() if dd.length() > 0.01 else Vector3.ZERO) * 7.0 + Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)) * 3.5
 		killed.emit(self)
 		await get_tree().create_timer(1.1).timeout
 		if not is_inside_tree():
@@ -548,7 +574,7 @@ func take_damage(amount: int, source: Vector3 = Vector3.ZERO, kb: float = 0.6, l
 			Util.restart(_anim, _ko_anim)
 		else:
 			_stun = maxf(0.35, _lie - 0.3)
-			Util.restart(_anim, _hit_anim)
+			Util.restart(_anim, ([_hit_anim, "Hit_Head"].pick_random() if _hit_anim == "Hit_Chest" else _hit_anim))
 
 
 # Gepeng-lalu-membal saat kena pukul
@@ -569,15 +595,16 @@ func _word(strong: bool, txt: String = "") -> void:
 		return
 	var label := Label3D.new()
 	label.text = txt if txt != "" else String(WORDS.pick_random())
-	label.font_size = 140 if strong else 96
-	label.pixel_size = 0.01
+	label.font_size = 88 if strong else 60
+	label.pixel_size = 0.0075
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.modulate = Color.from_hsv(randf(), 0.85, 1.0)
-	label.outline_size = 24
+	label.outline_size = 16
 	label.outline_modulate = Color(0, 0, 0)
+	label.modulate.a = 0.95
 	parent.add_child(label)
-	label.global_position = global_position + Vector3(randf_range(-0.6, 0.6), _bar_y + 0.3, 0.0)
+	label.global_position = global_position + Vector3(randf_range(-0.6, 0.6), _bar_y + 0.4, 0.0)
 	label.rotation.z = randf_range(-0.4, 0.4)
 	var tw := label.create_tween()
 	tw.tween_property(label, "position:y", label.position.y + 1.4, 0.7)

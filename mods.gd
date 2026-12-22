@@ -46,7 +46,7 @@ static func init() -> void:
 	_a("x16", "SANDERA WAKTU", "Waktu hanya 25 detik, tiap kill +4 detik. Kalahkan 20!", 0, "kill", {"goal": 20, "t": 25, "foe": ["minion", "runner"], "cap": 5, "bonus": 4.0})
 	_a("x17", "PEMANEN", "Jaga benih sampai tumbuh 55 detik dari serbuan ayam!", 0, "protect", {"t": 55, "foe": ["chicken"], "cap": 7, "map": "farm", "egg": Color(0.4, 0.9, 0.3)})
 	_a("x18", "PENJINAK BOM", "Kumpulkan 10 kunci sambil bom berjatuhan!", 0, "collect", {"goal": 10, "t": 70, "haz": "bomb", "map": "bunker", "item": Color(0.3, 0.8, 1.0)})
-	_a("x19", "PENJAGA GERBANG", "Lindungi gerbang (inti) selama 50 detik!", 0, "protect", {"t": 50, "foe": ["warrior", "runner"], "cap": 5, "egg": Color(0.5, 0.6, 1.0), "map": "colosseum"})
+	_a("x19", "PENJAGA GERBANG", "Lindungi gerbang (inti) selama 50 detik!", 0, "protect", {"t": 50, "foe": ["shield", "runner"], "cap": 5, "egg": Color(0.5, 0.6, 1.0), "map": "colosseum"})
 	_a("x20", "PEMBOBOL", "Hancurkan 25 peti secepat mungkin dalam 50 detik!", 0, "kill", {"goal": 25, "t": 50, "foe": ["box"], "cap": 9, "still": ["box"], "noatk": true, "hpm": 0.5})
 	# ---- FISIKA (21-40)
 	_a("x21", "KARET", "Semua orang mental seperti bola. Kalahkan 15 musuh!", 1, "kill", {"goal": 15, "t": 100, "foe": ["minion", "runner"], "cap": 6, "rules": ["bigjump", "lowgrav"]})
@@ -88,7 +88,7 @@ static func init() -> void:
 	# ---- SENJATA (56-70)
 	_a("x56", "TONGKAT PEMUKUL", "Hanya tinju. Pukul 15 musuh sampai terlempar!", 3, "kill", {"goal": 15, "t": 90, "foe": ["minion", "runner"], "cap": 5, "style": 1})
 	_a("x57", "SAPU TERBANG", "Kungfu dengan gravitasi rendah. Kalahkan 15!", 3, "kill", {"goal": 15, "t": 90, "foe": ["runner", "minion"], "cap": 5, "style": 3, "rules": ["lowgrav"]})
-	_a("x58", "JARING", "Sumo dorong. Habisi 14 musuh besar!", 3, "kill", {"goal": 14, "t": 90, "foe": ["warrior", "minion"], "cap": 5, "style": 4})
+	_a("x58", "JARING", "Sumo dorong. Habisi 14 musuh besar!", 3, "kill", {"goal": 14, "t": 90, "foe": ["shield", "minion"], "cap": 5, "style": 4})
 	_a("x59", "PALU RAKSASA", "Kamu raksasa bergaya sumo. Kalahkan 18!", 3, "kill", {"goal": 18, "t": 90, "foe": ["minion", "bot"], "cap": 6, "style": 4, "rules": ["huge"]})
 	_a("x60", "TALI", "Tembak saja! Kalahkan 16 musuh dari jauh.", 3, "kill", {"goal": 16, "t": 100, "foe": ["minion", "runner"], "cap": 5, "style": 2})
 	_a("x61", "BOOMERANG", "Tembak dan ledakkan. Kalahkan 18 musuh!", 3, "kill", {"goal": 18, "t": 100, "foe": ["minion", "runner"], "cap": 6, "style": 2, "rules": ["explode"]})
@@ -107,7 +107,7 @@ static func init() -> void:
 	_a("x73", "PASANGAN TERIKAT", "Antar 5 paket dengan layar licin.", 4, "deliver", {"t": 120, "goal": 5, "rules": ["ice"], "foe": ["minion"], "cap": 3, "item": Color(1.0, 0.5, 0.5), "map": "arctic"})
 	_a("x74", "TUKAR GAYA", "Gaya berubah tiap 9 detik dan posisi tertukar. 14 musuh!", 4, "kill", {"goal": 14, "t": 100, "foe": ["bot", "runner"], "cap": 5, "rules": ["rndstyle", "swap"]})
 	_a("x75", "BOS BERGILIR", "Lawan 3 boss ayam satu per satu.", 4, "kill", {"goal": 3, "t": 150, "foe": ["boss"], "cap": 1, "hpm": 0.6, "map": "barn"})
-	_a("x76", "KAPTEN", "Lindungi kapten (inti) di kolosium 60 detik!", 4, "protect", {"t": 60, "foe": ["warrior", "bot"], "cap": 5, "egg": Color(1.0, 0.8, 0.2), "map": "colosseum"})
+	_a("x76", "KAPTEN", "Lindungi kapten (inti) di kolosium 60 detik!", 4, "protect", {"t": 60, "foe": ["shield", "bot"], "cap": 5, "egg": Color(1.0, 0.8, 0.2), "map": "colosseum"})
 	_a("x77", "DUEL KEHORMATAN", "Bot menantang satu per satu. Kalahkan 10 duelis!", 4, "kill", {"goal": 10, "t": 120, "foe": ["bot"], "cap": 1, "map": "colosseum"})
 	_a("x78", "ARENA PANGGUNG", "Penonton melempar bola, bertahan 40 detik!", 4, "avoid", {"t": 40, "haz": "balls", "rules": ["fast"], "map": "carnival"})
 	_a("x79", "JURI", "Gaya acak. Habisi 20 musuh secepat mungkin dalam 70 detik!", 4, "kill", {"goal": 20, "t": 70, "foe": ["minion", "runner", "warrior"], "cap": 7, "rules": ["rndstyle"]})
@@ -129,7 +129,7 @@ static func init() -> void:
 	_a("x94", "DUNIA HANTU", "Gelap dan hantu berlari. Bertahan 40 detik!", 5, "survive", {"t": 40, "foe": ["runner"], "cap": 6, "rules": ["dark"], "tint": Color(0.9, 0.95, 1.0), "map": "camp"})
 	_a("x95", "DUNIA PASAR", "Antar 6 barang di pasar kota!", 5, "deliver", {"t": 120, "goal": 6, "foe": ["minion"], "cap": 3, "item": Color(0.9, 0.6, 0.3), "map": "city"})
 	_a("x96", "DUNIA SIRKUS", "Api dan bola di sirkus. Hindari 50 detik!", 5, "avoid", {"t": 50, "haz": "fire", "rules": ["wind"], "map": "carnival"})
-	_a("x97", "DUNIA ZAMAN BATU", "Sumo gaya batu. Kalahkan 14 musuh besar!", 5, "kill", {"goal": 14, "t": 100, "foe": ["warrior", "minion"], "cap": 5, "style": 4, "map": "desert", "tint": Color(0.6, 0.5, 0.4)})
+	_a("x97", "DUNIA ZAMAN BATU", "Sumo gaya batu. Kalahkan 14 musuh besar!", 5, "kill", {"goal": 14, "t": 100, "foe": ["shield", "minion"], "cap": 5, "style": 4, "map": "desert", "tint": Color(0.6, 0.5, 0.4)})
 	_a("x98", "DUNIA LUAR ANGKASA", "Gravitasi sangat rendah. Kumpulkan 12 bintang!", 5, "collect", {"goal": 12, "t": 60, "rules": ["lowgrav", "slowmo"], "item": Color(1.0, 0.9, 0.3), "air": true, "map": "bunker"})
 	_a("x99", "DUNIA BAWAH LAUT", "Gerak lambat dan gelembung. Kalahkan 14!", 5, "kill", {"goal": 14, "t": 100, "foe": ["minion", "runner"], "cap": 5, "rules": ["slow", "lowgrav"], "map": "harbor", "tint": Color(0.5, 0.8, 0.9)})
 	_a("x100", "DUNIA KACAU", "Semua aturan acak tiap 20 detik. Bertahan 70 detik!", 5, "survive", {"t": 70, "foe": ["minion", "runner", "warrior", "bot"], "cap": 6, "rules": ["chaos", "rndstyle"]})
@@ -811,6 +811,7 @@ func tick(delta: float) -> void:
 				_win()
 				return
 	_last_hp = _player.hp
+	_player.carrying = _carry
 	main._extra = ext
 	if _t <= 0.0 and obj in ["kill", "collect", "hold", "deliver", "king"]:
 		_lose("Waktu habis")
@@ -833,6 +834,7 @@ func _lose(info: String) -> void:
 
 
 func _cleanup() -> void:
+	_player.carrying = false
 	_clear_rules()
 	for e in main.get_tree().get_nodes_in_group("enemies"):
 		if is_instance_valid(e):
@@ -841,6 +843,8 @@ func _cleanup() -> void:
 
 func stop() -> void:
 	_done = true
+	if is_instance_valid(_player):
+		_player.carrying = false
 	_clear_rules()
 
 

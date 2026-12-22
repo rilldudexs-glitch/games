@@ -249,6 +249,18 @@ func _label(size: int, col: Color) -> Label:
 	return l
 
 
+# Latar yang memenuhi layar HP lebar (gambar tengah tetap tajam, sisi diisi salinan melar)
+func _wide_bg(parent: Control, path: String) -> void:
+	var w := TextureRect.new()
+	w.texture = load(path)
+	w.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	w.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	w.stretch_mode = TextureRect.STRETCH_SCALE
+	w.modulate = Color(0.85, 0.85, 0.9)
+	w.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(w)
+
+
 func _cat_of(i: int) -> int:
 	var e: Array = _list[i]
 	return int(e[5]) if e.size() > 5 else -1
@@ -541,6 +553,7 @@ func _build_home() -> void:
 	stage.offset_right = 640
 	stage.offset_top = -360
 	stage.offset_bottom = 360
+	_wide_bg(_home, "res://assets/ui/menu_clean.jpg")
 	_home.add_child(stage)
 	var tr := TextureRect.new()
 	tr.texture = load("res://assets/ui/menu_bg.jpg")
@@ -715,6 +728,7 @@ func _build_mbg() -> void:
 	stage.offset_top = -360
 	stage.offset_bottom = 360
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wide_bg(_mbg, "res://assets/ui/menu_clean.jpg")
 	_mbg.add_child(stage)
 	var tr := TextureRect.new()
 	tr.texture = load("res://assets/ui/menu_clean.jpg")
