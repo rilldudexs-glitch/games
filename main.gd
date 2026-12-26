@@ -6,6 +6,8 @@ const REACH := 2.4
 const STICK_RADIUS := 110.0
 const BOUND := 22.0
 const RESPAWN := 8.0
+const LOOK_SPEED := 0.006  # radian per piksel geser
+const TAP_SLOP := 20.0  # geser lebih dari ini = putar kamera, bukan ketuk
 # [jenis hitungan, jumlah, teks]
 const QUESTS := [
 	["kayu", 3, "Kumpulkan kayu"],
@@ -30,6 +32,10 @@ var info: Label
 var toast: Label
 var knob: Panel
 var base: Panel
+var yaw := 0.0
+var pitch := -0.4
+var zoom := 9.0
+var fingers := {}  # jari kamera: index -> {pos, moved}
 
 func _ready() -> void:
 	_world()
@@ -50,9 +56,8 @@ func _ready() -> void:
 		_spawn("slime", p)
 	camera = Camera3D.new()
 	add_child(camera)
-	camera.rotation_degrees.x = -45
 	_hud()
-	_say("Dekati Pandai Besi, lalu ketuk sisi kanan layar.")
+	_say("Dekati Pandai Besi, ketuk kanan = aksi, geser = putar kamera.")
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -149,27 +154,57 @@ func _hud() -> void:
 func _say(text: String) -> void:
 	toast.text = text
 
+# Kiri = stik jalan. Jari lain: geser = putar kamera, cubit = zoom, ketuk = aksi.
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if event.position.x > get_viewport().get_visible_rect().size.x / 2:
-				act()
-			elif stick_id == -1:
+			if stick_id == -1 and event.position.x < get_viewport().get_visible_rect().size.x / 2:
 				stick_id = event.index
 				stick_origin = event.position
 				base.position = stick_origin - base.size / 2
 				knob.position = stick_origin - knob.size / 2
 				base.show()
 				knob.show()
+			else:
+				fingers[event.index] = {"pos": event.position, "moved": 0.0}
 		elif event.index == stick_id:
 			stick_id = -1
 			stick = Vector2.ZERO
 			base.hide()
 			knob.hide()
-	elif event is InputEventScreenDrag and event.index == stick_id:
-		var d: Vector2 = (event.position - stick_origin).limit_length(STICK_RADIUS)
-		stick = d / STICK_RADIUS
-		knob.position = stick_origin + d - knob.size / 2
+		elif fingers.has(event.index):
+			if fingers[event.index].moved < TAP_SLOP and not event.canceled:
+				act()
+			fingers.erase(event.index)
+	elif event is InputEventScreenDrag:
+		if event.index == stick_id:
+			var d: Vector2 = (event.position - stick_origin).limit_length(STICK_RADIUS)
+			stick = d / STICK_RADIUS
+			knob.position = stick_origin + d - knob.size / 2
+		elif fingers.has(event.index):
+			_look(event.index, event.position)
+
+func _look(id: int, pos: Vector2) -> void:
+	var f: Dictionary = fingers[id]
+	var d: Vector2 = pos - f.pos
+	f.moved += d.length()
+	if fingers.size() == 1:
+		yaw -= d.x * LOOK_SPEED
+		pitch = clampf(pitch - d.y * LOOK_SPEED, -1.3, -0.08)
+	else:
+		for other in fingers:
+			if other != id:
+				var o: Vector2 = fingers[other].pos
+				zoom = clampf(zoom * o.distance_to(f.pos) / maxf(o.distance_to(pos), 1.0), 4.0, 18.0)
+				fingers[other].moved = TAP_SLOP
+				f.moved = maxf(f.moved, TAP_SLOP)
+				break
+	f.pos = pos
+
+func _camera() -> void:
+	var head := player.position + Vector3(0, 2, 0)
+	camera.position = head + Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3(0, 0, zoom)
+	camera.rotation = Vector3(pitch, yaw, 0)
 
 # Satu tombol: ngobrol kalau dekat NPC, selain itu pukul target terdekat.
 func act() -> void:
@@ -232,7 +267,8 @@ func _blocked(pos: Vector3) -> bool:
 
 func _process(delta: float) -> void:
 	cooldown -= delta
-	var move := Vector3(stick.x, 0, stick.y) * SPEED * delta
+	var dir := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw)
+	var move := dir * SPEED * delta
 	# per sumbu supaya bisa meluncur di samping rintangan
 	for step in [Vector3(move.x, 0, 0), Vector3(0, 0, move.z)]:
 		var next: Vector3 = (player.position + step).clamp(Vector3(-BOUND, 0, -BOUND), Vector3(BOUND, 0, BOUND))
@@ -240,7 +276,7 @@ func _process(delta: float) -> void:
 			player.position = next
 	var limbs: Array[Node3D] = player.get_meta("limbs")
 	if stick.length() > 0.1:
-		player.rotation.y = atan2(stick.x, stick.y)
+		player.rotation.y = atan2(dir.x, dir.z)
 		walk += delta * 10.0
 	var swing := sin(walk) * 0.7 if stick.length() > 0.1 else 0.0
 	limbs[0].rotation.x = swing
@@ -272,7 +308,7 @@ func _process(delta: float) -> void:
 				player.position = Vector3.ZERO
 				_say("Kamu pingsan. Kembali ke desa.")
 
-	camera.position = player.position + Vector3(0, 10, 10)
+	_camera()
 	var task := "Semua quest selesai"
 	if quest < QUESTS.size():
 		var q: Array = QUESTS[quest]

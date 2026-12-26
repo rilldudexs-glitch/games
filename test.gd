@@ -12,6 +12,18 @@ func _init() -> void:
 	var game: Node3D = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
+	_touch(game, true, 900)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = Vector2(1000, 300)
+	game._input(drag)
+	_touch(game, false, 1000)
+	_check(game.yaw < 0.0 and not game.accepted, "geser memutar kamera, bukan aksi")
+	game.player.position = game.npc.position + Vector3(0, 0, 1.2)
+	_touch(game, true, 900)
+	_touch(game, false, 900)
+	_check(game.accepted, "ketuk = aksi")
+	game.accepted = false
 	for i in game.QUESTS.size():
 		var q: Array = game.QUESTS[i]
 		_hit(game, game.npc.position)
@@ -26,6 +38,13 @@ func _init() -> void:
 		_check(game.quest == i + 1, "quest %d selesai" % i)
 	print("TEST GAGAL" if failed else "TEST OK")
 	quit(1 if failed else 0)
+
+func _touch(game: Node3D, down: bool, x: float) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = 1
+	e.pressed = down
+	e.position = Vector2(x, 300)
+	game._input(e)
 
 func _hit(game: Node3D, pos: Vector3) -> void:
 	game.player.position = pos + Vector3(0, 0, 1.2)
