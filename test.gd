@@ -29,6 +29,8 @@ func _init() -> void:
 	_check(game.accepted, "tombol aksi bekerja")
 	game.accepted = false
 
+	game.player.position = game.ANVIL + Vector3(0, 0, 1.3)
+	_check(game.context() == "Tempa", "dekat landasan = Tempa")
 	var rock := _target(game, "batu")
 	_go(game, rock.node.position)
 	_check(rock.hp == 3 and game.player.tool.name == "beliung", "angkat beliung dulu")

@@ -416,7 +416,8 @@ func _nearest() -> Dictionary:
 
 # Apa yang akan dilakukan tombol aksi sekarang.
 func context() -> String:
-	if _near(npc.position):
+	# landasan dekat dengan Master Brom: yang lebih dekat yang menang
+	if _near(npc.position) and player.position.distance_to(npc.position) <= player.position.distance_to(ANVIL):
 		return "Bicara"
 	var t := _nearest()
 	if not t.is_empty():
