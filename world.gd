@@ -25,6 +25,8 @@ static func build(root: Node3D, bound: float) -> Array:
 	_box(root, Vector3(14, 0.03, 9), Vector3(0, 0.022, -18), Color(0.3, 0.42, 0.25))
 	_box(root, Vector3(9, 0.025, 18), Vector3(11, 0.012, 0), Color(0.55, 0.52, 0.48))
 
+	_cave_gate(root, solids)
+	_cave(root, Vector3(200, 0, 0))
 	_forge(root, solids)
 	_house(root, solids, Vector3(-6, 0, 10), Color(0.92, 0.85, 0.68), Color(0.7, 0.22, 0.18))
 	_house(root, solids, Vector3(6, 0, 10), Color(0.8, 0.86, 0.9), Color(0.2, 0.35, 0.65))
@@ -62,6 +64,39 @@ static func build(root: Node3D, bound: float) -> Array:
 		else:
 			_box(root, Vector3(0.12, 0.35, 0.12), p + Vector3(0, 0.17, 0), Color(0.25, 0.55, 0.2))
 	return solids
+
+# pintu gua di ujung tambang timur
+static func _cave_gate(root: Node3D, solids: Array) -> void:
+	var rock := Color(0.3, 0.27, 0.3)
+	for z in [-2.4, 2.4]:
+		_box(root, Vector3(3, 4.5, 2), Vector3(20, 2.25, z), rock)
+		solids.append([Vector3(20, 0, z), 1.8])
+	_box(root, Vector3(3.2, 1.4, 6.8), Vector3(20, 5.1, 0), rock.darkened(0.15))
+	_box(root, Vector3(0.2, 4.4, 2.8), Vector3(20.6, 2.2, 0), Color(0.04, 0.03, 0.05), true)
+	var label := Label3D.new()
+	label.text = "GUA BARA"
+	label.position = Vector3(18.2, 5.2, 0)
+	label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	label.font_size = 80
+	label.outline_size = 24
+	label.modulate = Color(1.0, 0.5, 0.2)
+	root.add_child(label)
+
+static func _cave(root: Node3D, o: Vector3) -> void:
+	var rock := Color(0.2, 0.17, 0.22)
+	_box(root, Vector3(22, 1, 46), o + Vector3(0, -0.5, -12), Color(0.24, 0.2, 0.24))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in range(-34, 12, 3):
+		for x in [-11.0, 11.0]:
+			_box(root, Vector3(2.4, rng.randf_range(4, 7), 3.2), o + Vector3(x, 2.5, i), rock.lightened(rng.randf() * 0.12))
+		_box(root, Vector3(0.3, 0.5, 0.3), o + Vector3((1 if i % 2 else -1) * 9.6, 2.2, i), Color(1.0, 0.6, 0.15), true)
+	for i in range(-9, 12, 3):
+		for z in [-34.5, 10.8]:
+			_box(root, Vector3(3.2, rng.randf_range(4, 6), 2), o + Vector3(i, 2.5, z), rock.lightened(rng.randf() * 0.12))
+	# arena boss dan pintu keluar
+	_box(root, Vector3(12, 0.04, 9), o + Vector3(0, 0.02, -27), Color(0.4, 0.14, 0.1))
+	_box(root, Vector3(2.6, 0.06, 2.6), o + Vector3(0, 0.03, 7), Color(0.55, 0.8, 1.0), true)
 
 static func _box(root: Node3D, size: Vector3, pos: Vector3, color: Color, glow := false) -> MeshInstance3D:
 	return Character.box(root, size, pos, color, glow)

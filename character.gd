@@ -134,8 +134,8 @@ func _aura(c: Color, amount: int) -> void:
 		var a := TAU * i / 12.0
 		box(ring, Vector3(0.28, 0.04, 0.1), Vector3(sin(a), 0, cos(a)), c, true).rotation.y = a
 
-# kind: "beliung", "kapak", "palu", atau "" (tangan kosong)
-func hold(kind: String) -> void:
+# kind: "beliung", "kapak", "palu", "pedang", atau "" (tangan kosong)
+func hold(kind: String, blade := Color.WHITE) -> void:
 	if tool:
 		if tool.name == kind:
 			return
@@ -156,6 +156,9 @@ func hold(kind: String) -> void:
 				box(tool, Vector3(0.1, 0.26, 0.11), Vector3(0, y, 0.93), iron.lightened(0.2))
 		"kapak":
 			box(tool, Vector3(0.12, 0.46, 0.34), Vector3(0, -0.22, 0.9), iron)
+		"pedang":
+			box(tool, Vector3(0.09, 0.22, 1.2), Vector3(0, 0, 0.95), blade, true)
+			box(tool, Vector3(0.14, 0.55, 0.12), Vector3(0, 0, 0.32), iron)
 		"palu":
 			box(tool, Vector3(0.3, 0.5, 0.3), Vector3(0, 0, 1.0), Color(0.3, 0.3, 0.33))
 

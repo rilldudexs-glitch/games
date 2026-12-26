@@ -1,6 +1,7 @@
 extends SceneTree
-# godot --headless --path . -s test.gd  -> mainkan semua quest lewat act()
+# godot --headless --path . -s test.gd  -> mainkan semua quest, tempa, dan cek save
 
+const SAVE := "user://test_save.json"
 var failed := false
 
 func _check(ok: bool, what: String) -> void:
@@ -8,58 +9,119 @@ func _check(ok: bool, what: String) -> void:
 		failed = true
 		printerr("GAGAL: " + what)
 
-func _init() -> void:
+func _new_game() -> Node3D:
 	var game: Node3D = load("res://main.tscn").instantiate()
+	game.save_path = SAVE
 	root.add_child(game)
+	return game
+
+func _init() -> void:
+	DirAccess.remove_absolute(SAVE)
+	var game := _new_game()
 	await process_frame
-	_touch(game, true, 900)
-	var drag := InputEventScreenDrag.new()
-	drag.index = 1
-	drag.position = Vector2(1000, 300)
-	game._input(drag)
-	_touch(game, false, 1000)
-	_check(game.yaw < 0.0 and not game.accepted, "geser memutar kamera, bukan aksi")
-	game.player.position = game.npc.position + Vector3(0, 0, 1.2)
-	_touch(game, true, 900)
-	_touch(game, false, 900)
-	_check(game.accepted, "ketuk = aksi")
-	var rock: Dictionary = game.targets[4]
-	game.player.position = rock.node.position + Vector3(0, 0, 1.2)
-	game.cooldown = 0.0
-	game.act()
-	_check(rock.hp == 3 and game.player.tool.name == "beliung", "angkat beliung dulu")
-	for i in 20:
-		game._process(0.05)
-	_check(rock.hp == 2, "kena saat hantaman")
-	game.accepted = false
 	for i in game.Character.OUTFITS.size():
 		game.wear(i)
 		game.player.animate(0.1, true)
-	for i in game.QUESTS.size():
-		var q: Array = game.QUESTS[i]
-		_hit(game, game.npc.position)
-		_check(game.accepted, "quest diterima")
-		var done := 0
-		for t in game.targets:
-			if t.kind == q[0] and done < q[1]:
-				for h in 3:
-					_hit(game, t.node.position)
-				done += 1
-		_hit(game, game.npc.position)
+
+	game.player.position = game.npc.position + Vector3(0, 0, 1.2)
+	game._process(0.05)
+	_touch(game, game.action_button.get_global_rect().get_center())
+	_check(game.accepted, "tombol aksi bekerja")
+	game.accepted = false
+
+	var rock := _target(game, "batu")
+	_go(game, rock.node.position)
+	_check(rock.hp == 3 and game.player.tool.name == "beliung", "angkat beliung dulu")
+	_wait(game)
+	_check(rock.hp == 2, "kena saat hantaman")
+
+	for i in game.Items.QUESTS.size():
+		var q: Array = game.Items.QUESTS[i]
+		_talk(game)
+		_check(game.accepted, "quest %d diterima" % i)
+		if q[0] == "pedang":
+			_smith(game)
+		else:
+			if q[0] == "boss":
+				game.travel(true)
+			var done := 0
+			for t in game.targets:
+				if t.kind == q[0] and done < q[1]:
+					var tries := 0
+					while t.dead <= 0 and tries < 60:
+						game.hp = 10
+						_go(game, t.node.position)
+						_wait(game)
+						tries += 1
+					done += 1
+			if q[0] == "boss":
+				game.travel(false)
+		_talk(game)
 		_check(game.quest == i + 1, "quest %d selesai" % i)
+
+	for tab in ["Bahan", "Senjata", "Kostum"]:
+		game.open_bag(tab)
+	game.queue_free()
+	await process_frame
+	var again := _new_game()
+	await process_frame
+	_check(again.quest == again.Items.QUESTS.size() and again.weapons.size() == 1 and again.inv.inti >= 1, "save dimuat lagi")
+	again.queue_free()
+	FileAccess.open(SAVE, FileAccess.WRITE).store_string("rusak{")
+	var broken := _new_game()
+	await process_frame
+	_check(broken.quest == 0, "save rusak tidak bikin macet")
+	DirAccess.remove_absolute(SAVE)
 	print("TEST GAGAL" if failed else "TEST OK")
 	quit(1 if failed else 0)
 
-func _touch(game: Node3D, down: bool, x: float) -> void:
-	var e := InputEventScreenTouch.new()
-	e.index = 1
-	e.pressed = down
-	e.position = Vector2(x, 300)
-	game._input(e)
+func _smith(game: Node3D) -> void:
+	game.inv.batu += 3
+	game.player.position = game.ANVIL + Vector3(1.5, 0, 0)
+	game.cooldown = 0.0
+	game.act()
+	var f: Control = game.forge
+	_check(f.visible, "minigame terbuka")
+	for n in 3:
+		f.pick("batu")
+	f.held = true
+	for n in 400:
+		if f.step == "lebur":
+			f.held = f.value < 0.68
+			f._process(0.05)
+	f.press()
+	while f.step == "tuang" and f.value < 0.85:
+		f._process(0.02)
+	f.release()
+	for n in 5:
+		f.value = 0.5
+		f.press()
+	_check(game.weapons.size() == 1 and game.weapons[0].quality == 2 and game.equipped == 0, "pedang jadi, kualitas Sempurna")
 
-func _hit(game: Node3D, pos: Vector3) -> void:
+func _target(game: Node3D, kind: String) -> Dictionary:
+	for t in game.targets:
+		if t.kind == kind:
+			return t
+	return {}
+
+func _talk(game: Node3D) -> void:
+	game.player.position = game.npc.position + Vector3(0, 0, 1.2)
+	game.cooldown = 0.0
+	game.act()
+
+func _go(game: Node3D, pos: Vector3) -> void:
 	game.player.position = pos + Vector3(0, 0, 1.2)
 	game.cooldown = 0.0
 	game.act()
+
+func _wait(game: Node3D) -> void:
 	for i in 20:
 		game._process(0.05)
+
+func _touch(game: Node3D, pos: Vector2) -> void:
+	for down in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.index = 1
+		e.pressed = down
+		e.position = pos
+		game._input(e)
