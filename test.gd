@@ -23,7 +23,18 @@ func _init() -> void:
 	_touch(game, true, 900)
 	_touch(game, false, 900)
 	_check(game.accepted, "ketuk = aksi")
+	var rock: Dictionary = game.targets[4]
+	game.player.position = rock.node.position + Vector3(0, 0, 1.2)
+	game.cooldown = 0.0
+	game.act()
+	_check(rock.hp == 3 and game.player.tool.name == "beliung", "angkat beliung dulu")
+	for i in 20:
+		game._process(0.05)
+	_check(rock.hp == 2, "kena saat hantaman")
 	game.accepted = false
+	for i in game.Character.OUTFITS.size():
+		game.wear(i)
+		game.player.animate(0.1, true)
 	for i in game.QUESTS.size():
 		var q: Array = game.QUESTS[i]
 		_hit(game, game.npc.position)
@@ -50,3 +61,5 @@ func _hit(game: Node3D, pos: Vector3) -> void:
 	game.player.position = pos + Vector3(0, 0, 1.2)
 	game.cooldown = 0.0
 	game.act()
+	for i in 20:
+		game._process(0.05)
