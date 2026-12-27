@@ -18,7 +18,7 @@ The project should not begin with a broad rewrite or feature expansion. The safe
 5. Refactor domain ownership in small, behavior-preserving steps.
 6. Profile performance before optimizing world generation, effects, or caches.
 
-**No P0 blocker is confirmed by the available static evidence.** Several P1 risks are serious, but runtime impact has not been reproduced. Priority labels below describe risk and order of work, not proof that a bug has occurred.
+A **P0 build blocker is now confirmed** by GitHub Actions run 116: Godot 4.7.2 fails to parse `main.gd:751` because it cannot infer the type of `damage`. APK export and later steps were skipped. Other P1 risks remain serious, but their runtime impact has not been reproduced. Priority labels describe risk and order of work, not proof that a bug has occurred.
 
 ## 2. Rules for interpreting this roadmap
 
@@ -40,6 +40,7 @@ Severity:
 
 | ID | Priority | Risk / finding | Evidence | Status | Proposed response |
 |---|---|---|---|---|---|
+| R-00 | P0 | Current main branch does not pass Godot script import; `main.gd:751` cannot infer type of `damage` | GitHub Actions run 116 failed at import under Godot 4.7.2; APK export skipped | Build failure reproduced in CI log | Fix explicit type with minimal behavior-preserving change; rerun import and APK export before Phase 1 |
 | R-01 | P1 | Forge transaction accepts weakly validated data at the commit boundary | `Items.forge()` assumes three valid ore keys; main consumes ore before defensively validating the whole payload | Code path confirmed; failure untested | Validate payload and stock, calculate result once, then commit all changes |
 | R-02 | P1 | Save writes directly over the main file and gives no actionable failure feedback | `_save()` opens WRITE and writes JSON; no atomic replacement/backup/result path in reviewed function | Code path confirmed; corruption untested | SaveService, temporary write, verification, backup, explicit error handling |
 | R-03 | P1 | Progression save fields are not cross-validated | Load clamps individual fields but does not reconcile XP/level/stat points/stats/weapon damage | Confirmed | Define invariants and versioned normalization before accepting loaded data |
@@ -278,13 +279,14 @@ A phase is not complete because the code compiles alone. Its relevant regression
 
 ## 7. Work priority and sequencing rationale
 
-1. **Forge transaction before architecture extraction:** small boundary, clear expected behavior, and concrete failure cases.
-2. **Save integrity before broad refactor:** all systems depend on persistence; refactor can otherwise make data loss harder to diagnose.
-3. **Balance measurement before formula changes:** theoretical risk is real, but playtime and build impact remain unknown.
-4. **Progression/quest extraction before combat extraction:** it removes reward/save coupling that combat currently depends on.
-5. **Combat target model after stable progression contract:** combat can then return explicit outcomes without owning persistence.
-6. **UI synchronization after state ownership stabilizes:** otherwise UI work will be redone as state moves.
-7. **Performance last:** avoid optimizing unmeasured code while correctness is unsettled.
+1. **Restore a green parser/build baseline first:** the confirmed P0 error blocks the APK pipeline. Make the smallest typed declaration correction, verify import/export, and record the new baseline.
+2. **Forge transaction before architecture extraction:** small boundary, clear expected behavior, and concrete failure cases.
+3. **Save integrity before broad refactor:** all systems depend on persistence; refactor can otherwise make data loss harder to diagnose.
+4. **Balance measurement before formula changes:** theoretical risk is real, but playtime and build impact remain unknown.
+5. **Progression/quest extraction before combat extraction:** it removes reward/save coupling that combat currently depends on.
+6. **Combat target model after stable progression contract:** combat can then return explicit outcomes without owning persistence.
+7. **UI synchronization after state ownership stabilizes:** otherwise UI work will be redone as state moves.
+8. **Performance last:** avoid optimizing unmeasured code while correctness is unsettled.
 
 ## 8. Explicitly deferred work
 
@@ -311,6 +313,7 @@ The following are not justified by current evidence and should remain out of sco
 | D-07 | Quest semantics | Preserve current rules during refactor | Separate design decision if consistency should change |
 | D-08 | World/performance | Profile first | Repeatable CPU/RAM/frame-time evidence |
 | D-09 | Runtime test status | Existing suite remains NOT RUN unless results are recorded | Actual Godot build/device test evidence |
+| D-10 | Build blocker | Fix only `main.gd:751` typing, preserve behavior, and rerun CI | Green import and APK export; then Phase 0 device QA |
 
 ## 10. Current completion status
 
@@ -322,7 +325,8 @@ The following are not justified by current evidence and should remain out of sco
 | Architecture/code-quality audit | Documented |
 | Dependency/data-flow audit | Documented |
 | Consolidated risk register | This document |
+| Phase 0 baseline capture | Documented; CI failure found, runtime/save backup blocked |
 | Refactor implementation | Not started |
 | Runtime validation | Not performed |
 
-**Final recommendation:** begin implementation with Phase 0, then Phase 1. Do not jump directly to extracting managers or changing combat numbers. The next code change should be narrowly scoped to Forge API/transaction integrity and must be accompanied by its regression tests.
+**Final recommendation:** begin implementation with Phase 0, then Phase 1. Do not jump directly to extracting managers or changing combat numbers. The next code change must first fix the confirmed parser blocker at `main.gd:751` with a minimal behavior-preserving edit and a successful CI rerun. Only then proceed to Forge API/transaction integrity with regression tests.
