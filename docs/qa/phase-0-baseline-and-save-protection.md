@@ -1,6 +1,6 @@
 # Phase 0 — Baseline & Save Protection
 
-**Status:** Partially completed; the parse-error correction is committed, but a successful CI rerun is not yet confirmed. Runtime baseline and save backup remain BLOCKED.  
+**Status:** CI build/import/export PASS for fix commit; Phase 0 remains PARTIAL because device runtime baseline and save backup/restore are still BLOCKED.  
 **Branch:** `main`  
 **Baseline commit:** `a3c2a169bb5927d77ec3be5083f336c052d17ba7`  
 **Captured:** 2026-12-27  
@@ -46,7 +46,7 @@ A GitHub Actions run was found for the baseline commit:
 - Conclusion: not available at inspection time
 - Run URL: https://github.com/rilldudexs-glitch/games/actions/runs/52117459931
 
-The run completed with FAILURE. The build job stopped during `Import project and configure Godot`; test and APK export steps were skipped. The detailed log reports `SCRIPT ERROR: Parse Error: Cannot infer the type of damage variable because the value doesn't have a set type.` at `res://main.gd:751`. The current source declares `var damage := (weapons[equipped].dmg if equipped >= 0 else 1) + _level_damage() if best.enemy else 1`. This is a confirmed build blocker under the workflow's Godot 4.7.2 runtime. The minimal correction has now been committed in `0a4c8f3f99ef32297c16193c2c21b27d2850c13c`: `damage` is explicitly declared as `int`, and the weapon damage value is explicitly converted with `int(...)`. This preserves the current integer damage model. The corrected source was fetched again and the changed line verified. No workflow run was returned for the fix commit at the time of this update, so parser success and APK export remain UNVERIFIED. The earlier run 116 still failed; it tested the pre-fix commit. Do not mark the build green until a workflow run for the fix commit completes successfully.
+The baseline run completed with FAILURE. The build job stopped during `Import project and configure Godot`; test and APK export steps were skipped. The detailed log reports `SCRIPT ERROR: Parse Error: Cannot infer the type of damage variable because the value doesn't have a set type.` at `res://main.gd:751`. The current source declares `var damage := (weapons[equipped].dmg if equipped >= 0 else 1) + _level_damage() if best.enemy else 1`. This is a confirmed build blocker under the workflow's Godot 4.7.2 runtime. The minimal correction has now been committed in `0a4c8f3f99ef32297c16193c2c21b27d2850c13c`: `damage` is explicitly declared as `int`, and the weapon damage value is explicitly converted with `int(...)`. This preserves the current integer damage model. The corrected source was fetched again and the changed line verified. The fix commit triggered GitHub Actions run #120 (ID `52117990034`): https://github.com/rilldudexs-glitch/games/actions/runs/52117990034. Its `build` job completed with SUCCESS. Godot import/configuration, the workflow's game test step, APK export/signing/verification, and release publication all completed successfully. The exported file was `build/world-forge.apk` (28,329,234 bytes) and was passed to the release creation command. The workflow's artifact-upload step could not store a second copy because GitHub Actions artifact storage quota was exhausted; therefore the Actions artifact list is empty. This storage-quota issue did not prevent the release step from publishing the APK. Release: https://github.com/rilldudexs-glitch/games/releases/tag/terbaru. The earlier run 116 still failed because it tested the pre-fix commit.
 
 ## 4. Runtime environment — not yet verified
 
@@ -54,7 +54,7 @@ The run completed with FAILURE. The build job stopped during `Import project and
 |---|---|---|
 | Godot editor/runtime used for test | Not supplied | BLOCKED |
 | Export template version | Not supplied | BLOCKED |
-| APK artifact/version | Not confirmed | BLOCKED |
+| APK artifact/version | `world-forge.apk`, 28,329,234 bytes; release `terbaru` | CI export and release publication PASS; Actions artifact upload blocked by storage quota |
 | Android device used for this project test | Not confirmed | BLOCKED |
 | Android version used for this project test | Not confirmed | BLOCKED |
 | Device resolution / refresh rate | Not measured | BLOCKED |
@@ -90,7 +90,7 @@ Before any destructive, malformed-save, or migration test:
 | Runtime QA plan reviewed | PASS | Existing `docs/qa/runtime-qa-test-plan.md` |
 | Build workflow discovered | PASS | Run 116 found for baseline commit |
 | Build workflow result | BLOCKED / PENDING | Fix committed; no CI run for fix commit returned yet; run 116 tested pre-fix source |
-| Godot parser/import check | PENDING | Explicit int declaration committed; requires CI rerun |
+| Godot parser/import check | PASS | Run #120 completed Import project and configure Godot successfully |
 | Main scene startup | NOT RUN | No runtime environment |
 | Fresh-save test | NOT RUN | No runtime environment |
 | Existing-save resume test | NOT RUN | No device save access |
@@ -162,9 +162,9 @@ Until the unchecked items are completed, Phase 1 should not modify gameplay code
 ## 9. Phase 0 conclusion
 
 **Repository baseline: captured.**  
-**Build baseline: previous revision FAIL; parser fix committed, verification pending.**  
+**Build baseline: fix commit CI PASS; APK exported, signed, verified, and release published. Actions artifact upload copy was blocked by storage quota.**  
 **Runtime baseline: not captured.**  
 **Save protection: not completed.**  
 **Phase 0 overall: BLOCKED / PARTIAL.**
 
-The source correction is committed. The next safe action is to trigger or obtain a CI run for commit `0a4c8f3f99ef32297c16193c2c21b27d2850c13c`, verify import and APK export, then perform device-side smoke tests and save backup/restore. Do not start Forge refactoring until the build gate is green.
+The source correction and CI build gate are complete. Next: install the APK from the release on the target Android device, perform smoke/gameplay checks, and create/restore-test a save backup. Phase 1 Forge refactoring remains on hold until device-side baseline and save protection are completed.
