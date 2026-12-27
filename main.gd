@@ -536,7 +536,7 @@ func allocate_stat(kind: String) -> void:
 	stat_points -= 1
 	if kind == "vit":
 		hp += 2
-		 hp = mini(hp, _max_hp())
+		hp = mini(hp, _max_hp())
 	_save()
 	_say("%s naik! Sisa poin: %d" % [kind.to_upper(), stat_points])
 	if bag.visible:
