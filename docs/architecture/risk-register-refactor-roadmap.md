@@ -40,7 +40,7 @@ Severity:
 
 | ID | Priority | Risk / finding | Evidence | Status | Proposed response |
 |---|---|---|---|---|---|
-| R-00 | P0 | Current main branch does not pass Godot script import; `main.gd:751` cannot infer type of `damage` | GitHub Actions run 116 failed at import under Godot 4.7.2; APK export skipped | Build failure reproduced in CI log | Fix explicit type with minimal behavior-preserving change; rerun import and APK export before Phase 1 |
+| R-00 | P0 | Current main branch does not pass Godot script import; `main.gd:751` cannot infer type of `damage` | GitHub Actions run 116 failed at import under Godot 4.7.2; APK export skipped | Build failure reproduced in CI log; explicit integer declaration committed in `0a4c8f3f99ef32297c16193c2c21b27d2850c13c`; CI verification pending | Obtain a successful import and APK export for the fix commit before Phase 1 |
 | R-01 | P1 | Forge transaction accepts weakly validated data at the commit boundary | `Items.forge()` assumes three valid ore keys; main consumes ore before defensively validating the whole payload | Code path confirmed; failure untested | Validate payload and stock, calculate result once, then commit all changes |
 | R-02 | P1 | Save writes directly over the main file and gives no actionable failure feedback | `_save()` opens WRITE and writes JSON; no atomic replacement/backup/result path in reviewed function | Code path confirmed; corruption untested | SaveService, temporary write, verification, backup, explicit error handling |
 | R-03 | P1 | Progression save fields are not cross-validated | Load clamps individual fields but does not reconcile XP/level/stat points/stats/weapon damage | Confirmed | Define invariants and versioned normalization before accepting loaded data |
@@ -279,7 +279,7 @@ A phase is not complete because the code compiles alone. Its relevant regression
 
 ## 7. Work priority and sequencing rationale
 
-1. **Restore a green parser/build baseline first:** the confirmed P0 error blocks the APK pipeline. Make the smallest typed declaration correction, verify import/export, and record the new baseline.
+1. **Restore a green parser/build baseline first:** the confirmed P0 error blocks the APK pipeline. The smallest typed declaration correction is committed; verify import/export for that commit and record the new baseline.
 2. **Forge transaction before architecture extraction:** small boundary, clear expected behavior, and concrete failure cases.
 3. **Save integrity before broad refactor:** all systems depend on persistence; refactor can otherwise make data loss harder to diagnose.
 4. **Balance measurement before formula changes:** theoretical risk is real, but playtime and build impact remain unknown.
