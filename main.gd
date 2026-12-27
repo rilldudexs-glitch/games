@@ -66,6 +66,8 @@ var hp := 10
 var player_level := 1
 var player_xp := 0
 var coins := 0
+var stat_points := 0
+var stats := {"str": 0, "vit": 0, "agi": 0}
 var cooldown := 0.0
 var stick := Vector2.ZERO
 var stick_id := -1
@@ -402,7 +404,7 @@ func open_bag(tab: String) -> void:
 		c.queue_free()
 	var row := HBoxContainer.new()
 	bag_list.add_child(row)
-	for t in ["Bahan", "Senjata", "Kostum"]:
+	for t in ["Bahan", "Senjata", "Kostum", "Status"]:
 		var b := _button(t, Color(1.0, 0.8, 0.3) if t == tab else Color.WHITE)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(open_bag.bind(t))
@@ -436,6 +438,24 @@ func open_bag(tab: String) -> void:
 				var l := _text(col, 28, Items.COLOR[m.tier])
 				l.text = "%s  x%d" % [m.name, inv[k]]
 				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		"Status":
+			var summary := _text(rows, 30, Color(1.0, 0.82, 0.35))
+			summary.text = "POIN STATUS: %d" % stat_points
+			var info := _text(rows, 22, Color(0.82, 0.86, 0.92))
+			info.text = "STR: +1 damage per poin  ·  VIT: +2 HP maksimal  ·  AGI: +0.08 kecepatan"
+			for entry in [["str", "Strength", "Damage serangan"], ["vit", "Vitality", "HP maksimal"], ["agi", "Agility", "Kecepatan gerak"]]:
+				var line := HBoxContainer.new()
+				rows.add_child(line)
+				var label := _text(line, 26)
+				label.text = "%s  %d  — %s" % [entry[1], stats[entry[0]], entry[2]]
+				label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var add := _button("+", Color(0.45, 1.0, 0.55))
+				add.custom_minimum_size = Vector2(76, 64)
+				add.disabled = stat_points <= 0
+				add.pressed.connect(allocate_stat.bind(entry[0]))
+				line.add_child(add)
+			var totals := _text(rows, 24, Color(0.7, 0.85, 1.0))
+			totals.text = "Damage: %d  ·  HP Maks: %d  ·  Speed: %.2f" % [_level_damage(), _max_hp(), _move_speed()]
 		"Senjata":
 			if weapons.is_empty():
 				var l := Label.new()
@@ -495,16 +515,32 @@ func _forged(ores: Array, score: float) -> void:
 func _save() -> void:
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"inv": inv, "kills": kills, "quest": quest, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "coins": coins}))
+		f.store_string(JSON.stringify({"inv": inv, "kills": kills, "quest": quest, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "coins": coins, "stat_points": stat_points, "stats": stats}))
 
 func _xp_needed() -> int:
 	return 40 + (player_level - 1) * 25 + int(pow(player_level - 1, 1.35) * 8.0)
 
 func _max_hp() -> int:
-	return HP_MAX + int((player_level - 1) / 3) * 2
+	return HP_MAX + int(stats.vit) * 2
 
 func _level_damage() -> int:
-	return int((player_level - 1) / 5)
+	return int(stats.str)
+
+func _move_speed() -> float:
+	return SPEED + float(stats.agi) * 0.08
+
+func allocate_stat(kind: String) -> void:
+	if stat_points <= 0 or not stats.has(kind):
+		return
+	stats[kind] += 1
+	stat_points -= 1
+	if kind == "vit":
+		hp += 2
+		 hp = mini(hp, _max_hp())
+	_save()
+	_say("%s naik! Sisa poin: %d" % [kind.to_upper(), stat_points])
+	if bag.visible:
+		open_bag("Status")
 
 func _gain_xp(amount: int, reason: String) -> void:
 	if amount <= 0:
@@ -516,8 +552,9 @@ func _gain_xp(amount: int, reason: String) -> void:
 		player_level += 1
 		gained += 1
 	if gained > 0:
+		stat_points += gained * 3
 		hp = _max_hp()
-		_say("LEVEL UP! Lv.%d  +%d HP maksimal" % [player_level, _max_hp() - HP_MAX])
+		_say("LEVEL UP! Lv.%d  +%d poin status" % [player_level, gained * 3])
 	else:
 		_say("+%d EXP · %s" % [amount, reason])
 	_save()
@@ -538,6 +575,10 @@ func _load() -> void:
 	player_level = maxi(1, int(d.get("level", 1)))
 	player_xp = maxi(0, int(d.get("xp", 0)))
 	coins = maxi(0, int(d.get("coins", 0)))
+	stat_points = maxi(0, int(d.get("stat_points", maxi(0, (player_level - 1) * 3))))
+	if d.get("stats") is Dictionary:
+		for k in stats:
+			stats[k] = clampi(int(d.stats.get(k, 0)), 0, 999)
 	outfit = clampi(int(d.get("outfit", 0)), 0, Character.OUTFITS.size() - 1)
 	if d.get("weapons") is Array:
 		for w in d.weapons:
@@ -707,7 +748,8 @@ func _impact() -> void:
 	pending = {}
 	if best.is_empty() or best.dead > 0 or player.position.distance_to(best.node.position) > 4.0:
 		return
-	best.hp -= (weapons[equipped].dmg + _level_damage()) if best.enemy and equipped >= 0 else (1 + _level_damage())
+	var damage := (weapons[equipped].dmg if equipped >= 0 else 1) + _level_damage() if best.enemy else 1
+	best.hp -= damage
 	shake = 0.25
 	var n: Node3D = best.node
 	var color: Color = Items.MATS[best.kind].color if Items.MATS.has(best.kind) else Color(1.0, 0.8, 0.4)
@@ -796,7 +838,7 @@ func _process(delta: float) -> void:
 	cooldown -= delta
 	var dir := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw)
 	# berhenti di tempat selama mengayun
-	var move := dir * SPEED * delta if player.swing < 0 else Vector3.ZERO
+	var move := dir * _move_speed() * delta if player.swing < 0 else Vector3.ZERO
 	# per sumbu supaya bisa meluncur di samping rintangan
 	for step in [Vector3(move.x, 0, 0), Vector3(0, 0, move.z)]:
 		var next: Vector3 = player.position + step
@@ -878,7 +920,7 @@ func _update_hud(delta: float) -> void:
 	hp_bar.max_value = _max_hp()
 	hp_bar.value = hp
 	hp_text.text = "%d/%d" % [hp, _max_hp()]
-	level_text.text = "LEVEL %d  ·  %d koin  ·  +%d DMG" % [player_level, coins, _level_damage()]
+	level_text.text = "LEVEL %d  ·  %d koin  ·  %d poin" % [player_level, coins, stat_points]
 	xp_bar.max_value = _xp_needed()
 	xp_bar.value = player_xp
 	if not last_enemy.is_empty():
