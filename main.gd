@@ -39,6 +39,8 @@ var hp_text: Label
 var quest_name: Label
 var quest_bar: ProgressBar
 var quest_text: Label
+var level_text: Label
+var xp_bar: ProgressBar
 var enemy_box: VBoxContainer
 var enemy_name: Label
 var enemy_bar: ProgressBar
@@ -61,6 +63,9 @@ var save_path := "user://save.json"
 var quest := 0
 var accepted := false
 var hp := 10
+var player_level := 1
+var player_xp := 0
+var coins := 0
 var cooldown := 0.0
 var stick := Vector2.ZERO
 var stick_id := -1
@@ -275,9 +280,13 @@ func _hud() -> void:
 	heart.position = Vector2(24, 20)
 	hp_bar = _bar(hud, Vector2(300, 34), Color(0.9, 0.22, 0.28))
 	hp_bar.position = Vector2(92, 31)
-	hp_bar.max_value = HP_MAX
+	hp_bar.max_value = _max_hp()
 	hp_text = _text(hp_bar, 24)
 	hp_text.position = Vector2(14, 0)
+	level_text = _text(hud, 22, Color(1.0, 0.82, 0.35))
+	level_text.position = Vector2(92, 66)
+	xp_bar = _bar(hud, Vector2(300, 12), Color(0.3, 0.72, 1.0))
+	xp_bar.position = Vector2(92, 92)
 
 	# panel misi
 	var quest_panel := PanelContainer.new()
@@ -484,7 +493,32 @@ func _forged(ores: Array, score: float) -> void:
 func _save() -> void:
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"inv": inv, "kills": kills, "quest": quest, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit}))
+		f.store_string(JSON.stringify({"inv": inv, "kills": kills, "quest": quest, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "coins": coins}))
+
+func _xp_needed() -> int:
+	return 40 + (player_level - 1) * 25 + int(pow(player_level - 1, 1.35) * 8.0)
+
+func _max_hp() -> int:
+	return HP_MAX + int((player_level - 1) / 3) * 2
+
+func _level_damage() -> int:
+	return int((player_level - 1) / 5)
+
+func _gain_xp(amount: int, reason: String) -> void:
+	if amount <= 0:
+		return
+	player_xp += amount
+	var gained := 0
+	while player_xp >= _xp_needed():
+		player_xp -= _xp_needed()
+		player_level += 1
+		gained += 1
+	if gained > 0:
+		hp = _max_hp()
+		_say("LEVEL UP! Lv.%d  +%d HP maksimal" % [player_level, _max_hp() - HP_MAX])
+	else:
+		_say("+%d EXP · %s" % [amount, reason])
+	_save()
 
 # File bisa rusak atau dari versi lama: nilai yang tidak cocok diabaikan.
 func _load() -> void:
@@ -499,6 +533,9 @@ func _load() -> void:
 				pair[0][k] = maxi(int(pair[1].get(k, 0)), 0)
 	quest = clampi(int(d.get("quest", 0)), 0, Items.QUESTS.size())
 	accepted = d.get("accepted", false) == true
+	player_level = maxi(1, int(d.get("level", 1)))
+	player_xp = maxi(0, int(d.get("xp", 0)))
+	coins = maxi(0, int(d.get("coins", 0)))
 	outfit = clampi(int(d.get("outfit", 0)), 0, Character.OUTFITS.size() - 1)
 	if d.get("weapons") is Array:
 		for w in d.weapons:
@@ -668,7 +705,7 @@ func _impact() -> void:
 	pending = {}
 	if best.is_empty() or best.dead > 0 or player.position.distance_to(best.node.position) > 4.0:
 		return
-	best.hp -= weapons[equipped].dmg if best.enemy and equipped >= 0 else 1
+	best.hp -= (weapons[equipped].dmg + _level_damage()) if best.enemy and equipped >= 0 else (1 + _level_damage())
 	shake = 0.25
 	var n: Node3D = best.node
 	var color: Color = Items.MATS[best.kind].color if Items.MATS.has(best.kind) else Color(1.0, 0.8, 0.4)
@@ -685,14 +722,18 @@ func _impact() -> void:
 	n.hide()
 	if Items.MATS.has(best.kind):
 		inv[best.kind] += 1
-		_say("+1 %s" % Items.MATS[best.kind].name)
+		_gain_xp(8 + Items.MATS[best.kind].tier * 4, "mengumpulkan " + Items.MATS[best.kind].name)
 	elif best.kind == "boss":
 		inv.inti += 1
 		_count_kill("boss")
-		_say("Golem Bara tumbang! +1 Inti Bara")
+		coins += 30
+		_gain_xp(100, "mengalahkan bos")
+		_say("Golem Bara tumbang! +1 Inti Bara · +30 koin")
 	else:
 		_count_kill(best.kind)
-		_say("%s kalah" % Items.ENEMIES[best.kind].name)
+		var reward := 15 if best.kind == "golem" else 10
+		coins += 3 if best.kind == "golem" else 1
+		_gain_xp(reward, "mengalahkan " + Items.ENEMIES[best.kind].name)
 	_save()
 
 # musuh hanya dihitung selama quest-nya aktif
@@ -727,8 +768,10 @@ func _talk() -> void:
 			inv[q[0]] -= q[1]
 		quest += 1
 		accepted = false
-		hp = HP_MAX
-		_dialog("Hmph, lumayan juga. Bicara lagi kalau siap.")
+		coins += 10 + quest * 5
+		_gain_xp(30 + quest * 20, "menyelesaikan misi")
+		hp = _max_hp()
+		_dialog("Bagus. Hadiah misi sudah kutambahkan. Lanjutkan.")
 	else:
 		_dialog("Apa ini? Belum cukup!")
 	_save()
@@ -789,7 +832,7 @@ func _process(delta: float) -> void:
 			hp -= e.dmg
 			shake = 0.2
 			if hp <= 0:
-				hp = HP_MAX
+				hp = _max_hp()
 				player.position = SPAWN
 				player.swing = -1.0
 				pending = {}
@@ -830,8 +873,12 @@ func _update_hud(delta: float) -> void:
 			c.visible = enemy_time > 0 and not busy
 		else:
 			c.visible = not busy
+	hp_bar.max_value = _max_hp()
 	hp_bar.value = hp
-	hp_text.text = "%d/%d" % [hp, HP_MAX]
+	hp_text.text = "%d/%d" % [hp, _max_hp()]
+	level_text.text = "LEVEL %d  ·  %d koin  ·  +%d DMG" % [player_level, coins, _level_damage()]
+	xp_bar.max_value = _xp_needed()
+	xp_bar.value = player_xp
 	if not last_enemy.is_empty():
 		enemy_name.text = Items.ENEMIES[last_enemy.kind].name
 		enemy_bar.max_value = last_enemy.max
