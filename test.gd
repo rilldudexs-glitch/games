@@ -37,6 +37,26 @@ func _init() -> void:
 	_wait(game)
 	_check(rock.hp == 2, "kena saat hantaman")
 
+	# jalan kaki dari desa sampai dalam gua tanpa portal
+	if true:
+		var swamp: Array = [Vector3(11, 0, -1), Vector3(11, 0, -18), Vector3(0, 0, -28)]
+		for i in swamp.size() - 1:
+			for k in 20:
+				_check(not game._blocked(swamp[i].lerp(swamp[i + 1], k / 20.0)), "jalan ke rawa terhalang")
+	game.player.position = Vector3(10, 0, 0)
+	game.yaw = 0.0
+	game.stick = Vector2(1, 0)
+	for n in 130:
+		game._process(0.05)
+	game.stick = Vector2.ZERO
+	_check(game.in_cave(), "bisa jalan kaki masuk gua (x=%.1f)" % game.player.position.x)
+	game.hp = 10
+	game.tool = ""
+	game.select("beliung")
+	_check(game.tool == "beliung" and game.player.tool.name == "beliung", "hotbar pasang")
+	game.select("beliung")
+	_check(game.tool == "" and game.player.tool == null, "hotbar lepas")
+
 	for i in game.Items.QUESTS.size():
 		var q: Array = game.Items.QUESTS[i]
 		_talk(game)
@@ -44,8 +64,6 @@ func _init() -> void:
 		if q[0] == "pedang":
 			_smith(game)
 		else:
-			if q[0] == "boss":
-				game.travel(true)
 			var done := 0
 			for t in game.targets:
 				if t.kind == q[0] and done < q[1]:
@@ -56,8 +74,6 @@ func _init() -> void:
 						_wait(game)
 						tries += 1
 					done += 1
-			if q[0] == "boss":
-				game.travel(false)
 		_talk(game)
 		_check(game.quest == i + 1, "quest %d selesai" % i)
 
@@ -84,6 +100,7 @@ func _smith(game: Node3D) -> void:
 	game.act()
 	var f: Control = game.forge
 	_check(f.visible, "minigame terbuka")
+	_check(f.size.x > 1000 and f.button.get_global_rect().position.x > 300, "tombol forging di tengah layar (%s)" % f.size)
 	for n in 3:
 		f.pick("batu")
 	f.held = true
@@ -95,10 +112,17 @@ func _smith(game: Node3D) -> void:
 	while f.step == "tuang" and f.value < 0.85:
 		f._process(0.02)
 	f.release()
-	for n in 5:
-		f.value = 0.5
+	for n in f.HITS:
+		f.value = f.IDEAL
 		f.press()
-	_check(game.weapons.size() == 1 and game.weapons[0].quality == 2 and game.equipped == 0, "pedang jadi, kualitas Sempurna")
+		game._process(0.05)
+	for n in 30:
+		f._process(0.1)
+	_check(f.step == "hasil", "sampai layar hasil")
+	f.finish()
+	game._process(0.05)
+	_check(game.weapons.size() == 1 and game.weapons[0].quality == 2 and game.equipped == 0 and game.tool == "pedang", "pedang jadi, kualitas Sempurna")
+	_check(game.npc.position == game.BROM, "Brom kembali")
 
 func _target(game: Node3D, kind: String) -> Dictionary:
 	for t in game.targets:

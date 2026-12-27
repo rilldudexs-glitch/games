@@ -1,19 +1,21 @@
 extends Node3D
-# World Forge v0.3: desa, gua, quest, tas, tempa, save.
+# World Forge v0.4: dunia besar, gua, quest, tas, hotbar, tempa sinematik, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
 const Items := preload("res://items.gd")
 const Forge := preload("res://forge.gd")
+const Tex := preload("res://tex.gd")
+const UI := preload("res://ui.gd")
 const SPEED := 6.0
 const REACH := 2.4
 const STICK_RADIUS := 110.0
-const BOUND := 22.0
 const LOOK_SPEED := 0.006  # radian per piksel geser
-const CAVE := Vector3(200, 0, 0)
-const PORTAL := Vector3(18, 0, 0)
-const CAVE_EXIT := CAVE + Vector3(0, 0, 7)
-const ANVIL := Vector3(1.4, 0, -4)
+const ANVIL := Vector3(2.4, 0, -9)
+const BROM := Vector3(0, 0, -9)
+const SPAWN := Vector3(0, 0, 3)
+const HP_MAX := 10
+const TOOLS := ["beliung", "kapak", "pedang"]
 
 var player: Character
 var npc: Character
@@ -27,6 +29,26 @@ var bag: PanelContainer
 var bag_list: VBoxContainer
 var bag_tab := "Bahan"
 var bag_button: Button
+var action_icon: Control
+var slots: Array[Button] = []
+var tool := ""  # alat yang dipegang lewat hotbar
+var regions: Array = []
+var hud: CanvasLayer
+var hp_bar: ProgressBar
+var hp_text: Label
+var quest_name: Label
+var quest_bar: ProgressBar
+var quest_text: Label
+var enemy_box: VBoxContainer
+var enemy_name: Label
+var enemy_bar: ProgressBar
+var dialog: PanelContainer
+var dialog_text: Label
+var toast_time := 0.0
+var dialog_time := 0.0
+var enemy_time := 0.0
+var last_enemy := {}
+var cave_mix := 0.0
 var action_button: Button
 var forge: Forge
 var camera: Camera3D
@@ -36,7 +58,6 @@ var kills := {"slime": 0, "boss": 0}
 var weapons: Array = []
 var equipped := -1
 var save_path := "user://save.json"
-var in_cave := false
 var quest := 0
 var accepted := false
 var hp := 10
@@ -44,7 +65,6 @@ var cooldown := 0.0
 var stick := Vector2.ZERO
 var stick_id := -1
 var stick_origin := Vector2.ZERO
-var info: Label
 var toast: Label
 var knob: Panel
 var base: Panel
@@ -54,38 +74,62 @@ var zoom := 9.0
 var fingers := {}  # jari kamera: index -> {pos, moved}
 
 func _ready() -> void:
-	solids = World.build(self, BOUND)
+	_environment()
+	var world := World.new(self)
+	world.build()
+	solids = world.solids
+	regions = world.regions
 	player = Character.new()
 	add_child(player)
-	player.dress(Character.OUTFITS[outfit])
-	player.position = Vector3(0, 0, 2)
+	player.position = SPAWN
 	player.rotation.y = PI
 	_master()
-	for c in get_children():
-		if c is WorldEnvironment:
-			env = c.environment
-	for p in [Vector3(-7, 0, -3), Vector3(-10, 0, 2), Vector3(-8, 0, 7), Vector3(-13, 0, -6)]:
-		_spawn("kayu", p)
-	for p in [Vector3(8, 0, -3), Vector3(11, 0, 3), Vector3(7, 0, 8), Vector3(13, 0, -7)]:
-		_spawn("batu", p)
-	for p in [Vector3(-3, 0, -15), Vector3(4, 0, -17), Vector3(0, 0, -20)]:
-		_spawn("slime", p)
-	for p in [Vector3(-7, 0, 2), Vector3(7, 0, 0), Vector3(-7, 0, -6), Vector3(7, 0, -8)]:
-		_spawn("besi", CAVE + p)
-	for p in [Vector3(-7, 0, -13), Vector3(7, 0, -15), Vector3(-4, 0, -18)]:
-		_spawn("emas", CAVE + p)
-	for p in [Vector3(7, 0, -22), Vector3(-7, 0, -23)]:
-		_spawn("kristal", CAVE + p)
-	_spawn("inti", CAVE + Vector3(0, 0, -30))
-	for p in [Vector3(0, 0, -7), Vector3(-3, 0, -14), Vector3(3, 0, -19)]:
-		_spawn("golem", CAVE + p)
-	_spawn("boss", CAVE + Vector3(0, 0, -26))
+	for p in [[-30, -5], [-34, 8], [-39, -6], [-33, -12], [-44, 6], [-46, -6], [-38, 12], [-50, -2]]:
+		_spawn("kayu", Vector3(p[0], 0, p[1]))
+	for p in [[15, -8], [18, 6], [23, -9], [26, 8], [29, -8], [14, 8]]:
+		_spawn("batu", Vector3(p[0], 0, p[1]))
+	for p in [[-6, -36], [5, -39], [0, -45], [-10, -44]]:
+		_spawn("slime", Vector3(p[0], 0, p[1]))
+	for p in [[40, 7], [44, -7], [50, 7], [53, -6]]:
+		_spawn("besi", Vector3(p[0], 0, p[1]))
+	for p in [[56, 7], [60, -7], [63, 6]]:
+		_spawn("emas", Vector3(p[0], 0, p[1]))
+	for p in [[66, -7], [69, 8]]:
+		_spawn("kristal", Vector3(p[0], 0, p[1]))
+	_spawn("inti", Vector3(79, 0, -5))
+	for p in [[46, 0], [58, 2], [66, 0]]:
+		_spawn("golem", Vector3(p[0], 0, p[1]))
+	_spawn("boss", Vector3(75, 0, 0))
 	camera = Camera3D.new()
+	camera.far = 160.0
 	add_child(camera)
 	_load()
 	player.dress(Character.OUTFITS[outfit])
 	_hud()
 	_say("Temui Master Brom di bengkel.")
+
+func _environment() -> void:
+	var node := WorldEnvironment.new()
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 45.0
+	env.fog_depth_end = 140.0
+	node.environment = env
+	add_child(node)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, -30, 0)
+	sun.light_energy = 0.9
+	add_child(sun)
+	_sky(0.0)
+
+# 0 = siang di luar, 1 = gelap di dalam gua
+func _sky(mix: float) -> void:
+	env.background_color = Color(0.56, 0.77, 0.96).lerp(Color(0.08, 0.06, 0.1), mix)
+	env.fog_light_color = env.background_color
+	env.ambient_light_color = Color(0.64, 0.64, 0.68).lerp(Color(0.5, 0.45, 0.6), mix)
 
 # Master Brom: pandai besi berjanggut putih, sibuk menempa saat tidak diajak bicara.
 func _master() -> void:
@@ -99,12 +143,13 @@ func _master() -> void:
 	_box(head, Vector3(0.6, 0.1, 0.6), Vector3(0, 0.6, 0), white)
 	_box(npc.body, Vector3(0.7, 0.85, 0.05), Vector3(0, 0.25, 0.26), Color(0.35, 0.24, 0.14))
 	npc.hold("palu")
-	npc.position = Vector3(0, 0, -4)
+	npc.position = BROM
 	npc.scale = Vector3.ONE * 1.15
 	var tag := Label3D.new()
 	tag.text = "Master Brom\nPandai Besi Desa Bara"
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.position.y = 3.0
+	tag.pixel_size = 0.004
 	tag.font_size = 48
 	tag.outline_size = 16
 	tag.modulate = Color(1.0, 0.75, 0.3)
@@ -120,8 +165,14 @@ func _spawn(kind: String, pos: Vector3) -> void:
 	var enemy: bool = Items.ENEMIES.has(kind)
 	match kind:
 		"kayu":
-			_box(n, Vector3(0.6, 2.2, 0.6), Vector3(0, 1.1, 0), Color(0.45, 0.28, 0.15))
-			_box(n, Vector3(2.2, 1.4, 2.2), Vector3(0, 2.7, 0), Color(0.15, 0.45, 0.18))
+			var wood := Color(0.45, 0.28, 0.15)
+			Tex.box(n, "plank", Vector3(0.7, 2.6, 0.7), Vector3(0, 1.3, 0), wood)
+			for k in 4:
+				Tex.box(n, "plank", Vector3(0.3, 0.35, 0.7), Vector3(sin(k * PI / 2) * 0.45, 0.17, cos(k * PI / 2) * 0.45), wood, Vector3(0, k * PI / 2, 0))
+			var leaf := Color(0.3, 0.66, 0.24)
+			Tex.box(n, "grass", Vector3(2.6, 1.2, 2.6), Vector3(0, 3.0, 0), leaf)
+			Tex.box(n, "grass", Vector3(1.9, 1.0, 1.9), Vector3(0.2, 3.95, -0.1), leaf.lightened(0.12), Vector3(0, 0.6, 0))
+			Tex.box(n, "grass", Vector3(1.0, 0.8, 1.0), Vector3(-0.1, 4.7, 0.1), leaf.lightened(0.22), Vector3(0, 1.1, 0))
 		"slime":
 			_box(n, Vector3(1.2, 0.9, 1.2), Vector3(0, 0.45, 0), Color(0.3, 0.9, 0.5))
 			for x in [-0.25, 0.25]:
@@ -141,86 +192,189 @@ func _spawn(kind: String, pos: Vector3) -> void:
 				n.scale = Vector3.ONE * 1.8
 		_:
 			var c: Color = Items.MATS[kind].color
-			_box(n, Vector3(1.6, 1.1, 1.3), Vector3(0, 0.55, 0), Color(0.5, 0.5, 0.55))
-			_box(n, Vector3(0.8, 0.6, 0.8), Vector3(0.3, 1.3, 0), Color(0.6, 0.6, 0.65))
+			var stone := Color(0.56, 0.54, 0.58) if kind != "inti" else Color(0.3, 0.2, 0.22)
+			# gugusan batu miring
+			for r in [[1.3, 1.1, 1.2, 0, 0.5, 0, 0.3], [0.9, 0.8, 0.9, -0.65, 0.35, 0.25, 1.0], [0.8, 0.65, 0.8, 0.7, 0.3, 0.2, -0.5], [0.75, 0.6, 0.75, 0.15, 1.2, -0.1, 0.8], [0.45, 0.35, 0.45, -0.3, 0.18, 0.85, 0.2], [0.35, 0.3, 0.35, 0.85, 0.15, -0.6, 1.3]]:
+				Tex.box(n, "rock", Vector3(r[0], r[1], r[2]), Vector3(r[3], r[4], r[5]), stone.lightened(r[6] * 0.08), Vector3(r[6] * 0.15, r[6], -r[6] * 0.12))
 			if kind != "batu":
-				for q in [Vector3(-0.45, 0.8, 0.66), Vector3(0.45, 0.45, 0.66), Vector3(0.3, 1.45, 0.42), Vector3(-0.81, 0.5, 0), Vector3(0.81, 0.8, -0.2), Vector3(-0.3, 1.15, -0.3)]:
-					Character.box(n, Vector3(0.32, 0.32, 0.12), q, c, true)
+				for q in [[-0.45, 0.85, 0.6], [0.35, 0.55, 0.66], [0.15, 1.55, 0.05], [-0.95, 0.55, 0.3], [0.85, 0.65, 0.25], [-0.2, 1.3, -0.55], [0.55, 1.05, -0.4]]:
+					Tex.box(n, "glow", Vector3(0.22, 0.42, 0.22), Vector3(q[0], q[1], q[2]), c, Vector3(q[2], q[0], -q[0] * 0.6))
 	var hp_max: int = Items.ENEMIES[kind].hp if enemy else Items.MATS[kind].hp
 	targets.append({"kind": kind, "node": n, "home": pos, "enemy": enemy, "size": n.scale, "hp": hp_max, "max": hp_max, "dead": 0.0, "bite": 0.0})
 
 func _panel(layer: Node, size: float, alpha: float) -> Panel:
 	var p := Panel.new()
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(1, 1, 1, alpha)
-	s.set_corner_radius_all(int(size / 2))
-	p.add_theme_stylebox_override("panel", s)
+	p.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, alpha), size / 2))
 	p.size = Vector2(size, size)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.visible = false
 	layer.add_child(p)
 	return p
 
-func _label(layer: Node, preset: int) -> Label:
+func _style(color: Color, radius: float, border := Color.TRANSPARENT, margin := 0.0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = color
+	s.set_corner_radius_all(int(radius))
+	s.set_content_margin_all(margin)
+	if border.a > 0:
+		s.set_border_width_all(4)
+		s.border_color = border
+	return s
+
+func _text(parent: Node, font: int, color := Color.WHITE) -> Label:
 	var l := Label.new()
-	l.add_theme_font_size_override("font_size", 32)
-	l.add_theme_constant_override("outline_size", 8)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	layer.add_child(l)
-	l.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE, 24)
+	l.add_theme_font_size_override("font_size", font)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
 	return l
 
-func _hud() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	info = _label(layer, Control.PRESET_TOP_LEFT)
-	toast = _label(layer, Control.PRESET_CENTER_TOP)
-	toast.custom_minimum_size.x = 640
-	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 24)
-	toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	base = _panel(layer, STICK_RADIUS * 2, 0.2)
-	knob = _panel(layer, 90, 0.6)
+func _bar(parent: Node, size: Vector2, fill: Color) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.custom_minimum_size = size
+	b.show_percentage = false
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_theme_stylebox_override("background", _style(Color(0, 0, 0, 0.65), size.y / 2))
+	b.add_theme_stylebox_override("fill", _style(fill, size.y / 2))
+	parent.add_child(b)
+	return b
 
-	# tombol HUD ditangani di _input supaya bisa ditekan sambil jalan
-	bag_button = _button("Tas", Color.WHITE)
-	bag_button.custom_minimum_size = Vector2(190, 90)
-	bag_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(bag_button)
-	bag_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
-	bag_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	action_button = _button("", Color.WHITE)
-	action_button.custom_minimum_size = Vector2(230, 230)
-	action_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var round_style := StyleBoxFlat.new()
-	round_style.bg_color = Color(0.9, 0.45, 0.1, 0.8)
-	round_style.set_corner_radius_all(115)
-	action_button.add_theme_stylebox_override("normal", round_style)
-	layer.add_child(action_button)
-	action_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 40)
-	action_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	action_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+# Control yang menempel di satu titik layar.
+func _place(c: Control, anchor: Vector2, offset: Vector2, size: Vector2) -> void:
+	c.anchor_left = anchor.x
+	c.anchor_right = anchor.x
+	c.anchor_top = anchor.y
+	c.anchor_bottom = anchor.y
+	c.offset_left = offset.x
+	c.offset_top = offset.y
+	c.offset_right = offset.x + size.x
+	c.offset_bottom = offset.y + size.y
+
+# tombol HUD ditangani di _input supaya bisa ditekan sambil jalan
+func _icon_button(parent: Node, size: Vector2, kind: String, style: StyleBox) -> Button:
+	var b := Button.new()
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.focus_mode = Control.FOCUS_NONE
+	for state in ["normal", "disabled"]:
+		b.add_theme_stylebox_override(state, style)
+	parent.add_child(b)
+	var icon := UI.make(kind, minf(size.x, size.y) * 0.64)
+	b.add_child(icon)
+	icon.position = (size - icon.size) / 2
+	return b
+
+func _hud() -> void:
+	hud = CanvasLayer.new()
+	add_child(hud)
+
+	# HP
+	var heart := UI.make("hati", 56)
+	hud.add_child(heart)
+	heart.position = Vector2(24, 20)
+	hp_bar = _bar(hud, Vector2(300, 34), Color(0.9, 0.22, 0.28))
+	hp_bar.position = Vector2(92, 31)
+	hp_bar.max_value = HP_MAX
+	hp_text = _text(hp_bar, 24)
+	hp_text.position = Vector2(14, 0)
+
+	# panel misi
+	var quest_panel := PanelContainer.new()
+	quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	quest_panel.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.08, 0.72), 14, Color(0.9, 0.62, 0.2), 14))
+	hud.add_child(quest_panel)
+	quest_panel.position = Vector2(24, 92)
+	quest_panel.custom_minimum_size.x = 368
+	var rows := VBoxContainer.new()
+	quest_panel.add_child(rows)
+	_text(rows, 22, Color(1.0, 0.78, 0.3)).text = "MISI"
+	quest_name = _text(rows, 28)
+	quest_bar = _bar(rows, Vector2(0, 20), Color(0.3, 0.8, 0.35))
+	quest_text = _text(rows, 22, Color(0.85, 0.85, 0.85))
+
+	# HP musuh yang sedang dilawan
+	enemy_box = VBoxContainer.new()
+	enemy_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(enemy_box)
+	_place(enemy_box, Vector2(0.5, 0), Vector2(-200, 70), Vector2(400, 70))
+	enemy_name = _text(enemy_box, 28)
+	enemy_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	enemy_bar = _bar(enemy_box, Vector2(400, 24), Color(0.95, 0.45, 0.12))
+	enemy_box.hide()
+
+	toast = _text(hud, 30, Color(1.0, 0.95, 0.7))
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(toast, Vector2(0.5, 1), Vector2(-350, -200), Vector2(700, 40))
+
+	# kotak dialog Master Brom
+	dialog = PanelContainer.new()
+	dialog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialog.add_theme_stylebox_override("panel", _style(Color(0.12, 0.08, 0.07, 0.92), 18, Color(0.9, 0.62, 0.2), 18))
+	hud.add_child(dialog)
+	_place(dialog, Vector2(0.5, 1), Vector2(-360, -320), Vector2(720, 150))
+	var talk := VBoxContainer.new()
+	dialog.add_child(talk)
+	_text(talk, 24, Color(1.0, 0.72, 0.3)).text = "Master Brom"
+	dialog_text = _text(talk, 28)
+	dialog_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialog_text.custom_minimum_size.x = 680
+	dialog.hide()
+
+	base = _panel(hud, STICK_RADIUS * 2, 0.2)
+	knob = _panel(hud, 90, 0.6)
+
+	bag_button = _icon_button(hud, Vector2(100, 100), "tas", _style(Color(0.1, 0.09, 0.1, 0.7), 20))
+	_place(bag_button, Vector2(1, 0), Vector2(-124, 24), Vector2(100, 100))
+	action_button = _icon_button(hud, Vector2(200, 200), "bicara", _style(Color(0.9, 0.48, 0.1, 0.85), 100, Color(1, 0.85, 0.5)))
+	_place(action_button, Vector2(1, 1), Vector2(-240, -240), Vector2(200, 200))
+	action_icon = action_button.get_child(0)
+	for i in TOOLS.size():
+		var slot := _icon_button(hud, Vector2(110, 110), TOOLS[i], _style(Color(0.1, 0.09, 0.1, 0.7), 18))
+		_place(slot, Vector2(0.5, 1), Vector2(-175 + i * 120, -130), Vector2(110, 110))
+		slots.append(slot)
+	_slot_styles()
 
 	var center := CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(center)
+	hud.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var solid_style := _style(Color(0.1, 0.09, 0.12, 0.96), 18, Color(0.9, 0.62, 0.2), 16)
 	bag = PanelContainer.new()
-	bag.custom_minimum_size.x = 760
+	bag.custom_minimum_size.x = 780
+	bag.add_theme_stylebox_override("panel", solid_style)
 	bag.hide()
 	center.add_child(bag)
 	bag_list = VBoxContainer.new()
 	bag.add_child(bag_list)
 	forge = Forge.new()
-	center.add_child(forge)
+	hud.add_child(forge)
+	forge.setup(self, solid_style)
 	forge.done.connect(_forged)
-	var solid := StyleBoxFlat.new()
-	solid.bg_color = Color(0.1, 0.09, 0.12, 0.97)
-	solid.set_corner_radius_all(16)
-	solid.set_content_margin_all(16)
-	for panel in [bag, forge]:
-		panel.add_theme_stylebox_override("panel", solid)
+	forge.hammered.connect(func() -> void:
+		shake = 0.3
+		player.start_swing()
+		player.swing = Character.HIT_AT - 0.05)
+
+# Pilih alat di hotbar; tekan lagi untuk menyimpannya.
+func select(kind: String, toggle := true) -> void:
+	if kind == "pedang" and equipped < 0:
+		_say("Belum punya pedang. Tempa dulu.")
+		return
+	tool = "" if tool == kind and toggle else kind
+	if player.swing < 0:
+		_hold_tool()
+	_slot_styles()
+
+func _hold_tool() -> void:
+	player.hold(tool, Items.MATS[weapons[equipped].ore].color if tool == "pedang" else Color.WHITE)
+
+func _slot_styles() -> void:
+	for i in slots.size():
+		var on: bool = tool == TOOLS[i]
+		slots[i].add_theme_stylebox_override("normal", _style(Color(0.45, 0.3, 0.1, 0.9) if on else Color(0.1, 0.09, 0.1, 0.7), 18, Color(1.0, 0.8, 0.3) if on else Color(1, 1, 1, 0.25)))
+	var sword: Control = slots[2].get_child(0)
+	sword.set_icon("pedang", Items.MATS[weapons[equipped].ore].color if equipped >= 0 else Color(0.45, 0.45, 0.48))
 
 func _button(text: String, color: Color) -> Button:
 	var b := Button.new()
@@ -254,13 +408,24 @@ func open_bag(tab: String) -> void:
 	scroll.add_child(rows)
 	match tab:
 		"Bahan":
+			var grid := GridContainer.new()
+			grid.columns = 3
+			rows.add_child(grid)
 			for k in Items.MATS:
 				var m: Dictionary = Items.MATS[k]
-				var l := Label.new()
-				l.text = "  %s  x%d   [%s]" % [m.name, inv[k], Items.RARITY[m.tier]]
-				l.add_theme_font_size_override("font_size", 32)
-				l.add_theme_color_override("font_color", Items.COLOR[m.tier])
-				rows.add_child(l)
+				var cell := PanelContainer.new()
+				cell.custom_minimum_size = Vector2(245, 190)
+				cell.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.07), 14, Items.COLOR[m.tier], 10))
+				grid.add_child(cell)
+				var col := VBoxContainer.new()
+				col.alignment = BoxContainer.ALIGNMENT_CENTER
+				cell.add_child(col)
+				var icon := UI.make("bahan", 86, m.color)
+				icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				col.add_child(icon)
+				var l := _text(col, 28, Items.COLOR[m.tier])
+				l.text = "%s  x%d" % [m.name, inv[k]]
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		"Senjata":
 			if weapons.is_empty():
 				var l := Label.new()
@@ -284,7 +449,10 @@ func open_bag(tab: String) -> void:
 
 func equip(i: int) -> void:
 	equipped = i
+	tool = "pedang"
 	player.hold("")
+	_hold_tool()
+	_slot_styles()
 	_save()
 	open_bag("Senjata")
 
@@ -293,6 +461,7 @@ func wear(i: int) -> void:
 	player.swing = -1.0
 	pending = {}
 	player.dress(Character.OUTFITS[i])
+	_hold_tool()
 	bag.hide()
 	_save()
 	_say("%s (%s) dipakai." % [Character.OUTFITS[i].name, Character.OUTFITS[i].rarity])
@@ -304,7 +473,11 @@ func _forged(ores: Array, score: float) -> void:
 	weapons.append(w)
 	if equipped < 0 or w.dmg >= weapons[equipped].dmg:
 		equipped = weapons.size() - 1
+	tool = "pedang"
+	player.swing = -1.0
 	player.hold("")
+	_hold_tool()
+	_slot_styles()
 	_save()
 	_say("Jadi! %s (%s), DMG %d" % [w.name, Items.QUALITY[w.quality][0], w.dmg])
 
@@ -335,6 +508,12 @@ func _load() -> void:
 
 func _say(text: String) -> void:
 	toast.text = text
+	toast_time = 3.0
+
+func _dialog(text: String) -> void:
+	dialog_text.text = text
+	dialog.show()
+	dialog_time = 4.5
 
 # Kiri = stik jalan. Jari lain: geser = putar kamera, cubit = zoom. Aksi lewat tombol.
 func _input(event: InputEvent) -> void:
@@ -351,6 +530,10 @@ func _input(event: InputEvent) -> void:
 			if action_button.visible and action_button.get_global_rect().has_point(event.position):
 				act()
 				return
+			for i in slots.size():
+				if slots[i].get_global_rect().has_point(event.position):
+					select(TOOLS[i])
+					return
 			if stick_id == -1 and event.position.x < get_viewport().get_visible_rect().size.x / 2:
 				stick_id = event.index
 				stick_origin = event.position
@@ -392,14 +575,24 @@ func _look(id: int, pos: Vector2) -> void:
 				break
 	f.pos = pos
 
+func in_cave() -> bool:
+	return player.position.x > World.CAVE_X
+
 func _camera() -> void:
 	var head := player.position + Vector3(0, 2, 0)
 	camera.position = head + Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3(0, 0, zoom)
 	camera.rotation = Vector3(pitch, yaw, 0)
-	if in_cave:
+	if in_cave():
 		# jangan sampai kamera tembus dinding gua
-		camera.position.x = clampf(camera.position.x, CAVE.x - 9.3, CAVE.x + 9.3)
-		camera.position.z = clampf(camera.position.z, CAVE.z - 33.0, CAVE.z + 9.3)
+		camera.position.x = minf(camera.position.x, 81.5)
+		camera.position.z = clampf(camera.position.z, -10.0, 10.0)
+
+# selama menempa, kamera meluncur ke sudut yang diminta forge
+func _cinematic(delta: float) -> void:
+	var k := 1.0 if forge._camera_jump else minf(delta * 4.0, 1.0)
+	forge._camera_jump = false
+	var want := Transform3D(Basis.IDENTITY, forge.cam_pos).looking_at(forge.cam_look)
+	camera.transform = camera.transform.interpolate_with(want, k)
 
 func _near(p: Vector3, r := REACH) -> bool:
 	return player.position.distance_to(p) < r
@@ -424,10 +617,6 @@ func context() -> String:
 		return "Serang" if t.enemy else ("Tebang" if t.kind == "kayu" else "Tambang")
 	if _near(ANVIL):
 		return "Tempa"
-	if not in_cave and _near(PORTAL, 3.5):
-		return "Masuk Gua"
-	if in_cave and _near(CAVE_EXIT):
-		return "Keluar"
 	return ""
 
 func act() -> void:
@@ -441,33 +630,37 @@ func act() -> void:
 			if Items.ORES.reduce(func(n: int, o: String) -> int: return n + inv[o], 0) < 3:
 				_say("Butuh minimal 3 bahan tambang.")
 			else:
-				_release_stick()
-				forge.open(inv)
-		"Masuk Gua":
-			travel(true)
-		"Keluar":
-			travel(false)
+				_start_forge()
 		"Serang", "Tebang", "Tambang":
 			var best := _nearest()
 			var to: Vector3 = best.node.position - player.position
 			player.rotation.y = atan2(to.x, to.z)
 			pending = best
-			if best.enemy and equipped >= 0:
-				player.hold("pedang", Items.MATS[weapons[equipped].ore].color)
-			else:
-				player.hold("kapak" if best.kind == "kayu" or best.enemy else "beliung")
+			# alat yang cocok otomatis terpilih
+			var right := "beliung"
+			if best.kind == "kayu":
+				right = "kapak"
+			elif best.enemy:
+				right = "pedang" if equipped >= 0 else "kapak"
+			select(right, false)
 			player.start_swing()
 
-func travel(to_cave: bool) -> void:
-	in_cave = to_cave
-	pending = {}
-	player.swing = -1.0
-	player.position = CAVE + Vector3(0, 0, 4) if to_cave else PORTAL + Vector3(-3, 0, 0)
-	player.rotation.y = PI
-	yaw = 0.0 if to_cave else PI / 2
-	env.background_color = Color(0.05, 0.04, 0.07) if to_cave else Color(0.55, 0.76, 0.95)
-	env.ambient_light_color = Color(0.35, 0.32, 0.45) if to_cave else Color(0.6, 0.6, 0.65)
-	_say("Gua Bara. Hati-hati, ada golem." if to_cave else "Kembali ke Desa Bara.")
+func _start_forge() -> void:
+	_release_stick()
+	fingers.clear()
+	dialog_time = 0.0
+	player.position = ANVIL + Vector3(1.4, 0, 0)
+	player.rotation.y = -PI / 2
+	player.hold("palu")
+	npc.position = ANVIL + Vector3(-1.9, 0, 0.2)
+	npc.rotation.y = PI / 2
+	npc.swing = -1.0
+	forge.open(inv)
+
+func _end_forge() -> void:
+	npc.position = BROM
+	_hold_tool()
+	yaw = 0.0
 
 # Kerusakan baru dihitung saat alat benar-benar menghantam.
 func _impact() -> void:
@@ -484,8 +677,10 @@ func _impact() -> void:
 	create_tween().tween_property(n, "scale", best.size, 0.25).set_trans(Tween.TRANS_BACK)
 	if best.hp > 0:
 		if best.enemy:
-			_say("%s %d/%d" % [Items.ENEMIES[best.kind].name, best.hp, best.max])
+			last_enemy = best
+			enemy_time = 4.0
 		return
+	enemy_time = 0.0
 	best.dead = Items.ENEMIES[best.kind].respawn if best.enemy else 8.0
 	n.hide()
 	if Items.MATS.has(best.kind):
@@ -521,22 +716,25 @@ func _debris(pos: Vector3, color: Color) -> void:
 
 func _talk() -> void:
 	if quest >= Items.QUESTS.size():
-		_say("Master Brom: Kau sudah jadi pandai besi sejati, Nak.")
+		_dialog("Kau sudah jadi pandai besi sejati, Nak.")
 		return
 	var q: Array = Items.QUESTS[quest]
 	if not accepted:
 		accepted = true
-		_say("Master Brom: %s" % q[3])
+		_dialog(q[3])
 	elif count(q[0]) >= q[1]:
 		if inv.has(q[0]):
 			inv[q[0]] -= q[1]
 		quest += 1
 		accepted = false
-		hp = 10
-		_say("Master Brom: Hmph, lumayan juga. Bicara lagi kalau siap.")
+		hp = HP_MAX
+		_dialog("Hmph, lumayan juga. Bicara lagi kalau siap.")
 	else:
-		_say("Master Brom: Apa ini? Belum cukup!")
+		_dialog("Apa ini? Belum cukup!")
 	_save()
+
+func _walkable(p: Vector3) -> bool:
+	return World.WALK.any(func(r: Rect2) -> bool: return r.has_point(Vector2(p.x, p.z)))
 
 func _blocked(pos: Vector3) -> bool:
 	if pos.distance_to(npc.position) < 0.9:
@@ -556,10 +754,8 @@ func _process(delta: float) -> void:
 	var move := dir * SPEED * delta if player.swing < 0 else Vector3.ZERO
 	# per sumbu supaya bisa meluncur di samping rintangan
 	for step in [Vector3(move.x, 0, 0), Vector3(0, 0, move.z)]:
-		var low := CAVE + Vector3(-9, 0, -32) if in_cave else Vector3(-BOUND, 0, -BOUND)
-		var high := CAVE + Vector3(9, 0, 9) if in_cave else Vector3(BOUND, 0, BOUND)
-		var next: Vector3 = (player.position + step).clamp(low, high)
-		if not _blocked(next) or _blocked(player.position):
+		var next: Vector3 = player.position + step
+		if _walkable(next) and (not _blocked(next) or _blocked(player.position)):
 			player.position = next
 	var moving: bool = move.length() > 0.01
 	if moving:
@@ -593,32 +789,83 @@ func _process(delta: float) -> void:
 			hp -= e.dmg
 			shake = 0.2
 			if hp <= 0:
-				hp = 10
-				travel(false)
-				player.position = Vector3(0, 0, 2)
+				hp = HP_MAX
+				player.position = SPAWN
+				player.swing = -1.0
+				pending = {}
 				yaw = 0.0
 				_say("Kamu pingsan. Kembali ke desa.")
 
-	_camera()
+	if forge.visible:
+		_cinematic(delta)
+	else:
+		if forge.step == "" and npc.position != BROM:
+			_end_forge()
+		_camera()
+	_stream(delta)
 	shake = maxf(shake - delta, 0.0)
 	camera.position += Vector3(randf() - 0.5, randf() - 0.5, 0) * shake * 0.6
-	var task := "Semua quest selesai"
+	_update_hud(delta)
+
+# Sembunyikan wilayah dan benda yang jauh; gelapkan langit di dalam gua.
+func _stream(delta: float) -> void:
+	for r in regions:
+		r.node.visible = player.position.distance_to(r.center) < r.radius + 55.0
+	for t in targets:
+		if t.dead <= 0:
+			t.node.visible = player.position.distance_to(t.node.position) < 45.0
+	cave_mix = move_toward(cave_mix, 1.0 if in_cave() else 0.0, delta * 1.5)
+	_sky(cave_mix)
+
+func _update_hud(delta: float) -> void:
+	var busy: bool = forge.visible or bag.visible
+	for c in hud.get_children():
+		if c == forge or c is CenterContainer or c == base or c == knob or c == action_button:
+			continue
+		if c == dialog:
+			dialog_time -= delta
+			c.visible = dialog_time > 0 and not busy
+		elif c == enemy_box:
+			enemy_time -= delta
+			c.visible = enemy_time > 0 and not busy
+		else:
+			c.visible = not busy
+	hp_bar.value = hp
+	hp_text.text = "%d/%d" % [hp, HP_MAX]
+	if not last_enemy.is_empty():
+		enemy_name.text = Items.ENEMIES[last_enemy.kind].name
+		enemy_bar.max_value = last_enemy.max
+		enemy_bar.value = last_enemy.hp
 	if quest < Items.QUESTS.size():
 		var q: Array = Items.QUESTS[quest]
-		task = "%s: %d/%d" % [q[2], mini(count(q[0]), q[1]), q[1]] if accepted else "Temui Master Brom"
-	info.text = "HP %d/10\n%s" % [hp, task]
+		var have := mini(count(q[0]), q[1])
+		quest_name.text = q[2] if accepted else "Temui Master Brom"
+		quest_bar.max_value = q[1]
+		quest_bar.value = have if accepted else 0
+		quest_text.text = "%d/%d" % [have, q[1]] if accepted else "%d/%d misi selesai" % [quest, Items.QUESTS.size()]
+	else:
+		quest_name.text = "Semua misi selesai"
+		quest_bar.value = quest_bar.max_value
+		quest_text.text = ""
+	toast_time -= delta
+	toast.modulate.a = 0.0 if dialog.visible else clampf(toast_time, 0.0, 1.0)
 	var what := context()
-	action_button.text = what
-	action_button.visible = what != "" and not bag.visible and not forge.visible
+	action_button.visible = what != "" and not busy
+	if what != "":
+		var icons := {"Bicara": "bicara", "Tempa": "palu", "Tebang": "kapak", "Tambang": "beliung", "Serang": "pedang"}
+		action_icon.set_icon(icons[what])
 
 # Menempa di landasan; berbalik menghadap pemain kalau didekati.
 func _master_idle(delta: float) -> void:
+	if forge.visible:
+		npc.animate(delta, false)
+		return
 	var near := player.position.distance_to(npc.position) < 4.0
 	npc_clock -= delta
-	var to := (player.position if near else Vector3(1.4, 0, -4)) - npc.position
+	var to := (player.position if near else ANVIL) - npc.position
 	npc.rotation.y = lerp_angle(npc.rotation.y, atan2(to.x, to.z), minf(delta * 5.0, 1.0))
 	if not near and npc_clock <= 0 and npc.swing < 0:
 		npc_clock = 1.8
 		npc.start_swing()
 	if npc.animate(delta, false) and not near:
-		_debris(Vector3(1.4, 1.1, -4), Color(1.0, 0.65, 0.15))
+		_debris(ANVIL + Vector3(0, 1.2, 0), Color(1.0, 0.65, 0.15))
