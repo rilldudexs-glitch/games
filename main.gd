@@ -748,7 +748,7 @@ func _impact() -> void:
 	pending = {}
 	if best.is_empty() or best.dead > 0 or player.position.distance_to(best.node.position) > 4.0:
 		return
-	var damage := (weapons[equipped].dmg if equipped >= 0 else 1) + _level_damage() if best.enemy else 1
+	var damage: int = (int(weapons[equipped].dmg) if equipped >= 0 else 1) + _level_damage() if best.enemy else 1
 	best.hp -= damage
 	shake = 0.25
 	var n: Node3D = best.node
