@@ -1,6 +1,6 @@
 # Phase 0 — Baseline & Save Protection
 
-**Status:** Partially completed; build is BLOCKED by a confirmed GDScript parse error. Runtime baseline and save backup remain BLOCKED.  
+**Status:** Partially completed; the parse-error correction is committed, but a successful CI rerun is not yet confirmed. Runtime baseline and save backup remain BLOCKED.  
 **Branch:** `main`  
 **Baseline commit:** `a3c2a169bb5927d77ec3be5083f336c052d17ba7`  
 **Captured:** 2026-12-27  
@@ -46,7 +46,7 @@ A GitHub Actions run was found for the baseline commit:
 - Conclusion: not available at inspection time
 - Run URL: https://github.com/rilldudexs-glitch/games/actions/runs/52117459931
 
-The run completed with FAILURE. The build job stopped during `Import project and configure Godot`; test and APK export steps were skipped. The detailed log reports `SCRIPT ERROR: Parse Error: Cannot infer the type of damage variable because the value doesn't have a set type.` at `res://main.gd:751`. The current source declares `var damage := (weapons[equipped].dmg if equipped >= 0 else 1) + _level_damage() if best.enemy else 1`. This is a confirmed build blocker under the workflow's Godot 4.7.2 runtime. A likely minimal correction is to provide an explicit integer type, but it has NOT been applied or verified. The next code change must be isolated to this parse issue, followed by a rerun of import/build. APK export did not occur.
+The run completed with FAILURE. The build job stopped during `Import project and configure Godot`; test and APK export steps were skipped. The detailed log reports `SCRIPT ERROR: Parse Error: Cannot infer the type of damage variable because the value doesn't have a set type.` at `res://main.gd:751`. The current source declares `var damage := (weapons[equipped].dmg if equipped >= 0 else 1) + _level_damage() if best.enemy else 1`. This is a confirmed build blocker under the workflow's Godot 4.7.2 runtime. The minimal correction has now been committed in `0a4c8f3f99ef32297c16193c2c21b27d2850c13c`: `damage` is explicitly declared as `int`, and the weapon damage value is explicitly converted with `int(...)`. This preserves the current integer damage model. The corrected source was fetched again and the changed line verified. No workflow run was returned for the fix commit at the time of this update, so parser success and APK export remain UNVERIFIED. The earlier run 116 still failed; it tested the pre-fix commit. Do not mark the build green until a workflow run for the fix commit completes successfully.
 
 ## 4. Runtime environment — not yet verified
 
@@ -89,8 +89,8 @@ Before any destructive, malformed-save, or migration test:
 | Project configuration read | PASS | `project.godot` fetched from `main` |
 | Runtime QA plan reviewed | PASS | Existing `docs/qa/runtime-qa-test-plan.md` |
 | Build workflow discovered | PASS | Run 116 found for baseline commit |
-| Build workflow result | FAIL | Run 116 completed with failure at project import |
-| Godot parser/import check | FAIL | CI Godot 4.7.2 reports parse error in `main.gd:751` |
+| Build workflow result | BLOCKED / PENDING | Fix committed; no CI run for fix commit returned yet; run 116 tested pre-fix source |
+| Godot parser/import check | PENDING | Explicit int declaration committed; requires CI rerun |
 | Main scene startup | NOT RUN | No runtime environment |
 | Fresh-save test | NOT RUN | No runtime environment |
 | Existing-save resume test | NOT RUN | No device save access |
@@ -162,9 +162,9 @@ Until the unchecked items are completed, Phase 1 should not modify gameplay code
 ## 9. Phase 0 conclusion
 
 **Repository baseline: captured.**  
-**Build baseline: FAIL — confirmed parser error at `main.gd:751`.**  
+**Build baseline: previous revision FAIL; parser fix committed, verification pending.**  
 **Runtime baseline: not captured.**  
 **Save protection: not completed.**  
 **Phase 0 overall: BLOCKED / PARTIAL.**
 
-The next safe action is to correct only the explicit typing error at `main.gd:751`, rerun import/build, and confirm an APK artifact is produced. Then perform device-side smoke tests and save backup/restore. Do not start Forge refactoring until the build gate is green.
+The source correction is committed. The next safe action is to trigger or obtain a CI run for commit `0a4c8f3f99ef32297c16193c2c21b27d2850c13c`, verify import and APK export, then perform device-side smoke tests and save backup/restore. Do not start Forge refactoring until the build gate is green.
