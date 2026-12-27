@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.4: dunia besar, gua, quest, tas, hotbar, tempa sinematik, save.
+# World Forge v0.5: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -14,8 +14,9 @@ const LOOK_SPEED := 0.006  # radian per piksel geser
 const ANVIL := Vector3(2.4, 0, -9)
 const BROM := Vector3(0, 0, -9)
 const SPAWN := Vector3(0, 0, 3)
-const HP_MAX := 10
-const TOOLS := ["beliung", "kapak", "pedang"]
+const SHOP := Vector3(7, 0, 6)
+const TOOLS := ["pickaxe", "senjata"]
+const TOOL_ICON := ["beliung", "pedang"]
 
 var player: Character
 var npc: Character
@@ -27,12 +28,17 @@ var npc_clock := 0.0
 var env: Environment
 var bag: PanelContainer
 var bag_list: VBoxContainer
-var bag_tab := "Bahan"
+var bag_tab := "Ore"
 var bag_button: Button
 var action_icon: Control
 var slots: Array[Button] = []
 var tool := ""  # alat yang dipegang lewat hotbar
-var regions: Array = []
+var world: World
+var lobby: Node3D
+var shop: Character
+var biomes := {}  # nomor -> node, hanya yang dekat pemain
+var money_text: Label
+var marker: Label
 var hud: CanvasLayer
 var hp_bar: ProgressBar
 var hp_text: Label
@@ -52,9 +58,11 @@ var cave_mix := 0.0
 var action_button: Button
 var forge: Forge
 var camera: Camera3D
-var targets: Array[Dictionary] = []  # bahan dan musuh
-var inv := {"kayu": 0, "batu": 0, "besi": 0, "emas": 0, "kristal": 0, "inti": 0}
-var kills := {"slime": 0, "boss": 0}
+var targets: Array[Dictionary] = []  # ore dan musuh di biome yang dimuat
+var money := 0
+var ores := {}  # kunci ore (int) -> jumlah
+var pick := 0  # pickaxe terbaik yang dimiliki
+var progress := 0  # hitungan quest kill/forge
 var weapons: Array = []
 var equipped := -1
 var save_path := "user://save.json"
@@ -74,39 +82,31 @@ var zoom := 9.0
 var fingers := {}  # jari kamera: index -> {pos, moved}
 
 func _ready() -> void:
+	# 3D dirender lebih kecil supaya ringan di HP; HUD tetap tajam
+	get_viewport().scaling_3d_scale = 0.7
+	for k in Items.BIOMES.size() * 2:
+		ores[k] = 0
 	_environment()
-	var world := World.new(self)
-	world.build()
+	world = World.new(self)
+	lobby = world.build_lobby()
 	solids = world.solids
-	regions = world.regions
 	player = Character.new()
 	add_child(player)
 	player.position = SPAWN
 	player.rotation.y = PI
 	_master()
-	for p in [[-30, -5], [-34, 8], [-39, -6], [-33, -12], [-44, 6], [-46, -6], [-38, 12], [-50, -2]]:
-		_spawn("kayu", Vector3(p[0], 0, p[1]))
-	for p in [[15, -8], [18, 6], [23, -9], [26, 8], [29, -8], [14, 8]]:
-		_spawn("batu", Vector3(p[0], 0, p[1]))
-	for p in [[-6, -36], [5, -39], [0, -45], [-10, -44]]:
-		_spawn("slime", Vector3(p[0], 0, p[1]))
-	for p in [[40, 7], [44, -7], [50, 7], [53, -6]]:
-		_spawn("besi", Vector3(p[0], 0, p[1]))
-	for p in [[56, 7], [60, -7], [63, 6]]:
-		_spawn("emas", Vector3(p[0], 0, p[1]))
-	for p in [[66, -7], [69, 8]]:
-		_spawn("kristal", Vector3(p[0], 0, p[1]))
-	_spawn("inti", Vector3(79, 0, -5))
-	for p in [[46, 0], [58, 2], [66, 0]]:
-		_spawn("golem", Vector3(p[0], 0, p[1]))
-	_spawn("boss", Vector3(75, 0, 0))
+	_keeper()
 	camera = Camera3D.new()
 	camera.far = 160.0
 	add_child(camera)
 	_load()
+	hp = hp_max()
 	player.dress(Character.OUTFITS[outfit])
 	_hud()
 	_say("Temui Master Brom di bengkel.")
+
+func hp_max() -> int:
+	return 10 + 2 * pick
 
 func _environment() -> void:
 	var node := WorldEnvironment.new()
@@ -125,11 +125,12 @@ func _environment() -> void:
 	add_child(sun)
 	_sky(0.0)
 
-# 0 = siang di luar, 1 = gelap di dalam gua
+# 0 = di lobby, 1 = di dalam gua
 func _sky(mix: float) -> void:
-	env.background_color = Color(0.56, 0.77, 0.96).lerp(Color(0.08, 0.06, 0.1), mix)
+	var cave: Color = Items.BIOMES[World.biome_at(player.position.x) if player else 0][2]
+	env.background_color = Color(0.68, 0.8, 0.94).lerp(cave, mix)
 	env.fog_light_color = env.background_color
-	env.ambient_light_color = Color(0.64, 0.64, 0.68).lerp(Color(0.5, 0.45, 0.6), mix)
+	env.ambient_light_color = Color(0.64, 0.64, 0.68).lerp(Color(0.58, 0.55, 0.66), mix)
 
 # Master Brom: pandai besi berjanggut putih, sibuk menempa saat tidak diajak bicara.
 func _master() -> void:
@@ -158,49 +159,126 @@ func _master() -> void:
 func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
 	return Character.box(parent, size, pos, color)
 
-func _spawn(kind: String, pos: Vector3) -> void:
-	var n := Node3D.new()
+func _tag(parent: Node3D, text: String, y: float, color: Color, size := 48) -> Label3D:
+	var tag := Label3D.new()
+	tag.text = text
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.position.y = y
+	tag.pixel_size = 0.004
+	tag.font_size = size
+	tag.outline_size = 16
+	tag.modulate = color
+	parent.add_child(tag)
+	return tag
+
+func _keeper() -> void:
+	shop = Character.new()
+	add_child(shop)
+	shop.dress({"shirt": Color(0.2, 0.45, 0.6), "pants": Color(0.25, 0.2, 0.3), "trim": Color(0.95, 0.85, 0.5), "hat": "", "cape": false, "aura": 0}, Color(0.9, 0.7, 0.55))
+	shop.position = SHOP
+	shop.rotation.y = -PI * 0.75
+	_tag(shop, "Nona Sari\nToko", 2.8, Color(0.6, 0.9, 1.0))
+	Tex.box(self, "plank", Vector3(2.2, 0.9, 0.7), SHOP + Vector3(0.2, 0.45, 1.3), Color(0.5, 0.32, 0.18))
+	Tex.box(self, "plain", Vector3(2.6, 0.2, 1.6), SHOP + Vector3(0.2, 3.3, 1.2), Color(0.85, 0.25, 0.2))
+	for x in [-0.95, 1.35]:
+		Tex.box(self, "plank", Vector3(0.16, 3.3, 0.16), SHOP + Vector3(x, 1.65, 1.3), Color(0.35, 0.22, 0.12))
+	solids.append([SHOP, 0.8])
+	solids.append([SHOP + Vector3(0.2, 0, 1.3), 1.0])
+
+# ---------- biome: ore dan musuh ----------
+
+func _load_biome(b: int) -> void:
+	var node := world.build_biome(b)
+	biomes[b] = node
+	var r := RandomNumberGenerator.new()
+	r.seed = 300 + b
+	var free: Array = World.cells(b).keys().filter(func(c: Vector2i) -> bool: return c.x >= 3 and (c.y < -1 or c.y > 0))
+	var used: Array[Vector2i] = []
+	for i in 14:
+		var c: Vector2i = free[r.randi() % free.size()]
+		while used.any(func(u: Vector2i) -> bool: return (u - c).length() < 2.0):
+			c = free[r.randi() % free.size()]
+		used.append(c)
+		if i < 10:
+			_spawn_ore(node, b, Items.ore_key(b, 0 if i < 6 else 1), World.cell_center(b, c))
+		else:
+			_spawn_enemy(node, b, World.cell_center(b, c), false)
+	if b == 9:
+		_spawn_enemy(node, b, World.cell_center(b, Vector2i(20, -1)), true)
+
+func _unload_biome(b: int) -> void:
+	targets = targets.filter(func(t: Dictionary) -> bool: return t.biome != b)
+	if pending.get("biome", -1) == b:
+		pending = {}
+	if last_enemy.get("biome", -1) == b:
+		last_enemy = {}
+		enemy_time = 0.0
+	biomes[b].queue_free()
+	biomes.erase(b)
+
+func _add_target(parent: Node3D, n: Node3D, biome: int, pos: Vector3, data: Dictionary) -> void:
 	n.position = pos
-	add_child(n)
-	var enemy: bool = Items.ENEMIES.has(kind)
-	match kind:
-		"kayu":
-			var wood := Color(0.45, 0.28, 0.15)
-			Tex.box(n, "plank", Vector3(0.7, 2.6, 0.7), Vector3(0, 1.3, 0), wood)
-			for k in 4:
-				Tex.box(n, "plank", Vector3(0.3, 0.35, 0.7), Vector3(sin(k * PI / 2) * 0.45, 0.17, cos(k * PI / 2) * 0.45), wood, Vector3(0, k * PI / 2, 0))
-			var leaf := Color(0.3, 0.66, 0.24)
-			Tex.box(n, "grass", Vector3(2.6, 1.2, 2.6), Vector3(0, 3.0, 0), leaf)
-			Tex.box(n, "grass", Vector3(1.9, 1.0, 1.9), Vector3(0.2, 3.95, -0.1), leaf.lightened(0.12), Vector3(0, 0.6, 0))
-			Tex.box(n, "grass", Vector3(1.0, 0.8, 1.0), Vector3(-0.1, 4.7, 0.1), leaf.lightened(0.22), Vector3(0, 1.1, 0))
-		"slime":
-			_box(n, Vector3(1.2, 0.9, 1.2), Vector3(0, 0.45, 0), Color(0.3, 0.9, 0.5))
-			for x in [-0.25, 0.25]:
-				_box(n, Vector3(0.16, 0.2, 0.04), Vector3(x, 0.55, 0.62), Color.BLACK)
-		"golem", "boss":
-			var rock := Color(0.35, 0.33, 0.36) if kind == "golem" else Color(0.18, 0.1, 0.1)
-			var eye := Color(0.4, 0.9, 1.0) if kind == "golem" else Color(1.0, 0.4, 0.05)
-			_box(n, Vector3(1.3, 1.2, 0.8), Vector3(0, 1.35, 0), rock)
-			_box(n, Vector3(0.7, 0.55, 0.6), Vector3(0, 2.23, 0), rock.lightened(0.1))
-			for x in [-0.95, 0.95]:
-				_box(n, Vector3(0.45, 1.4, 0.5), Vector3(x, 1.15, 0), rock.lightened(0.05))
-			for x in [-0.35, 0.35]:
-				_box(n, Vector3(0.45, 0.8, 0.5), Vector3(x, 0.4, 0), rock)
-				Character.box(n, Vector3(0.14, 0.1, 0.04), Vector3(x * 0.5, 2.28, 0.32), eye, true)
-			Character.box(n, Vector3(0.35, 0.35, 0.05), Vector3(0, 1.4, 0.42), eye, true)
-			if kind == "boss":
-				n.scale = Vector3.ONE * 1.8
-		_:
-			var c: Color = Items.MATS[kind].color
-			var stone := Color(0.56, 0.54, 0.58) if kind != "inti" else Color(0.3, 0.2, 0.22)
-			# gugusan batu miring
-			for r in [[1.3, 1.1, 1.2, 0, 0.5, 0, 0.3], [0.9, 0.8, 0.9, -0.65, 0.35, 0.25, 1.0], [0.8, 0.65, 0.8, 0.7, 0.3, 0.2, -0.5], [0.75, 0.6, 0.75, 0.15, 1.2, -0.1, 0.8], [0.45, 0.35, 0.45, -0.3, 0.18, 0.85, 0.2], [0.35, 0.3, 0.35, 0.85, 0.15, -0.6, 1.3]]:
-				Tex.box(n, "rock", Vector3(r[0], r[1], r[2]), Vector3(r[3], r[4], r[5]), stone.lightened(r[6] * 0.08), Vector3(r[6] * 0.15, r[6], -r[6] * 0.12))
-			if kind != "batu":
-				for q in [[-0.45, 0.85, 0.6], [0.35, 0.55, 0.66], [0.15, 1.55, 0.05], [-0.95, 0.55, 0.3], [0.85, 0.65, 0.25], [-0.2, 1.3, -0.55], [0.55, 1.05, -0.4]]:
-					Tex.box(n, "glow", Vector3(0.22, 0.42, 0.22), Vector3(q[0], q[1], q[2]), c, Vector3(q[2], q[0], -q[0] * 0.6))
-	var hp_max: int = Items.ENEMIES[kind].hp if enemy else Items.MATS[kind].hp
-	targets.append({"kind": kind, "node": n, "home": pos, "enemy": enemy, "size": n.scale, "hp": hp_max, "max": hp_max, "dead": 0.0, "bite": 0.0})
+	parent.add_child(n)
+	data.merge({"node": n, "home": pos, "biome": biome, "size": n.scale, "max": data.hp, "dead": 0.0, "bite": 0.0})
+	targets.append(data)
+
+func _spawn_ore(parent: Node3D, b: int, key: int, pos: Vector3) -> void:
+	var n := Node3D.new()
+	var c := Items.ore_color(key)
+	var stone: Color = Items.BIOMES[b][1].lightened(0.1)
+	# gugusan batu miring dengan kristal ore
+	for r in [[1.3, 1.1, 1.2, 0, 0.5, 0, 0.3], [0.9, 0.8, 0.9, -0.65, 0.35, 0.25, 1.0], [0.8, 0.65, 0.8, 0.7, 0.3, 0.2, -0.5], [0.75, 0.6, 0.75, 0.15, 1.2, -0.1, 0.8]]:
+		Tex.box(n, "rock", Vector3(r[0], r[1], r[2]), Vector3(r[3], r[4], r[5]), stone.lightened(r[6] * 0.08), Vector3(r[6] * 0.15, r[6], -r[6] * 0.12))
+	for q in [[-0.45, 0.85, 0.6], [0.35, 0.55, 0.66], [0.15, 1.55, 0.05], [-0.95, 0.55, 0.3], [0.85, 0.65, 0.25], [-0.2, 1.3, -0.55], [0.55, 1.05, -0.4]]:
+		Tex.box(n, "glow", Vector3(0.22, 0.42, 0.22), Vector3(q[0], q[1], q[2]), c, Vector3(q[2], q[0], -q[0] * 0.6))
+	_add_target(parent, n, b, pos, {"ore": key, "enemy": false, "hp": 3.0 + 2.0 * b})
+
+func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool) -> void:
+	var n := Node3D.new()
+	var name: String = "Raja Bara" if boss else Items.BIOMES[b][3]
+	var eye: Color = Items.BIOMES[b][4][1]
+	var body: Color = Items.BIOMES[b][1].lightened(0.15)
+	var speed := 2.8
+	var top := 2.5
+	if name == "Slime":
+		speed = 2.2
+		top = 1.5
+		_box(n, Vector3(1.2, 0.9, 1.2), Vector3(0, 0.45, 0), Color(0.3, 0.9, 0.5))
+		for x in [-0.25, 0.25]:
+			_box(n, Vector3(0.16, 0.2, 0.04), Vector3(x, 0.55, 0.62), Color.BLACK)
+	elif name in ["Kerangka", "Kerangka Hangus", "Mumi", "Hantu"]:
+		var bone: Color = {"Kerangka": Color(0.92, 0.9, 0.8), "Kerangka Hangus": Color(0.35, 0.3, 0.28), "Mumi": Color(0.85, 0.75, 0.52), "Hantu": Color(0.55, 0.5, 0.8)}[name]
+		_box(n, Vector3(0.6, 0.6, 0.55), Vector3(0, 1.9, 0), bone)
+		for y in [1.35, 1.1, 0.85]:
+			_box(n, Vector3(0.7, 0.14, 0.4), Vector3(0, y, 0), bone)
+		_box(n, Vector3(0.16, 0.8, 0.16), Vector3(0, 1.15, 0), bone.darkened(0.2))
+		for x in [-0.5, 0.5]:
+			_box(n, Vector3(0.18, 0.85, 0.18), Vector3(x, 1.1, 0), bone)
+		for x in [-0.22, 0.22]:
+			_box(n, Vector3(0.2, 0.75, 0.2), Vector3(x, 0.38, 0), bone)
+			Character.box(n, Vector3(0.12, 0.12, 0.04), Vector3(x * 0.7, 1.95, 0.29), eye, true)
+	else:
+		speed = 1.8
+		top = 2.9
+		_box(n, Vector3(1.3, 1.2, 0.8), Vector3(0, 1.35, 0), body)
+		_box(n, Vector3(0.7, 0.55, 0.6), Vector3(0, 2.23, 0), body.lightened(0.1))
+		for x in [-0.95, 0.95]:
+			_box(n, Vector3(0.45, 1.4, 0.5), Vector3(x, 1.15, 0), body.lightened(0.05))
+		for x in [-0.35, 0.35]:
+			_box(n, Vector3(0.45, 0.8, 0.5), Vector3(x, 0.4, 0), body)
+			Character.box(n, Vector3(0.14, 0.1, 0.04), Vector3(x * 0.5, 2.28, 0.32), eye, true)
+		Character.box(n, Vector3(0.35, 0.35, 0.05), Vector3(0, 1.4, 0.42), eye, true)
+	var hp_full := roundf(3.0 * pow(1.0 + b, 1.4)) * (6.0 if boss else 1.0)
+	if boss:
+		n.scale = Vector3.ONE * 1.8
+	var tag := _tag(n, "", top + 0.5, Color(1.0, 0.55, 0.45), 40)
+	_add_target(parent, n, b, pos, {"enemy": true, "boss": boss, "name": name, "hp": hp_full, "speed": speed, "tag": tag,
+		"dmg": (1 + b / 3) * (2 if boss else 1), "money": int(5 * pow(b + 1.0, 1.5)) * (10 if boss else 1)})
+	_enemy_tag(targets.back())
+
+func _enemy_tag(t: Dictionary) -> void:
+	var bars := clampi(ceili(10.0 * t.hp / t.max), 0, 10)
+	t.tag.text = "%s\n%s" % [t.name, "|".repeat(bars)]
 
 func _panel(layer: Node, size: float, alpha: float) -> Panel:
 	var p := Panel.new()
@@ -275,16 +353,26 @@ func _hud() -> void:
 	heart.position = Vector2(24, 20)
 	hp_bar = _bar(hud, Vector2(300, 34), Color(0.9, 0.22, 0.28))
 	hp_bar.position = Vector2(92, 31)
-	hp_bar.max_value = HP_MAX
 	hp_text = _text(hp_bar, 24)
 	hp_text.position = Vector2(14, 0)
+
+	var coin := UI.make("koin", 46)
+	hud.add_child(coin)
+	coin.position = Vector2(29, 88)
+	money_text = _text(hud, 32, Color(1.0, 0.85, 0.3))
+	money_text.position = Vector2(92, 89)
+
+	# penanda tujuan misi
+	marker = _text(hud, 30, Color(1.0, 0.85, 0.2))
+	marker.size = Vector2(110, 80)
+	marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	# panel misi
 	var quest_panel := PanelContainer.new()
 	quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	quest_panel.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.08, 0.72), 14, Color(0.9, 0.62, 0.2), 14))
 	hud.add_child(quest_panel)
-	quest_panel.position = Vector2(24, 92)
+	quest_panel.position = Vector2(24, 150)
 	quest_panel.custom_minimum_size.x = 368
 	var rows := VBoxContainer.new()
 	quest_panel.add_child(rows)
@@ -330,8 +418,11 @@ func _hud() -> void:
 	_place(action_button, Vector2(1, 1), Vector2(-240, -240), Vector2(200, 200))
 	action_icon = action_button.get_child(0)
 	for i in TOOLS.size():
-		var slot := _icon_button(hud, Vector2(110, 110), TOOLS[i], _style(Color(0.1, 0.09, 0.1, 0.7), 18))
-		_place(slot, Vector2(0.5, 1), Vector2(-175 + i * 120, -130), Vector2(110, 110))
+		var slot := _icon_button(hud, Vector2(110, 110), TOOL_ICON[i], _style(Color(0.1, 0.09, 0.1, 0.7), 18))
+		_place(slot, Vector2(0.5, 1), Vector2(-115 + i * 120, -130), Vector2(110, 110))
+		var num := _text(slot, 22)
+		num.text = str(i + 1)
+		num.position = Vector2(10, 2)
 		slots.append(slot)
 	_slot_styles()
 
@@ -358,8 +449,8 @@ func _hud() -> void:
 
 # Pilih alat di hotbar; tekan lagi untuk menyimpannya.
 func select(kind: String, toggle := true) -> void:
-	if kind == "pedang" and equipped < 0:
-		_say("Belum punya pedang. Tempa dulu.")
+	if kind == "senjata" and equipped < 0:
+		_say("Belum punya senjata. Tempa dulu.")
 		return
 	tool = "" if tool == kind and toggle else kind
 	if player.swing < 0:
@@ -367,14 +458,17 @@ func select(kind: String, toggle := true) -> void:
 	_slot_styles()
 
 func _hold_tool() -> void:
-	player.hold(tool, Items.MATS[weapons[equipped].ore].color if tool == "pedang" else Color.WHITE)
+	if tool == "senjata":
+		player.hold("senjata", weapons[equipped].model, weapons[equipped].variant)
+	else:
+		player.hold(tool, 0, pick)
 
 func _slot_styles() -> void:
 	for i in slots.size():
 		var on: bool = tool == TOOLS[i]
 		slots[i].add_theme_stylebox_override("normal", _style(Color(0.45, 0.3, 0.1, 0.9) if on else Color(0.1, 0.09, 0.1, 0.7), 18, Color(1.0, 0.8, 0.3) if on else Color(1, 1, 1, 0.25)))
-	var sword: Control = slots[2].get_child(0)
-	sword.set_icon("pedang", Items.MATS[weapons[equipped].ore].color if equipped >= 0 else Color(0.45, 0.45, 0.48))
+	var sword: Control = slots[1].get_child(0)
+	sword.set_icon("pedang", Items.COLOR[Items.rarity(weapons[equipped].variant)] if equipped >= 0 else Color(0.45, 0.45, 0.48))
 
 func _button(text: String, color: Color) -> Button:
 	var b := Button.new()
@@ -392,7 +486,10 @@ func open_bag(tab: String) -> void:
 		c.queue_free()
 	var row := HBoxContainer.new()
 	bag_list.add_child(row)
-	for t in ["Bahan", "Senjata", "Kostum"]:
+	var tabs := ["Ore", "Senjata", "Pickaxe", "Kostum"]
+	if tab == "Toko":
+		tabs = ["Toko", "Ore", "Senjata"]
+	for t in tabs:
 		var b := _button(t, Color(1.0, 0.8, 0.3) if t == tab else Color.WHITE)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(open_bag.bind(t))
@@ -407,36 +504,55 @@ func open_bag(tab: String) -> void:
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(rows)
 	match tab:
-		"Bahan":
+		"Ore":
 			var grid := GridContainer.new()
 			grid.columns = 3
 			rows.add_child(grid)
-			for k in Items.MATS:
-				var m: Dictionary = Items.MATS[k]
+			for k in ores:
+				if ores[k] == 0:
+					continue
 				var cell := PanelContainer.new()
 				cell.custom_minimum_size = Vector2(245, 190)
-				cell.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.07), 14, Items.COLOR[m.tier], 10))
+				cell.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.07), 14, Items.ore_color(k), 10))
 				grid.add_child(cell)
 				var col := VBoxContainer.new()
 				col.alignment = BoxContainer.ALIGNMENT_CENTER
 				cell.add_child(col)
-				var icon := UI.make("bahan", 86, m.color)
+				var icon := UI.make("bahan", 86, Items.ore_color(k))
 				icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 				col.add_child(icon)
-				var l := _text(col, 28, Items.COLOR[m.tier])
-				l.text = "%s  x%d" % [m.name, inv[k]]
+				var l := _text(col, 28, Items.ore_color(k))
+				l.text = "%s  x%d" % [Items.ore_name(k), ores[k]]
 				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			if grid.get_child_count() == 0:
+				_text(rows, 30).text = "  Kosong. Tambang ore di gua."
 		"Senjata":
 			if weapons.is_empty():
-				var l := Label.new()
-				l.text = "  Belum ada. Tempa di landasan Master Brom."
-				l.add_theme_font_size_override("font_size", 30)
-				rows.add_child(l)
+				_text(rows, 30).text = "  Belum ada. Tempa di landasan Master Brom."
 			for i in weapons.size():
 				var w: Dictionary = weapons[i]
+				var r := Items.rarity(w.variant)
 				var mark := "DIPAKAI  " if i == equipped else ""
-				var b := _button("%s%s (%s)  DMG %d  [%s]" % [mark, w.name, Items.QUALITY[w.quality][0], w.dmg, Items.RARITY[w.tier]], Items.COLOR[w.tier])
+				var b := _button("%s%s (%s)  DMG %d  [%s]" % [mark, Items.weapon_name(w), Items.QUALITY[w.quality], Items.weapon_damage(w), Items.RARITY[r]], Items.COLOR[r])
 				b.pressed.connect(equip.bind(i))
+				rows.add_child(b)
+		"Pickaxe", "Toko":
+			if tab == "Toko":
+				var total := 0
+				for k in ores:
+					total += ores[k] * Items.ore_price(k)
+				var s := _button("Jual semua ore  (+%d koin)" % total, Color(1.0, 0.85, 0.3))
+				s.disabled = total == 0
+				s.pressed.connect(sell)
+				rows.add_child(s)
+			for i in Items.PICK_PRICE.size():
+				if tab == "Pickaxe" and i > pick:
+					break
+				var note := "DIPAKAI" if i == pick else ("punya yang lebih baik" if i < pick else "%d koin" % Items.PICK_PRICE[i])
+				var area := "  - %s" % Items.BIOMES[i][0] if i < Items.BIOMES.size() else ""
+				var b := _button("%s%s  [%s]" % [Items.pick_name(i), area, note], Items.COLOR[Items.rarity(i)])
+				b.disabled = tab == "Pickaxe" or i <= pick or money < Items.PICK_PRICE[i]
+				b.pressed.connect(buy.bind(i))
 				rows.add_child(b)
 		"Kostum":
 			for i in Character.OUTFITS.size():
@@ -447,10 +563,28 @@ func open_bag(tab: String) -> void:
 	bag.show()
 	bag.reset_size()
 
+func sell() -> void:
+	for k in ores:
+		money += ores[k] * Items.ore_price(k)
+		ores[k] = 0
+	_save()
+	open_bag("Toko")
+
+func buy(i: int) -> void:
+	if i <= pick or money < Items.PICK_PRICE[i]:
+		return
+	money -= Items.PICK_PRICE[i]
+	pick = i
+	hp = hp_max()
+	tool = "pickaxe"
+	_hold_tool()
+	_slot_styles()
+	_save()
+	open_bag("Toko")
+
 func equip(i: int) -> void:
 	equipped = i
-	tool = "pedang"
-	player.hold("")
+	tool = "senjata"
 	_hold_tool()
 	_slot_styles()
 	_save()
@@ -466,25 +600,24 @@ func wear(i: int) -> void:
 	_save()
 	_say("%s (%s) dipakai." % [Character.OUTFITS[i].name, Character.OUTFITS[i].rarity])
 
-func _forged(ores: Array, score: float) -> void:
-	for o in ores:
-		inv[o] -= 1
-	var w: Dictionary = Items.forge(ores, score)
+func _forged(used: Array, w: Dictionary) -> void:
+	for o in used:
+		ores[o] -= 1
 	weapons.append(w)
-	if equipped < 0 or w.dmg >= weapons[equipped].dmg:
+	if equipped < 0 or Items.weapon_damage(w) >= Items.weapon_damage(weapons[equipped]):
 		equipped = weapons.size() - 1
-	tool = "pedang"
+	_count("forge")
+	tool = "senjata"
 	player.swing = -1.0
-	player.hold("")
 	_hold_tool()
 	_slot_styles()
 	_save()
-	_say("Jadi! %s (%s), DMG %d" % [w.name, Items.QUALITY[w.quality][0], w.dmg])
+	_say("Jadi! %s (%s), DMG %d" % [Items.weapon_name(w), Items.QUALITY[w.quality], Items.weapon_damage(w)])
 
 func _save() -> void:
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"inv": inv, "kills": kills, "quest": quest, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit}))
+		f.store_string(JSON.stringify({"v": 2, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit}))
 
 # File bisa rusak atau dari versi lama: nilai yang tidak cocok diabaikan.
 func _load() -> void:
@@ -493,17 +626,21 @@ func _load() -> void:
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
 	if not d is Dictionary:
 		return
-	for pair in [[inv, d.get("inv")], [kills, d.get("kills")]]:
-		if pair[1] is Dictionary:
-			for k in pair[0]:
-				pair[0][k] = maxi(int(pair[1].get(k, 0)), 0)
-	quest = clampi(int(d.get("quest", 0)), 0, Items.QUESTS.size())
-	accepted = d.get("accepted", false) == true
 	outfit = clampi(int(d.get("outfit", 0)), 0, Character.OUTFITS.size() - 1)
+	if int(d.get("v", 1)) != 2:
+		return  # save v0.4 beda isi: hanya kostum yang dibawa
+	money = maxi(int(d.get("money", 0)), 0)
+	if d.get("ores") is Dictionary:
+		for k in ores:
+			ores[k] = maxi(int(d.ores.get(str(k), 0)), 0)
+	pick = clampi(int(d.get("pick", 0)), 0, Items.PICK_PRICE.size() - 1)
+	quest = clampi(int(d.get("quest", 0)), 0, Items.quests().size())
+	progress = maxi(int(d.get("progress", 0)), 0)
+	accepted = d.get("accepted", false) == true
 	if d.get("weapons") is Array:
 		for w in d.weapons:
-			if w is Dictionary and w.has_all(["name", "ore", "tier", "quality", "dmg"]) and Items.MATS.has(w.ore):
-				weapons.append({"name": str(w.name), "ore": w.ore, "tier": clampi(int(w.tier), 0, 4), "quality": clampi(int(w.quality), 0, 2), "dmg": int(w.dmg)})
+			if w is Dictionary and w.has_all(["model", "variant", "quality"]):
+				weapons.append({"model": clampi(int(w.model), 0, Items.MODELS.size() - 1), "variant": clampi(int(w.variant), 0, 15), "quality": clampi(int(w.quality), 0, 2)})
 	equipped = clampi(int(d.get("equipped", -1)), -1, weapons.size() - 1)
 
 func _say(text: String) -> void:
@@ -580,12 +717,19 @@ func in_cave() -> bool:
 
 func _camera() -> void:
 	var head := player.position + Vector3(0, 2, 0)
-	camera.position = head + Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3(0, 0, zoom)
-	camera.rotation = Vector3(pitch, yaw, 0)
+	var back := Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3(0, 0, 1)
+	var far := zoom
 	if in_cave():
-		# jangan sampai kamera tembus dinding gua
-		camera.position.x = minf(camera.position.x, 81.5)
-		camera.position.z = clampf(camera.position.z, -10.0, 10.0)
+		# tarik kamera maju sebelum menembus dinding gua
+		var d := 0.5
+		while d <= zoom:
+			var p := head + back * d
+			if p.y < 7.0 and not World.walkable(p):
+				far = d - 0.5
+				break
+			d += 0.5
+	camera.position = head + back * maxf(far, 1.0)
+	camera.rotation = Vector3(pitch, yaw, 0)
 
 # selama menempa, kamera meluncur ke sudut yang diminta forge
 func _cinematic(delta: float) -> void:
@@ -602,7 +746,7 @@ func _nearest() -> Dictionary:
 	var best_d := INF
 	for t in targets:
 		var d: float = player.position.distance_to(t.node.position)
-		if t.dead <= 0 and d < best_d and d < (3.6 if t.kind == "boss" else REACH):
+		if t.dead <= 0 and d < best_d and d < (3.6 if t.enemy and t.boss else REACH):
 			best = t
 			best_d = d
 	return best
@@ -612,12 +756,20 @@ func context() -> String:
 	# landasan dekat dengan Master Brom: yang lebih dekat yang menang
 	if _near(npc.position) and player.position.distance_to(npc.position) <= player.position.distance_to(ANVIL):
 		return "Bicara"
+	if _near(shop.position):
+		return "Toko"
 	var t := _nearest()
 	if not t.is_empty():
-		return "Serang" if t.enemy else ("Tebang" if t.kind == "kayu" else "Tambang")
+		return "Serang" if t.enemy else "Tambang"
 	if _near(ANVIL):
 		return "Tempa"
 	return ""
+
+func ore_total() -> int:
+	var n := 0
+	for k in ores:
+		n += ores[k]
+	return n
 
 func act() -> void:
 	if cooldown > 0 or player.swing >= 0:
@@ -626,23 +778,25 @@ func act() -> void:
 	match context():
 		"Bicara":
 			_talk()
+		"Toko":
+			_release_stick()
+			fingers.clear()
+			open_bag("Toko")
 		"Tempa":
-			if Items.ORES.reduce(func(n: int, o: String) -> int: return n + inv[o], 0) < 3:
-				_say("Butuh minimal 3 bahan tambang.")
+			if ore_total() < 3:
+				_say("Butuh minimal 3 ore.")
 			else:
 				_start_forge()
-		"Serang", "Tebang", "Tambang":
+		"Serang", "Tambang":
 			var best := _nearest()
+			if not best.enemy and pick < Items.ore_tier(best.ore):
+				_say("Butuh %s. Beli di toko." % Items.pick_name(Items.ore_tier(best.ore)))
+				return
 			var to: Vector3 = best.node.position - player.position
 			player.rotation.y = atan2(to.x, to.z)
 			pending = best
 			# alat yang cocok otomatis terpilih
-			var right := "beliung"
-			if best.kind == "kayu":
-				right = "kapak"
-			elif best.enemy:
-				right = "pedang" if equipped >= 0 else "kapak"
-			select(right, false)
+			select("senjata" if best.enemy and equipped >= 0 else "pickaxe", false)
 			player.start_swing()
 
 func _start_forge() -> void:
@@ -655,7 +809,7 @@ func _start_forge() -> void:
 	npc.position = ANVIL + Vector3(-1.9, 0, 0.2)
 	npc.rotation.y = PI / 2
 	npc.swing = -1.0
-	forge.open(inv)
+	forge.open(ores)
 
 func _end_forge() -> void:
 	npc.position = BROM
@@ -668,42 +822,51 @@ func _impact() -> void:
 	pending = {}
 	if best.is_empty() or best.dead > 0 or player.position.distance_to(best.node.position) > 4.0:
 		return
-	best.hp -= weapons[equipped].dmg if best.enemy and equipped >= 0 else 1
+	var armed: bool = best.enemy and tool == "senjata" and equipped >= 0
+	best.hp -= Items.weapon_damage(weapons[equipped]) if armed else Items.pick_power(pick)
 	shake = 0.25
 	var n: Node3D = best.node
-	var color: Color = Items.MATS[best.kind].color if Items.MATS.has(best.kind) else Color(1.0, 0.8, 0.4)
+	var color: Color = Color(1.0, 0.8, 0.4) if best.enemy else Items.ore_color(best.ore)
 	_debris(n.position.lerp(player.position, 0.35) + Vector3(0, 0.8, 0), color)
 	n.scale = best.size * Vector3(1.15, 0.8, 1.15)
 	create_tween().tween_property(n, "scale", best.size, 0.25).set_trans(Tween.TRANS_BACK)
+	if best.enemy:
+		_enemy_tag(best)
 	if best.hp > 0:
 		if best.enemy:
 			last_enemy = best
 			enemy_time = 4.0
 		return
 	enemy_time = 0.0
-	best.dead = Items.ENEMIES[best.kind].respawn if best.enemy else 8.0
+	best.dead = (60.0 if best.boss else 12.0) if best.enemy else 8.0
 	n.hide()
-	if Items.MATS.has(best.kind):
-		inv[best.kind] += 1
-		_say("+1 %s" % Items.MATS[best.kind].name)
-	elif best.kind == "boss":
-		inv.inti += 1
-		_count_kill("boss")
-		_say("Golem Bara tumbang! +1 Inti Bara")
+	if best.enemy:
+		money += best.money
+		_count("kill")
+		_say("%s kalah  +%d koin" % [best.name, best.money])
 	else:
-		_count_kill(best.kind)
-		_say("%s kalah" % Items.ENEMIES[best.kind].name)
+		ores[best.ore] += 1
+		_say("+1 %s" % Items.ore_name(best.ore))
 	_save()
 
-# musuh hanya dihitung selama quest-nya aktif
-func _count_kill(kind: String) -> void:
-	if accepted and quest < Items.QUESTS.size() and Items.QUESTS[quest][0] == kind:
-		kills[kind] += 1
+# ---------- quest ----------
 
-func count(key: String) -> int:
-	if key == "pedang":
-		return weapons.size()
-	return inv[key] if inv.has(key) else kills.get(key, 0)
+func current_quest() -> Dictionary:
+	var list := Items.quests()
+	return list[quest] if quest < list.size() else {}
+
+# kill dan forge hanya dihitung selama quest-nya aktif
+func _count(type: String) -> void:
+	if accepted and current_quest().get("type", "") == type:
+		progress += 1
+
+func have(q: Dictionary) -> int:
+	match q.type:
+		"mine":
+			return ores[q.ore]
+		"buy":
+			return 1 if pick >= q.pick else 0
+	return progress
 
 func _debris(pos: Vector3, color: Color) -> void:
 	for i in 8:
@@ -715,26 +878,25 @@ func _debris(pos: Vector3, color: Color) -> void:
 		tw.tween_callback(bit.queue_free)
 
 func _talk() -> void:
-	if quest >= Items.QUESTS.size():
+	var q := current_quest()
+	if q.is_empty():
 		_dialog("Kau sudah jadi pandai besi sejati, Nak.")
 		return
-	var q: Array = Items.QUESTS[quest]
 	if not accepted:
 		accepted = true
-		_dialog(q[3])
-	elif count(q[0]) >= q[1]:
-		if inv.has(q[0]):
-			inv[q[0]] -= q[1]
+		progress = 0
+		_dialog(q.talk)
+	elif have(q) >= q.n:
+		if q.type == "mine":
+			ores[q.ore] -= q.n
+		money += q.reward
 		quest += 1
 		accepted = false
-		hp = HP_MAX
-		_dialog("Hmph, lumayan juga. Bicara lagi kalau siap.")
+		hp = hp_max()
+		_dialog("Hmph, lumayan juga. Ini upahmu: %d koin." % q.reward)
 	else:
 		_dialog("Apa ini? Belum cukup!")
 	_save()
-
-func _walkable(p: Vector3) -> bool:
-	return World.WALK.any(func(r: Rect2) -> bool: return r.has_point(Vector2(p.x, p.z)))
 
 func _blocked(pos: Vector3) -> bool:
 	if pos.distance_to(npc.position) < 0.9:
@@ -755,7 +917,7 @@ func _process(delta: float) -> void:
 	# per sumbu supaya bisa meluncur di samping rintangan
 	for step in [Vector3(move.x, 0, 0), Vector3(0, 0, move.z)]:
 		var next: Vector3 = player.position + step
-		if _walkable(next) and (not _blocked(next) or _blocked(player.position)):
+		if World.walkable(next) and (not _blocked(next) or _blocked(player.position)):
 			player.position = next
 	var moving: bool = move.length() > 0.01
 	if moving:
@@ -775,26 +937,26 @@ func _process(delta: float) -> void:
 			continue
 		if not t.enemy:
 			continue
-		var e: Dictionary = Items.ENEMIES[t.kind]
-		var boss: bool = t.kind == "boss"
+		var boss: bool = t.boss
 		var to: Vector3 = player.position - n.position
 		var goal: Vector3 = player.position if to.length() < 7.0 else t.home
 		var gap := 2.0 if boss else 1.2
-		if n.position.distance_to(goal) > gap:
-			n.position = n.position.move_toward(goal, e.speed * delta)
+		var step_to := n.position.move_toward(goal, t.speed * delta)
+		if n.position.distance_to(goal) > gap and World.walkable(step_to):
+			n.position = step_to
 			n.rotation.y = atan2(goal.x - n.position.x, goal.z - n.position.z)
 		t.bite -= delta
 		if to.length() < gap + 0.3 and t.bite <= 0 and not bag.visible and not forge.visible:
 			t.bite = 1.4
-			hp -= e.dmg
+			hp -= t.dmg
 			shake = 0.2
 			if hp <= 0:
-				hp = HP_MAX
+				hp = hp_max()
 				player.position = SPAWN
 				player.swing = -1.0
 				pending = {}
 				yaw = 0.0
-				_say("Kamu pingsan. Kembali ke desa.")
+				_say("Kamu pingsan. Kembali ke lobby.")
 
 	if forge.visible:
 		_cinematic(delta)
@@ -807,20 +969,61 @@ func _process(delta: float) -> void:
 	camera.position += Vector3(randf() - 0.5, randf() - 0.5, 0) * shake * 0.6
 	_update_hud(delta)
 
-# Sembunyikan wilayah dan benda yang jauh; gelapkan langit di dalam gua.
+# Muat biome yang dekat, buang yang jauh; sembunyikan benda jauh.
 func _stream(delta: float) -> void:
-	for r in regions:
-		r.node.visible = player.position.distance_to(r.center) < r.radius + 55.0
+	var x := player.position.x
+	for b in Items.BIOMES.size():
+		var x0 := World.biome_x(b)
+		var want := x > x0 - 30.0 and x < x0 + 130.0
+		if want and not biomes.has(b):
+			_load_biome(b)
+		elif not want and biomes.has(b):
+			_unload_biome(b)
+	lobby.visible = x < 90.0
 	for t in targets:
 		if t.dead <= 0:
 			t.node.visible = player.position.distance_to(t.node.position) < 45.0
 	cave_mix = move_toward(cave_mix, 1.0 if in_cave() else 0.0, delta * 1.5)
 	_sky(cave_mix)
 
+# ke mana pemain harus pergi untuk misi sekarang
+func goal() -> Vector3:
+	var q := current_quest()
+	if q.is_empty() or not accepted or have(q) >= q.n:
+		return BROM
+	if q.type == "forge":
+		return ANVIL
+	if q.type == "buy":
+		return SHOP
+	var b: int = Items.ore_tier(q.ore) if q.type == "mine" else 0
+	var best := Vector3(World.biome_x(b) + 4.0, 0, 0)
+	var best_d := INF
+	for t in targets:
+		var match_it: bool = t.enemy if q.type == "kill" else (not t.enemy and t.ore == q.ore)
+		var d: float = player.position.distance_to(t.node.position)
+		if match_it and t.dead <= 0 and d < best_d:
+			best = t.node.position
+			best_d = d
+	return best
+
+func _marker(busy: bool) -> void:
+	var at := goal()
+	var dist := player.position.distance_to(at)
+	marker.visible = not busy and dist > 5.0 and not current_quest().is_empty()
+	if not marker.visible:
+		return
+	var view := get_viewport().get_visible_rect().size
+	var world_pos := at + Vector3(0, 2.5, 0)
+	var p := camera.unproject_position(world_pos)
+	if camera.is_position_behind(world_pos):
+		p = Vector2(view.x - p.x, view.y)
+	marker.position = p.clamp(Vector2(70, 110), view - Vector2(70, 270)) - Vector2(55, 40)
+	marker.text = "!\n%d m" % int(dist)
+
 func _update_hud(delta: float) -> void:
 	var busy: bool = forge.visible or bag.visible
 	for c in hud.get_children():
-		if c == forge or c is CenterContainer or c == base or c == knob or c == action_button:
+		if c == forge or c is CenterContainer or c == base or c == knob or c == action_button or c == marker:
 			continue
 		if c == dialog:
 			dialog_time -= delta
@@ -830,29 +1033,32 @@ func _update_hud(delta: float) -> void:
 			c.visible = enemy_time > 0 and not busy
 		else:
 			c.visible = not busy
+	hp_bar.max_value = hp_max()
 	hp_bar.value = hp
-	hp_text.text = "%d/%d" % [hp, HP_MAX]
+	hp_text.text = "%d/%d" % [hp, hp_max()]
+	money_text.text = str(money)
 	if not last_enemy.is_empty():
-		enemy_name.text = Items.ENEMIES[last_enemy.kind].name
+		enemy_name.text = last_enemy.name
 		enemy_bar.max_value = last_enemy.max
 		enemy_bar.value = last_enemy.hp
-	if quest < Items.QUESTS.size():
-		var q: Array = Items.QUESTS[quest]
-		var have := mini(count(q[0]), q[1])
-		quest_name.text = q[2] if accepted else "Temui Master Brom"
-		quest_bar.max_value = q[1]
-		quest_bar.value = have if accepted else 0
-		quest_text.text = "%d/%d" % [have, q[1]] if accepted else "%d/%d misi selesai" % [quest, Items.QUESTS.size()]
+	var q := current_quest()
+	if not q.is_empty():
+		var got := mini(have(q), q.n)
+		quest_name.text = q.text if accepted else "Temui Master Brom"
+		quest_bar.max_value = q.n
+		quest_bar.value = got if accepted else 0
+		quest_text.text = "%d/%d   +%d koin" % [got, q.n, q.reward] if accepted else "%d/%d misi selesai" % [quest, Items.quests().size()]
 	else:
 		quest_name.text = "Semua misi selesai"
 		quest_bar.value = quest_bar.max_value
 		quest_text.text = ""
+	_marker(busy)
 	toast_time -= delta
 	toast.modulate.a = 0.0 if dialog.visible else clampf(toast_time, 0.0, 1.0)
 	var what := context()
 	action_button.visible = what != "" and not busy
 	if what != "":
-		var icons := {"Bicara": "bicara", "Tempa": "palu", "Tebang": "kapak", "Tambang": "beliung", "Serang": "pedang"}
+		var icons := {"Bicara": "bicara", "Toko": "toko", "Tempa": "palu", "Tambang": "beliung", "Serang": "pedang"}
 		action_icon.set_icon(icons[what])
 
 # Menempa di landasan; berbalik menghadap pemain kalau didekati.
@@ -860,6 +1066,7 @@ func _master_idle(delta: float) -> void:
 	if forge.visible:
 		npc.animate(delta, false)
 		return
+	shop.animate(delta, false)
 	var near := player.position.distance_to(npc.position) < 4.0
 	npc_clock -= delta
 	var to := (player.position if near else ANVIL) - npc.position

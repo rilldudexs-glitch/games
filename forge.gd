@@ -1,12 +1,13 @@
 extends Control
-# Tempa sinematik 3D: pilih bahan -> lebur -> tuang -> pukul -> celup -> hasil.
+# Tempa sinematik 3D: pilih model -> pilih ore -> lebur -> tuang -> pukul -> celup -> hasil.
 # Kamera pindah tiap tahap; main.gd memakai cam_pos/cam_look selama layar ini tampil.
 
-signal done(ores: Array, score: float)
+signal done(ores: Array, weapon: Dictionary)
 signal hammered
 
 const Items := preload("res://items.gd")
 const Tex := preload("res://tex.gd")
+const Weapons := preload("res://weapons.gd")
 const HITS := 6
 const IDEAL := 0.72  # posisi cincin yang pas saat memukul
 const FURNACE := Vector3(-5, 1.0, -11.6)
@@ -18,7 +19,10 @@ const BLADE := Vector3(2.2, 0.16, 0.32)
 var world: Node3D
 var inv: Dictionary
 var ores: Array = []
-var step := ""  # "pilih", "lebur", "tuang", "tempa", "celup", "hasil"
+var model := 0
+var weapon := {}
+var shown: Node3D  # senjata jadi yang diputar
+var step := ""  # "model", "pilih", "lebur", "tuang", "tempa", "celup", "hasil"
 var held := false
 var value := 0.0
 var progress := 0.0
@@ -44,7 +48,7 @@ var verdict: Label
 var bar: Control
 var button: Button
 var picker: PanelContainer
-var list: VBoxContainer
+var list: GridContainer
 var cancel: Button
 
 func setup(world_: Node3D, style: StyleBox) -> void:
@@ -75,7 +79,7 @@ func setup(world_: Node3D, style: StyleBox) -> void:
 	picker.custom_minimum_size.x = 620
 	picker.add_theme_stylebox_override("panel", style)
 	center.add_child(picker)
-	list = VBoxContainer.new()
+	list = GridContainer.new()
 	picker.add_child(list)
 	cancel = _button("X")
 	add_child(cancel)
@@ -113,9 +117,9 @@ func open(materials: Dictionary) -> void:
 	ores = []
 	scores = []
 	held = false
-	step = "pilih"
+	step = "model"
 	_build_stage()
-	_view(Vector3(0, 6.5, 0.5), Vector3(0, 1, -11))
+	_view(Vector3(0, 3.8, -2.0), Vector3(0, 1.2, -11))
 	_camera_jump = true
 	show()
 	_refresh()
@@ -174,18 +178,28 @@ func _refresh() -> void:
 	for c in list.get_children():
 		list.remove_child(c)
 		c.queue_free()
-	picker.visible = step == "pilih" or step == "hasil"
+	picker.visible = step in ["model", "pilih", "hasil"]
 	button.visible = step in ["lebur", "tuang"]
 	cancel.visible = step != "hasil"
 	verdict.text = ""
+	list.columns = 1 if step == "hasil" else 2
 	match step:
+		"model":
+			title.text = "Pilih model senjata"
+			for i in Items.MODELS.size():
+				var b := _button(Items.MODELS[i])
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b.pressed.connect(pick_model.bind(i))
+				list.add_child(b)
 		"pilih":
-			title.text = "Pilih 3 bahan  %d/3" % ores.size()
-			for o in Items.ORES:
-				var m: Dictionary = Items.MATS[o]
+			title.text = "%s - pilih 3 ore  %d/3" % [Items.MODELS[model], ores.size()]
+			for o in inv:
 				var left: int = inv[o] - ores.count(o)
-				var b := _button("%s   x%d" % [m.name, left])
-				b.add_theme_color_override("font_color", Items.COLOR[m.tier])
+				if inv[o] <= 0:
+					continue
+				var b := _button("%s   x%d" % [Items.ore_name(o), left])
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b.add_theme_color_override("font_color", Items.ore_color(o))
 				b.disabled = left <= 0
 				b.pressed.connect(pick.bind(o))
 				list.add_child(b)
@@ -200,12 +214,19 @@ func _refresh() -> void:
 		"celup":
 			title.text = "CELUP"
 
-func pick(o: String) -> void:
+func pick_model(m: int) -> void:
+	if step != "model":
+		return
+	model = m
+	step = "pilih"
+	_refresh()
+
+func pick(o: int) -> void:
 	if step != "pilih" or inv[o] - ores.count(o) <= 0:
 		return
 	ores.append(o)
 	# bongkahan dilempar ke tungku
-	var chunk := Tex.box(stage, "rock", Vector3.ONE * 0.4, FURNACE + Vector3(2.0, 0.8, 2.0), Items.MATS[o].color)
+	var chunk := Tex.box(stage, "rock", Vector3.ONE * 0.4, FURNACE + Vector3(2.0, 0.8, 2.0), Items.ore_color(o))
 	var tw := chunk.create_tween()
 	tw.tween_property(chunk, "position", FURNACE + Vector3(0, 0.9, 0.2), 0.25)
 	tw.tween_property(chunk, "position", FURNACE + Vector3(0, -0.2, -0.4), 0.25)
@@ -218,7 +239,7 @@ func pick(o: String) -> void:
 		elapsed = 0.0
 		var sum := Color(0, 0, 0)
 		for k in ores:
-			sum += Items.MATS[k].color
+			sum += Items.ore_color(k)
 		color = Color(sum.r / 3, sum.g / 3, sum.b / 3)
 		_view(FURNACE + Vector3(1.6, 1.4, 3.8), FURNACE + Vector3(0, -0.1, 0))
 	_refresh()
@@ -293,16 +314,23 @@ func _total() -> float:
 func _result() -> void:
 	step = "hasil"
 	_refresh()
-	var w: Dictionary = Items.forge(ores, _total())
-	title.text = w.name
-	title.modulate = Items.COLOR[w.tier]
-	verdict.text = "%s  -  %s  -  DMG %d" % [Items.RARITY[w.tier], Items.QUALITY[w.quality][0], w.dmg]
-	verdict.modulate = Items.COLOR[w.tier]
-	_view(TROUGH + Vector3(0, 2.4, 4.2), TROUGH + Vector3(0, 1.1, 0))
-	blade.position = TROUGH + Vector3(0, 1.6, 0)
-	blade_mat.emission = Items.COLOR[w.tier] * 0.5
-	_sparks(blade.position, 20 + w.tier * 20, Items.COLOR[w.tier], 1.6)
+	weapon = Items.forge(model, ores, _total(), randf())
+	var r := Items.rarity(weapon.variant)
+	title.text = Items.weapon_name(weapon)
+	title.modulate = Items.COLOR[r]
+	verdict.text = "%s  -  %s  -  DMG %d" % [Items.RARITY[r], Items.QUALITY[weapon.quality], Items.weapon_damage(weapon)]
+	verdict.modulate = Items.COLOR[r]
+	_view(TROUGH + Vector3(0, 2.6, 5.0), TROUGH + Vector3(0, 1.7, 0))
+	blade.hide()
+	shown = Node3D.new()
+	shown.position = TROUGH + Vector3(0, 1.0, 0)
+	stage.add_child(shown)
+	var made := Weapons.build(weapon.model, weapon.variant)
+	made.rotation.x = -PI / 2  # bilah menghadap ke atas
+	shown.add_child(made)
+	_sparks(TROUGH + Vector3(0, 1.8, 0), 20 + r * 16, Items.COLOR[r], 1.6)
 	var take := _button("Ambil")
+	take.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	take.pressed.connect(finish)
 	list.add_child(take)
 	picker.get_parent().offset_top = 420
@@ -312,9 +340,9 @@ func finish() -> void:
 	title.modulate = Color.WHITE
 	verdict.modulate = Color.WHITE
 	var used := ores.duplicate()
-	var score := _total()
+	var made := weapon
 	close()
-	done.emit(used, score)
+	done.emit(used, made)
 
 func _sparks(at: Vector3, n: int, c: Color, spread := 1.0) -> void:
 	for i in n:
@@ -361,7 +389,7 @@ func _process(delta: float) -> void:
 			if elapsed > 2.0:
 				_result()
 		"hasil":
-			blade.rotate_y(delta * 1.6)
+			shown.rotate_y(delta * 1.6)
 	bar.queue_redraw()
 
 func _input(event: InputEvent) -> void:

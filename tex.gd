@@ -55,6 +55,8 @@ static func material(kind: String, color := Color.WHITE, per_instance := false) 
 	if _mat.has(key):
 		return _mat[key]
 	var m := StandardMaterial3D.new()
+	# pencahayaan per titik jauh lebih ringan di HP
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 	m.albedo_color = color
 	m.vertex_color_use_as_albedo = per_instance
 	if kind == "glow":

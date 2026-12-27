@@ -1,12 +1,17 @@
 extends RefCounted
-# Dunia: desa, bengkel besar, hutan, tambang, gua di dalam gunung, rawa, ladang, danau, reruntuhan.
-# Benda diam digabung jadi MultiMesh per wilayah supaya ringan.
+# Lobby salju + 10 biome gua berderet ke timur, disambung lorong (tanpa portal).
+# Benda diam digabung jadi MultiMesh. Biome dibuat saat didekati dan dibuang saat jauh.
 
 const Tex := preload("res://tex.gd")
+const Items := preload("res://items.gd")
 
-# area yang bisa diinjak (x, z, lebar, panjang)
-const WALK: Array[Rect2] = [Rect2(-58, -58, 91, 100), Rect2(32, -3.6, 4, 7.2), Rect2(35, -10, 46, 20)]
-const CAVE_X := 35.0
+const CELL := 4.0
+const FIRST := 40.0  # x awal biome pertama
+const SPAN := 100.0  # panjang satu biome termasuk lorong
+const CAVE_X := 36.0
+const LOBBY := Rect2(-27, -27, 61, 54)
+const ENTRY := Rect2(32, -4, 10, 8)
+const SNOW := Color(0.93, 0.95, 1.0)
 
 const WOOD := Color(0.6, 0.4, 0.22)
 const DARKWOOD := Color(0.38, 0.24, 0.13)
@@ -15,7 +20,6 @@ const LEAF := Color(0.24, 0.55, 0.22)
 
 var root: Node3D
 var solids: Array = []
-var regions: Array = []  # {node, center, radius}
 var _batch := {}  # "tex|bentuk" -> [[transform, warna]]
 var rng := RandomNumberGenerator.new()
 
@@ -23,25 +27,22 @@ func _init(parent: Node3D) -> void:
 	root = parent
 	rng.seed = 7
 
-func build() -> void:
-	_ground()
-	_region(Vector3.ZERO, 45, _village)
-	_region(Vector3(0, 0, -9), 30, _forge)
-	_region(Vector3(-38, 0, 0), 30, _forest)
-	_region(Vector3(22, 0, 0), 24, _mine)
-	_region(Vector3(58, 0, 0), 36, _cave)
-	_region(Vector3(0, 0, -38), 30, _swamp)
-	_region(Vector3(-32, 0, 28), 24, _farm)
-	_region(Vector3(20, 0, 28), 22, _lake)
-	_region(Vector3(-36, 0, -38), 22, _ruins)
-	_region(Vector3(30, 0, -34), 26, _hills_ne)
-	_region(Vector3.ZERO, 500, _border)
-
-func _region(center: Vector3, radius: float, fill: Callable) -> void:
+func build_lobby() -> Node3D:
 	_batch = {}
-	fill.call()
+	var node := _flush(func() -> void:
+		put("dirt", Vector3(78, 1, 66), Vector3(3, -0.5, 0), SNOW)
+		_village()
+		_forge()
+		_lobby_border())
+	return node
+
+# jalankan pengisi, lalu gabungkan semua kotaknya di bawah satu node
+func _flush(fill: Callable) -> Node3D:
+	_batch = {}
 	var node := Node3D.new()
 	root.add_child(node)
+	_parent = node
+	fill.call()
 	for key in _batch:
 		var parts: PackedStringArray = key.split("|")
 		var mesh: PrimitiveMesh
@@ -62,7 +63,9 @@ func _region(center: Vector3, radius: float, fill: Callable) -> void:
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		node.add_child(mi)
-	regions.append({"node": node, "center": center, "radius": radius})
+	return node
+
+var _parent: Node3D
 
 func put(tex: String, size: Vector3, pos: Vector3, color: Color, yrot := 0.0, shape := "box", tilt := 0.0) -> void:
 	var key := tex + "|" + shape
@@ -77,11 +80,6 @@ func solid(x: float, z: float, r: float) -> void:
 func _shade(c: Color, amount := 0.12) -> Color:
 	return c.darkened(rng.randf() * amount)
 
-func _ground() -> void:
-	_batch = {}
-	_region(Vector3.ZERO, 500, func() -> void:
-		put("grass", Vector3(190, 1, 170), Vector3(10, -0.5, -6), Color(0.45, 0.72, 0.34)))
-
 # jalan batu dengan batu pinggir
 func _road(a: Vector2, b: Vector2, w: float, tex := "cobble", color := Color(0.78, 0.7, 0.56)) -> void:
 	var d := b - a
@@ -95,6 +93,7 @@ func _road(a: Vector2, b: Vector2, w: float, tex := "cobble", color := Color(0.7
 			put("rock", Vector3(0.35, 0.22, 0.55) * rng.randf_range(0.7, 1.2), Vector3(p.x, 0.08, p.y), _shade(STONE, 0.25), yr + rng.randf_range(-0.4, 0.4))
 
 func _tree(x: float, z: float, s := 1.0, leaf := LEAF) -> void:
+	put("plain", Vector3(2.0, 0.2, 2.0) * s, Vector3(x, 5.4 * s, z), SNOW, 0.5)
 	put("plank", Vector3(0.6, 2.6, 0.6) * s, Vector3(x, 1.3 * s, z), DARKWOOD, rng.randf())
 	var c := _shade(leaf, 0.25)
 	put("grass", Vector3(2.8, 1.3, 2.8) * s, Vector3(x, 3.0 * s, z), c, rng.randf())
@@ -121,7 +120,7 @@ func _sign(x: float, z: float, text: String) -> void:
 	label.position = Vector3(x, 1.65, z + 0.09)
 	label.font_size = 48
 	label.outline_size = 12
-	root.add_child(label)
+	_parent.add_child(label)
 	solid(x, z, 0.4)
 
 # rumah: pondasi batu, dinding bata, balok kayu, atap genteng, cerobong, pintu, jendela
@@ -170,10 +169,7 @@ func _barrel(x: float, z: float) -> void:
 func _village() -> void:
 	put("cobble", Vector3(18, 0.08, 14), Vector3(0, 0.03, -1), Color(0.72, 0.68, 0.62))
 	_road(Vector2(-9, 0), Vector2(-28, 0), 3.2)
-	_road(Vector2(9, 0), Vector2(33, 0), 3.2)
-	# jalan ke rawa memutari bengkel
-	_road(Vector2(11, -1), Vector2(11, -18), 2.6)
-	_road(Vector2(11, -18), Vector2(0, -28), 2.6)
+	_road(Vector2(9, 0), Vector2(36, 0), 3.2)
 	_road(Vector2(0, 6), Vector2(0, 26), 3.2)
 	_house(-15, 9, Color(0.93, 0.83, 0.66), Color(0.75, 0.28, 0.22))
 	_house(-7, 15, Color(0.8, 0.84, 0.9), Color(0.25, 0.42, 0.7))
@@ -205,17 +201,25 @@ func _village() -> void:
 		_lamp(p[0], p[1])
 	for p in [[-11.5, 6], [-10.6, 6.8], [12.5, 6], [-12.5, -7], [13, -7]]:
 		_barrel(p[0], p[1])
-	_sign(-8, 2.6, "< HUTAN")
-	_sign(8, 2.6, "TAMBANG >")
-	_sign(13, -17, "RAWA")
+	_sign(9, 2.6, "GUA >")
 	_sign(2.6, 9, "DESA BARA")
-	for x in [-24, -12, 12, 24]:
-		_tree(x, 21 + rng.randf_range(-2, 2))
-		solid(x, 21, 0.8)
-	_tufts(Rect2(-27, 6, 22, 20), 90)
-	_tufts(Rect2(5, 6, 22, 20), 90)
-	_tufts(Rect2(-27, -26, 20, 16), 70)
-	_tufts(Rect2(7, -26, 20, 16), 70)
+	for p in [[-24, 21], [-12, 23], [13, 23], [25, 19], [-24, -4], [-23, -21], [23, -21]]:
+		_tree(p[0], p[1], rng.randf_range(0.9, 1.3), [Color(0.85, 0.35, 0.65), LEAF, Color(0.2, 0.45, 0.35)][rng.randi() % 3])
+		solid(p[0], p[1], 0.8)
+	# pohon natal
+	for i in 5:
+		var w := 3.2 - i * 0.6
+		put("grass", Vector3(w, 0.9, w), Vector3(-9, 0.9 + i * 0.8, -3), Color(0.16, 0.45, 0.24), i * 0.5)
+		put("glow", Vector3(0.18, 0.18, 0.18), Vector3(-9 + w / 2, 0.7 + i * 0.8, -3 + w / 4), [Color(1, 0.3, 0.25), Color(1, 0.85, 0.2), Color(0.35, 0.7, 1)][i % 3])
+	put("glow", Vector3(0.5, 0.5, 0.5), Vector3(-9, 5.1, -3), Color(1.0, 0.9, 0.3), PI / 4)
+	solid(-9, -3, 1.6)
+	# orang salju
+	for p in [[-5, 11], [12, -4]]:
+		put("plain", Vector3(1.1, 0.9, 1.1), Vector3(p[0], 0.45, p[1]), SNOW)
+		put("plain", Vector3(0.75, 0.7, 0.75), Vector3(p[0], 1.2, p[1]), SNOW)
+		put("plain", Vector3(0.5, 0.45, 0.5), Vector3(p[0], 1.75, p[1]), SNOW)
+		put("plain", Vector3(0.1, 0.1, 0.3), Vector3(p[0], 1.75, p[1] + 0.35), Color(1.0, 0.55, 0.1))
+		solid(p[0], p[1], 0.7)
 
 # bengkel besar: lantai batu, dinding belakang, tungku, meja cetak, landasan, bak air, rak senjata
 func _forge() -> void:
@@ -264,169 +268,121 @@ func _forge() -> void:
 	_barrel(-8, -12.6)
 	_barrel(-7.8, -11.4)
 
-func _forest() -> void:
-	_road(Vector2(-28, 0), Vector2(-50, 4), 2.6, "dirt", Color(0.66, 0.52, 0.34))
-	for i in 130:
-		var p := Vector2(rng.randf_range(-57, -24), rng.randf_range(-24, 20))
-		if p.distance_to(Vector2(-35, 0)) < 9 or absf(p.y - 2) < 3.5:
-			continue
-		_tree(p.x, p.y, rng.randf_range(0.9, 1.6))
-		solid(p.x, p.y, 0.7)
-	for p in [[-31, 9], [-42, -9], [-48, 10]]:
-		put("plank", Vector3(3.0, 0.7, 0.7), Vector3(p[0], 0.35, p[1]), DARKWOOD, rng.randf() * 3)
-		solid(p[0], p[1], 1.0)
-	for i in 30:
-		var p := Vector3(rng.randf_range(-52, -26), 0, rng.randf_range(-18, 16))
-		put("plain", Vector3(0.12, 0.25, 0.12), p + Vector3(0, 0.12, 0), Color(0.95, 0.92, 0.85))
-		put("plain", Vector3(0.36, 0.16, 0.36), p + Vector3(0, 0.3, 0), Color(0.85, 0.2, 0.18))
-	_tufts(Rect2(-56, -24, 32, 44), 220)
-
-func _mine() -> void:
-	put("dirt", Vector3(20, 0.05, 22), Vector3(22, 0.012, 0), Color(0.6, 0.55, 0.5))
-	# rel dan gerobak tambang
-	for i in 24:
-		put("plank", Vector3(0.3, 0.08, 1.4), Vector3(12 + i * 0.9, 0.08, -5), DARKWOOD)
-	for z in [-5.45, -4.55]:
-		put("plain", Vector3(22, 0.1, 0.1), Vector3(22.3, 0.16, z), Color(0.35, 0.33, 0.36))
-	put("plank", Vector3(1.8, 0.9, 1.2), Vector3(25, 0.85, -5), WOOD)
-	put("rock", Vector3(1.5, 0.4, 0.95), Vector3(25, 1.4, -5), Color(0.75, 0.55, 0.42))
-	for dx in [-0.6, 0.6]:
-		for dz in [-0.65, 0.65]:
-			put("plain", Vector3(0.45, 0.45, 0.14), Vector3(25 + dx, 0.38, -5 + dz), Color(0.2, 0.2, 0.22))
-	solid(25, -5, 1.2)
-	for i in 40:
-		var side := 1.0 if i % 2 == 0 else -1.0
-		var p := Vector3(rng.randf_range(11, 31), 0, side * rng.randf_range(11.5, 15))
-		var s := rng.randf_range(1.2, 3.2)
-		put("rock", Vector3(s, s * 0.8, s), p + Vector3(0, s * 0.3, 0), _shade(STONE, 0.3), rng.randf() * 3)
-		solid(p.x, p.z, s * 0.6)
-
-# gua di dalam gunung, langsung jalan masuk
-func _cave() -> void:
-	var rock := Color(0.46, 0.4, 0.46)
-	put("rock", Vector3(48, 0.1, 21), Vector3(58.5, 0.0, 0), Color(0.36, 0.3, 0.36))
-	put("dirt", Vector3(12, 0.08, 7), Vector3(38, 0.04, 0), Color(0.5, 0.42, 0.38))
-	# dinding samping dan belakang, berlapis
-	for i in range(0, 48, 3):
-		var x := 36.0 + i
-		for side in [-1.0, 1.0]:
-			put("rock", Vector3(3.4, rng.randf_range(5, 7), 3.0), Vector3(x, 2.8, side * 12.2), _shade(rock, 0.3), rng.randf_range(-0.2, 0.2))
-			put("rock", Vector3(2.0, rng.randf_range(1, 2.4), 1.6), Vector3(x + 1, 0.7, side * 10.9), _shade(rock, 0.2), rng.randf() * 3)
-			put("rock", Vector3(5, rng.randf_range(8, 14), 7), Vector3(x, 4, side * 17), _shade(rock, 0.35), rng.randf_range(-0.3, 0.3))
-			put("rock", Vector3(0.8, rng.randf_range(1.5, 3), 0.8), Vector3(x, 6.2, side * 10.8), _shade(rock, 0.2), rng.randf(), "prism", PI)
-	for z in range(-12, 13, 4):
-		put("rock", Vector3(4, rng.randf_range(7, 11), 4.6), Vector3(84, 4, z), _shade(rock, 0.3), rng.randf_range(-0.2, 0.2))
-	# mulut gua: tebing kiri, kanan, dan lengkungan
-	for side in [-1.0, 1.0]:
-		for k in 4:
-			put("rock", Vector3(3.5, 8 - k, 3.2), Vector3(34.6 + rng.randf(), 3.2, side * (5.4 + k * 2.6)), _shade(STONE, 0.35), rng.randf_range(-0.3, 0.3))
-		put("plank", Vector3(0.6, 4.6, 0.6), Vector3(33.6, 2.3, side * 3.7), DARKWOOD)
-		solid(33.6, side * 3.9, 0.6)
-	put("plank", Vector3(0.7, 0.7, 8.4), Vector3(33.6, 4.9, 0), DARKWOOD)
-	put("rock", Vector3(3.6, 3.0, 9.0), Vector3(35, 7.0, 0), _shade(STONE, 0.3))
+func _lobby_border() -> void:
+	# tebing batu bersalju mengelilingi lobby, terbuka di timur ke gua
+	for i in range(-30, 31, 6):
+		for spot in [Vector3(i, 0, -31), Vector3(i, 0, 31), Vector3(-31, 0, i), Vector3(37, 0, i)]:
+			if spot.x == 37 and absf(spot.z) < 8:
+				continue
+			var h := rng.randf_range(7, 15)
+			put("rock", Vector3(7, h, 7), spot + Vector3(0, h / 2 - 1, 0), _shade(Color(0.6, 0.64, 0.72), 0.25), rng.randf_range(-0.2, 0.2))
+			put("dirt", Vector3(7.3, 0.8, 7.3), spot + Vector3(0, h - 0.8, 0), SNOW)
+	for z in [-6.5, 6.5]:
+		put("rock", Vector3(6, 9, 5), Vector3(36, 4, z), Color(0.45, 0.45, 0.52))
+		put("plank", Vector3(0.6, 4.6, 0.6), Vector3(33, 2.3, signf(z) * 3.9), DARKWOOD)
+		solid(33, signf(z) * 3.9, 0.6)
+	put("plank", Vector3(0.7, 0.7, 8.6), Vector3(33, 4.8, 0), DARKWOOD)
 	var label := Label3D.new()
-	label.text = "GUA BARA"
-	label.position = Vector3(33.2, 4.9, 0)
+	label.text = "GUA"
+	label.position = Vector3(32.6, 4.8, 0)
 	label.rotation.y = -PI / 2
 	label.font_size = 96
 	label.outline_size = 24
-	label.modulate = Color(1.0, 0.6, 0.25)
-	root.add_child(label)
-	# obor, kristal, stalagmit
-	for x in range(38, 82, 7):
-		for side in [-1.0, 1.0]:
-			put("plank", Vector3(0.16, 0.9, 0.16), Vector3(x, 2.2, side * 10.4), DARKWOOD)
-			put("glow", Vector3(0.3, 0.45, 0.3), Vector3(x, 2.85, side * 10.4), Color(1.0, 0.58, 0.14))
-	for i in 34:
-		var x := rng.randf_range(44, 81)
-		var z := (1.0 if i % 2 else -1.0) * rng.randf_range(9.2, 10.4)
-		var c := Color(0.55, 0.85, 1.0) if x < 66 else Color(1.0, 0.45, 0.2)
-		put("glow", Vector3(0.25, rng.randf_range(0.5, 1.4), 0.25), Vector3(x, 0.4, z), c, rng.randf(), "box", rng.randf_range(-0.5, 0.5))
-	for i in 26:
-		var p := Vector3(rng.randf_range(38, 80), 0.6, (1.0 if i % 2 else -1.0) * rng.randf_range(8, 9.6))
-		put("rock", Vector3(0.7, rng.randf_range(0.8, 2.0), 0.7), p, _shade(rock), rng.randf(), "prism")
-	# arena boss
-	put("brick", Vector3(13, 0.1, 15), Vector3(74, 0.08, 0), Color(0.6, 0.26, 0.2))
-	for z in [-7.0, 7.0]:
-		for x in [68.0, 80.0]:
-			put("rock", Vector3(1.2, 4.5, 1.2), Vector3(x, 2.2, z), Color(0.35, 0.22, 0.22))
-			put("glow", Vector3(0.8, 0.5, 0.8), Vector3(x, 4.7, z), Color(1.0, 0.4, 0.06))
-			solid(x, z, 0.8)
+	_parent.add_child(label)
 
-func _swamp() -> void:
-	put("dirt", Vector3(34, 0.05, 24), Vector3(0, 0.014, -40), Color(0.34, 0.42, 0.24))
-	for i in 9:
-		var p := Vector3(rng.randf_range(-15, 15), 0.05, rng.randf_range(-50, -30))
-		put("glow", Vector3(rng.randf_range(2, 5), 0.04, rng.randf_range(2, 4)), p, Color(0.2, 0.42, 0.34), rng.randf() * 3)
-	for i in 130:
-		var p := Vector3(rng.randf_range(-18, 18), 0, rng.randf_range(-53, -28))
-		put("plain", Vector3(0.08, rng.randf_range(0.6, 1.3), 0.08), p + Vector3(0, 0.4, 0), Color(0.45, 0.55, 0.2))
-	for p in [[-16, -32], [15, -30], [-18, -48], [17, -46], [6, -53]]:
-		put("plank", Vector3(0.6, 3.6, 0.6), Vector3(p[0], 1.8, p[1]), Color(0.3, 0.26, 0.2))
-		for k in 3:
-			put("plank", Vector3(1.6, 0.2, 0.2), Vector3(p[0] + 0.5, 2.0 + k * 0.6, p[1]), Color(0.3, 0.26, 0.2), k * 2.1, "box")
-		solid(p[0], p[1], 0.6)
+# ---------- biome ----------
 
-func _farm() -> void:
-	for row in 7:
-		var z := 18.0 + row * 3.0
-		put("dirt", Vector3(18, 0.12, 1.6), Vector3(-34, 0.06, z), Color(0.55, 0.38, 0.24))
-		for i in 20:
-			var p := Vector3(-42.5 + i * 0.9, 0, z)
-			put("plain", Vector3(0.1, 0.7, 0.1), p + Vector3(0, 0.45, 0), Color(0.85, 0.72, 0.25))
-			put("plain", Vector3(0.22, 0.3, 0.22), p + Vector3(0, 0.9, 0), Color(0.95, 0.8, 0.3))
-	_house(-18, 32, Color(0.9, 0.8, 0.6), Color(0.6, 0.45, 0.2))
-	for p in [[-22, 24], [-20.5, 23], [-21, 25.4]]:
-		put("grass", Vector3(1.6, 1.2, 1.2), Vector3(p[0], 0.6, p[1]), Color(0.92, 0.78, 0.35), rng.randf())
-		solid(p[0], p[1], 0.9)
-	_road(Vector2(0, 20), Vector2(-20, 27), 2.4, "dirt", Color(0.66, 0.52, 0.34))
+static func biome_at(x: float) -> int:
+	return clampi(int(floor((x - FIRST) / SPAN)), 0, 9)
 
-func _lake() -> void:
-	put("dirt", Vector3(24, 0.05, 20), Vector3(20, 0.016, 29), Color(0.85, 0.76, 0.52))
-	put("glow", Vector3(19, 0.06, 15), Vector3(20, 0.05, 29), Color(0.24, 0.55, 0.82))
-	for i in 40:
-		put("glow", Vector3(rng.randf_range(0.5, 1.4), 0.02, 0.12), Vector3(rng.randf_range(12, 28), 0.09, rng.randf_range(23, 35)), Color(0.55, 0.8, 0.95))
-	# dermaga
-	for i in 9:
-		put("plank", Vector3(2.4, 0.16, 0.8), Vector3(20, 0.25, 21 + i * 0.85), WOOD)
-	for i in 30:
-		var a := TAU * i / 30
-		put("rock", Vector3(1.3, 0.6, 0.9), Vector3(20 + sin(a) * 10.6, 0.2, 29 + cos(a) * 8.6), _shade(STONE, 0.25), a)
-	for x in range(11, 30, 3):
-		solid(x, 27.5, 2.0)
-		solid(x, 31.5, 2.0)
-	_tree(33, 22, 1.3)
-	_tree(33, 36, 1.1)
+static func biome_x(b: int) -> float:
+	return FIRST + b * SPAN
 
-func _ruins() -> void:
-	put("cobble", Vector3(16, 0.08, 16), Vector3(-36, 0.03, -38), Color(0.55, 0.58, 0.5))
-	for i in 8:
-		var a := TAU * i / 8
-		var p := Vector3(-36 + sin(a) * 6.5, 0, -38 + cos(a) * 6.5)
-		var h := rng.randf_range(1.5, 5.0)
-		put("brick", Vector3(1.1, h, 1.1), p + Vector3(0, h / 2, 0), Color(0.72, 0.72, 0.66))
-		put("rock", Vector3(1.5, 0.35, 1.5), p + Vector3(0, h + 0.15, 0), STONE)
-		solid(p.x, p.z, 0.8)
-	put("rock", Vector3(2.4, 0.8, 2.4), Vector3(-36, 0.4, -38), STONE, PI / 4)
-	put("glow", Vector3(0.6, 1.6, 0.6), Vector3(-36, 1.9, -38), Color(0.55, 0.95, 0.85), PI / 4)
-	solid(-36, -38, 1.5)
-	_road(Vector2(0, -24), Vector2(-30, -36), 2.4, "dirt", Color(0.6, 0.5, 0.34))
-	_tufts(Rect2(-50, -52, 28, 28), 120)
+static var _cells := {}
 
-func _hills_ne() -> void:
-	for i in 40:
-		var x := rng.randf_range(20, 54)
-		var z := rng.randf_range(-54, -22)
-		_tree(x, z, rng.randf_range(0.8, 1.4), Color(0.2, 0.46, 0.3))
-		if x < 33:
-			solid(x, z, 0.7)
-	_tufts(Rect2(8, -52, 24, 26), 80)
+# Denah biome dalam sel 4x4 m. Kolom 0..24, lorong di baris -1 dan 0.
+static func cells(b: int) -> Dictionary:
+	if _cells.has(b):
+		return _cells[b]
+	var rects: Array
+	if b % 2 == 0:  # dua cabang lalu bertemu lagi
+		rects = [Rect2i(0, -1, 5, 2), Rect2i(4, -5, 3, 10), Rect2i(6, -5, 12, 3), Rect2i(6, 2, 12, 3), Rect2i(17, -5, 3, 10), Rect2i(19, -1, 6, 2), Rect2i(10, -7, 5, 3), Rect2i(11, 4, 5, 3)]
+	else:  # ruang besar bercabang banyak
+		rects = [Rect2i(0, -1, 25, 2), Rect2i(3, -3, 8, 6), Rect2i(7, -7, 2, 5), Rect2i(7, -7, 9, 2), Rect2i(14, -7, 2, 7), Rect2i(9, 2, 2, 5), Rect2i(9, 5, 11, 2), Rect2i(18, 0, 2, 7), Rect2i(12, -5, 4, 3), Rect2i(13, 2, 4, 3)]
+	var r := RandomNumberGenerator.new()
+	r.seed = 100 + b
+	if b / 2 % 2 == 1:  # cerminkan
+		for i in rects.size():
+			var q: Rect2i = rects[i]
+			rects[i] = Rect2i(q.position.x, -q.position.y - q.size.y, q.size.x, q.size.y)
+	for i in b / 2:  # ruang tambahan makin banyak
+		var col := r.randi_range(5, 18)
+		var up := r.randi() % 2 == 0
+		rects.append(Rect2i(col, -7 if up else 0, 2, 7))
+		rects.append(Rect2i(col - 1, -7 if up else 4, 4, 3))
+	var out := {}
+	for q in rects:
+		for x in range(q.position.x, q.end.x):
+			for z in range(q.position.y, q.end.y):
+				if b < 9 or x < 22:
+					out[Vector2i(x, z)] = true
+	_cells[b] = out
+	return out
 
-func _border() -> void:
-	# gunung mengelilingi dunia
-	for i in 60:
-		var a := TAU * i / 60.0
-		var p := Vector3(10 + sin(a) * 88, 0, -6 + cos(a) * 78)
-		var h := rng.randf_range(9, 24)
-		put("rock", Vector3(13, h, 13), p + Vector3(0, h / 2 - 1, 0), _shade(Color(0.52, 0.58, 0.55), 0.3), a)
-		put("grass", Vector3(8, 2.5, 8), p + Vector3(0, h - 0.4, 0), _shade(Color(0.45, 0.65, 0.4)), a + 0.4)
+static func walkable(p: Vector3) -> bool:
+	var at := Vector2(p.x, p.z)
+	if p.x < FIRST:
+		return LOBBY.has_point(at) or ENTRY.has_point(at)
+	var b := biome_at(p.x)
+	var c := Vector2i(int(floor((p.x - biome_x(b)) / CELL)), int(floor(p.z / CELL)))
+	return cells(b).has(c)
+
+static func cell_center(b: int, c: Vector2i) -> Vector3:
+	return Vector3(biome_x(b) + (c.x + 0.5) * CELL, 0, (c.y + 0.5) * CELL)
+
+func build_biome(b: int) -> Node3D:
+	rng.seed = 200 + b
+	var info: Array = Items.BIOMES[b]
+	var wall: Color = info[1]
+	var open := cells(b)
+	var x0 := biome_x(b)
+	return _flush(func() -> void:
+		put("dirt", Vector3(SPAN, 1, 68), Vector3(x0 + SPAN / 2, -0.5, 0), wall.darkened(0.25))
+		for c in range(0, 25):
+			for r in range(-9, 10):
+				var cell := Vector2i(c, r)
+				if open.has(cell):
+					if rng.randf() < 0.07:  # kerikil
+						put("rock", Vector3(0.6, 0.3, 0.5), cell_center(b, cell) + Vector3(rng.randf_range(-1.5, 1.5), 0.12, rng.randf_range(-1.5, 1.5)), _shade(wall, 0.3), rng.randf() * 3)
+					continue
+				var near := false
+				for dx in [-1, 0, 1]:
+					for dz in [-1, 0, 1]:
+						near = near or open.has(cell + Vector2i(dx, dz))
+				if not near:
+					continue
+				var p := cell_center(b, cell)
+				var h := rng.randf_range(4.5, 7.5)
+				put("rock", Vector3(CELL + 0.2, h, CELL + 0.2), p + Vector3(0, h / 2 - 0.2, 0), _shade(wall, 0.28))
+				put("rock", Vector3(2.4, 1.6, 2.4), p + Vector3(rng.randf_range(-1, 1), h, rng.randf_range(-1, 1)), _shade(wall, 0.35), rng.randf() * 3)
+		# kristal hias, obor, dan nama biome
+		var keys: Array = open.keys()
+		for i in 40:
+			var cell: Vector2i = keys[rng.randi() % keys.size()]
+			for d in [Vector2i(0, 1), Vector2i(0, -1)]:
+				if not open.has(cell + d):
+					var p := cell_center(b, cell) + Vector3(rng.randf_range(-1.5, 1.5), 0, d.y * 1.8)
+					var col: Color = info[4 + i % 2][1]
+					if i % 5 == 0:
+						put("plank", Vector3(0.16, 0.9, 0.16), p + Vector3(0, 2.0, 0), DARKWOOD)
+						put("glow", Vector3(0.3, 0.45, 0.3), p + Vector3(0, 2.65, 0), Color(1.0, 0.62, 0.18))
+					else:
+						put("glow", Vector3(0.22, rng.randf_range(0.5, 1.3), 0.22), p + Vector3(0, 0.4, 0), col, rng.randf(), "box", rng.randf_range(-0.5, 0.5))
+		var label := Label3D.new()
+		label.text = info[0]
+		label.position = Vector3(x0 + 3, 4.6, 0)
+		label.rotation.y = -PI / 2
+		label.font_size = 96
+		label.outline_size = 24
+		label.modulate = info[4][1]
+		_parent.add_child(label))

@@ -1,6 +1,8 @@
 extends Node3D
 # Karakter kotak bersendi (siku + lutut), kostum, aura, dan semua animasinya.
 
+const Items := preload("res://items.gd")
+const Weapons := preload("res://weapons.gd")
 const SKIN := Color(0.95, 0.8, 0.45)
 const SWING_TIME := 0.8
 const HIT_AT := 0.52  # detik saat beliung menghantam
@@ -20,6 +22,7 @@ var legs: Array[Node3D] = []   # pinggul kiri, kanan
 var knees: Array[Node3D] = []
 var cape: Node3D
 var tool: Node3D
+var off_tool: Node3D  # tangan kiri (pedang ganda)
 var ring: Node3D
 var walk := 0.0
 var blend := 0.0  # 0 = diam, 1 = jalan penuh
@@ -56,6 +59,7 @@ func dress(o: Dictionary, skin := SKIN) -> void:
 	knees = []
 	cape = null
 	tool = null
+	off_tool = null
 	ring = null
 	body = joint(self, Vector3(0, 0.9, 0))
 	box(body, Vector3(0.9, 0.9, 0.45), Vector3(0, 0.45, 0), o.shirt)
@@ -134,33 +138,34 @@ func _aura(c: Color, amount: int) -> void:
 		var a := TAU * i / 12.0
 		box(ring, Vector3(0.28, 0.04, 0.1), Vector3(sin(a), 0, cos(a)), c, true).rotation.y = a
 
-# kind: "beliung", "kapak", "palu", "pedang", atau "" (tangan kosong)
-func hold(kind: String, blade := Color.WHITE) -> void:
-	if tool:
-		if tool.name == kind:
-			return
-		tool.get_parent().remove_child(tool)
-		tool.queue_free()
-		tool = null
+# kind: "pickaxe", "senjata", "palu", atau "" (tangan kosong)
+func hold(kind: String, model := 0, variant := 0) -> void:
+	var key := "%s-%d-%d" % [kind, model, variant]
+	if tool and tool.get_meta("key") == key:
+		return
+	for n in [tool, off_tool]:
+		if n:
+			n.get_parent().remove_child(n)
+			n.queue_free()
+	tool = null
+	off_tool = null
 	if kind == "":
 		return
-	tool = joint(elbows[1], Vector3(0, -0.38, 0))
-	tool.name = kind
-	var wood := Color(0.5, 0.32, 0.16)
-	var iron := Color(0.62, 0.66, 0.72)
-	box(tool, Vector3(0.1, 0.1, 1.25), Vector3(0, 0, 0.42), wood)
+	var holder := joint(elbows[1], Vector3(0, -0.38, 0))
+	holder.set_meta("key", key)
+	holder.set_meta("kind", kind)
+	tool = holder
 	match kind:
-		"beliung":
-			box(tool, Vector3(0.14, 0.7, 0.18), Vector3(0, 0, 1.0), iron)
-			for y in [-0.45, 0.45]:
-				box(tool, Vector3(0.1, 0.26, 0.11), Vector3(0, y, 0.93), iron.lightened(0.2))
-		"kapak":
-			box(tool, Vector3(0.12, 0.46, 0.34), Vector3(0, -0.22, 0.9), iron)
-		"pedang":
-			box(tool, Vector3(0.09, 0.22, 1.2), Vector3(0, 0, 0.95), blade, true)
-			box(tool, Vector3(0.14, 0.55, 0.12), Vector3(0, 0, 0.32), iron)
+		"pickaxe":
+			holder.add_child(Weapons.pickaxe(variant))
+		"senjata":
+			holder.add_child(Weapons.build(model, variant))
+			if Items.MODELS[model] == "Pedang Ganda":
+				off_tool = joint(elbows[0], Vector3(0, -0.38, 0))
+				off_tool.add_child(Weapons.build(model, variant))
 		"palu":
-			box(tool, Vector3(0.3, 0.5, 0.3), Vector3(0, 0, 1.0), Color(0.3, 0.3, 0.33))
+			box(holder, Vector3(0.1, 0.1, 1.25), Vector3(0, 0, 0.42), Color(0.5, 0.32, 0.16))
+			box(holder, Vector3(0.3, 0.5, 0.3), Vector3(0, 0, 1.0), Color(0.3, 0.3, 0.33))
 
 func start_swing() -> void:
 	swing = 0.0
@@ -187,6 +192,10 @@ func animate(delta: float, moving: bool) -> bool:
 		arms[1].rotation.x = -0.25 - s * 0.15
 		elbows[1].rotation.x = -0.7
 		tool.rotation.x = -0.45
+	if off_tool:
+		off_tool.rotation.x = -0.45
+		arms[0].rotation.x = -0.25 + s * 0.15
+		elbows[0].rotation.x = -0.7
 	if cape:
 		cape.rotation.x = 0.1 + 0.55 * blend + sin(idle * 7.0) * 0.06 * (0.3 + blend)
 	if ring:
@@ -221,3 +230,7 @@ func _pose_swing() -> void:
 	body.position.y = 0.9 + up * (1.0 - down) * 0.1 - crouch * 0.2
 	if tool:
 		tool.rotation.x = lerpf(wrist, -0.45, back)
+	if off_tool:
+		off_tool.rotation.x = tool.rotation.x
+		arms[0].rotation.x = arms[1].rotation.x
+		elbows[0].rotation.x = elbows[1].rotation.x

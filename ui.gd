@@ -36,9 +36,14 @@ func _draw() -> void:
 		"beliung":
 			_line(Vector2(22, 85), Vector2(66, 34), wood, 11)
 			_poly([Vector2(22, 24), Vector2(50, 12), Vector2(74, 22), Vector2(88, 48), Vector2(90, 74), Vector2(72, 46), Vector2(58, 32), Vector2(40, 26)], iron)
-		"kapak":
-			_line(Vector2(28, 88), Vector2(68, 22), wood, 11)
-			_poly([Vector2(52, 16), Vector2(80, 8), Vector2(94, 42), Vector2(70, 50), Vector2(58, 34)], iron)
+		"koin":
+			draw_circle(size / 2, size.x * 0.44, Color(0.85, 0.6, 0.1))
+			draw_circle(size / 2, size.x * 0.32, Color(1.0, 0.85, 0.3))
+			_line(Vector2(50, 30), Vector2(50, 70), Color(0.75, 0.5, 0.05), 9)
+		"toko":
+			_poly([Vector2(8, 34), Vector2(20, 10), Vector2(80, 10), Vector2(92, 34)], Color(0.9, 0.25, 0.2))
+			_poly([Vector2(16, 40), Vector2(84, 40), Vector2(84, 88), Vector2(16, 88)], Color(0.95, 0.85, 0.65))
+			_poly([Vector2(40, 56), Vector2(60, 56), Vector2(60, 88), Vector2(40, 88)], wood)
 		"pedang":
 			_poly([Vector2(90, 8), Vector2(86, 28), Vector2(42, 72), Vector2(28, 58), Vector2(72, 14)], color)
 			_line(Vector2(22, 50), Vector2(50, 78), Color(0.95, 0.75, 0.2), 10)
