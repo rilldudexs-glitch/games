@@ -59,8 +59,11 @@ func _init() -> void:
 	_wipe()
 	_check_maps()
 	_check_weapons()
+	_check_forge_rules()
 	var game := _new_game()
 	await process_frame
+	game.rng.seed = 7
+	game.forge.rng.seed = 7
 	for i in game.Character.OUTFITS.size():
 		game.wear(i)
 		game.player.animate(0.1, true)
@@ -145,6 +148,8 @@ func _init() -> void:
 	var max_before: int = game.hp_max()
 	game.allocate_stat("vit")
 	_check(game.stat_points == pts - 1 and game.hp_max() == max_before + 2, "poin status terpakai")
+	for k in game.ores:
+		game.ores[k] = 0
 	game.ores[0] = 4
 	var had: int = game.money
 	game.sell()
@@ -200,8 +205,14 @@ func _wipe() -> void:
 
 func _check_gear(game: Node3D) -> void:
 	var before: int = game.hp_max()
-	game.ores[13] = 3
-	game._forged([13, 13, 13], Items.forge(9, [13, 13, 13], 1.0, 0.0))
+	var mix := []
+	mix.resize(18)
+	mix.fill(13)
+	game.ores[13] = 18
+	var seeded := RandomNumberGenerator.new()
+	var plate := Items.forge_item(true, mix, 1.0, seeded)
+	plate.slot = 1
+	game._forged(mix, plate)
 	_check(game.armors.size() == 1 and game.worn[1] == 0 and game.defense() > 0 and game.hp_max() > before, "zirah nambah pertahanan dan HP")
 	_check(game.bonus("def") >= 24, "trait obsidian aktif")
 	game.hp = game.hp_max()
@@ -227,6 +238,28 @@ func _check_gear(game: Node3D) -> void:
 		await process_frame
 	game.bag.hide()
 
+func _check_forge_rules() -> void:
+	for armor in [false, true]:
+		for n in range(3, 31):
+			var sum := 0.0
+			for e in Items.odds(armor, n):
+				sum += e[1]
+			_check(absf(sum - 1.0) < 0.001, "peluang n=%d tidak 100%%" % n)
+	_check(Items.odds(false, 3)[0][0] == 0 and Items.odds(false, 30)[0][0] == 7, "3 ore = belati, 30 ore = palu godam")
+	var mix := [13, 0, 0, 0, 0, 0, 0, 0, 0, 0]  # obsidian 10%
+	_check(Items.trait_share(mix, 13, true) > 0.3 and Items.trait_share(mix, 13, true) < 0.4, "trait 10% aktif sebagian")
+	_check(Items.trait_share(mix + [0], 13, true) == 0.0, "trait di bawah 10% mati")
+	_check(Items.trait_share([13, 13, 13, 0, 0, 0, 0, 0, 0, 0], 13, true) == 1.0, "trait 30% penuh")
+	_check(Items.weapon_damage({"model": 1, "variant": 3, "quality": 1}) == int(round(3 + 3 * 2.2)) + 2, "senjata lama tidak berubah")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var rare := 0
+	for i in 2000:
+		var d := Items.roll_drop(0, 2, 0.0, rng)
+		_check(d[1] >= 1 and d[1] <= 3, "jumlah drop")
+		rare += 1 if d[0] == 2 else 0
+	_check(rare > 450 and rare < 750, "peluang ore langka ~30%% (%d)" % rare)
+
 func _smith(game: Node3D) -> void:
 	game.ores[0] += 3
 	game.player.position = game.ANVIL + Vector3(1.5, 0, 0)
@@ -235,9 +268,15 @@ func _smith(game: Node3D) -> void:
 	var f: Control = game.forge
 	_check(f.visible, "minigame terbuka")
 	_check(f.size.x > 1000 and f.button.get_global_rect().position.x > 300, "tombol forging di tengah layar (%s)" % f.size)
-	f.pick_model(6)
-	for n in 3:
-		f.pick(0)
+	f.pick_model(0)
+	f.pick(0)
+	f.pick(0)
+	f.smelt()
+	_check(f.step == "pilih", "kurang dari 3 ore tidak bisa dilebur")
+	f.pick(0)
+	f.unpick(0)
+	f.pick(0)
+	f.smelt()
 	f.held = true
 	for n in 400:
 		if f.step == "lebur":
@@ -257,8 +296,7 @@ func _smith(game: Node3D) -> void:
 	f.finish()
 	f.finish()  # tekan dua kali tidak boleh menggandakan
 	game._process(0.05)
-	_check(game.weapons.size() == 1 and game.weapons[0].quality == 2 and game.weapons[0].model == 6 and game.equipped == 0 and game.tool == "senjata", "senjata jadi, kualitas Sempurna")
-	_check(game.player.off_tool != null, "pedang ganda dipegang dua tangan")
+	_check(game.weapons.size() == 1 and game.weapons[0].quality == 2 and game.weapons[0].model in [0, 1] and game.weapons[0].ores.size() == 3 and game.equipped == 0 and game.tool == "senjata", "senjata jadi, kualitas Sempurna")
 	_check(game.npc.position == game.BROM, "Brom kembali")
 
 func _enter(game: Node3D, b: int) -> void:

@@ -208,7 +208,7 @@ func _ores(rows: Node, side: Node) -> void:
 		_slot(grid, i, "bahan", Items.ore_color(k), "%s x%d" % [Items.ore_name(k), main.ores[k]])
 	var k: int = keys[selected]
 	_text(side, Items.ore_name(k), 30, Items.ore_color(k))
-	_text(side, "Jumlah: %d\nHarga jual: %d koin/biji\nAsal: %s" % [main.ores[k], Items.ore_price(k), Items.BIOMES[k / 2][0]])
+	_text(side, "Jumlah: %d\nMultiplier: x%.2f\nHarga jual: %d koin/biji\nAsal: %s" % [main.ores[k], Items.ore_mult(k), Items.ore_price(k), Items.BIOMES[k / 2][0]])
 	if Items.TRAITS.has(k):
 		var t: Array = Items.TRAITS[k]
 		_text(side, "Trait %s\nSenjata: %s\nArmor: %s" % [t[0], Items.bonus_text(t[1]), Items.bonus_text(t[2])], 22, CYAN)
@@ -244,6 +244,8 @@ func _gear(rows: Node, side: Node, armor: bool) -> void:
 	_text(side, Items.item_name(it), 28, color)
 	var stat := "DEF %d  HP +%d" % [Items.armor_def(it), Items.armor_hp(it)] if armor else "DMG %d" % Items.weapon_damage(it)
 	_text(side, "%s, %s\n%s" % [Items.RARITY[Items.rarity(it.variant)], Items.QUALITY[it.quality], stat])
+	if it.get("f", 1) == 2:
+		_text(side, "%d ore, multiplier x%.2f" % [it.ores.size(), Items.mix_mult(it.ores)], 20)
 	var special := Items.bonus_text(Items.trait_bonus(it))
 	if special != "":
 		_text(side, "Trait: " + special, 20, CYAN)

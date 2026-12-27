@@ -1,5 +1,5 @@
 extends Control
-# Tempa sinematik 3D: pilih model -> pilih ore -> lebur -> tuang -> pukul -> celup -> hasil.
+# Tempa sinematik 3D: senjata/armor -> racik 3-30 ore -> lebur -> tuang -> pukul -> celup -> hasil.
 # Kamera pindah tiap tahap; main.gd memakai cam_pos/cam_look selama layar ini tampil.
 
 signal done(ores: Array, weapon: Dictionary)
@@ -19,9 +19,9 @@ const BLADE := Vector3(2.2, 0.16, 0.32)
 
 var world: Node3D
 var inv: Dictionary
-var luck := 0.0  # bonus hoki, diisi main saat membuka
 var ores: Array = []
-var model := 0
+var armor := false
+var rng := RandomNumberGenerator.new()
 var weapon := {}
 var shown: Node3D  # senjata jadi yang diputar
 var step := ""  # "model", "pilih", "lebur", "tuang", "tempa", "celup", "hasil"
@@ -52,6 +52,10 @@ var bar: Control
 var button: Button
 var picker: PanelContainer
 var list: GridContainer
+var scroll: ScrollContainer
+var info: Label
+var smelt_button: Button
+var side: VBoxContainer
 var cancel: Button
 
 func setup(world_: Node3D, style: StyleBox) -> void:
@@ -82,8 +86,29 @@ func setup(world_: Node3D, style: StyleBox) -> void:
 	picker.custom_minimum_size.x = 620
 	picker.add_theme_stylebox_override("panel", style)
 	center.add_child(picker)
+	var split := HBoxContainer.new()
+	split.add_theme_constant_override("separation", 18)
+	picker.add_child(split)
+	# 20 jenis ore tidak muat satu layar: daftar bisa digulung
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.scroll_deadzone = 24
+	split.add_child(scroll)
 	list = GridContainer.new()
-	picker.add_child(list)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	side = VBoxContainer.new()
+	side.custom_minimum_size.x = 330
+	split.add_child(side)
+	info = Label.new()
+	info.add_theme_font_size_override("font_size", 22)
+	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(info)
+	smelt_button = _button("LEBUR")
+	smelt_button.pressed.connect(smelt)
+	side.add_child(smelt_button)
+	rng.randomize()
 	cancel = _button("X")
 	add_child(cancel)
 	cancel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -183,33 +208,40 @@ func _refresh() -> void:
 		list.remove_child(c)
 		c.queue_free()
 	picker.visible = step in ["model", "pilih", "hasil"]
+	side.visible = step == "pilih"
 	button.visible = step in ["lebur", "tuang"]
 	cancel.visible = step != "hasil"
 	verdict.text = ""
-	list.columns = 1 if step == "hasil" else 2
+	var keep := scroll.scroll_vertical
 	match step:
 		"model":
+			list.columns = 2
 			title.text = "Mau nempa apa?"
-			list.columns = 3
-			for i in Items.MODELS.size() + Items.ARMOR.size():
-				var b := _button(_model_name(i))
-				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			for i in 2:
+				var b := _button(["Senjata", "Armor"][i])
+				b.custom_minimum_size = Vector2(300, 110)
 				b.pressed.connect(pick_model.bind(i))
 				list.add_child(b)
 		"pilih":
-			title.text = "%s - pilih 3 ore  %d/3" % [_model_name(model), ores.size()]
+			list.columns = 3
+			title.text = "Racik %s  %d/%d ore" % ["armor" if armor else "senjata", ores.size(), Items.MAX_ORE]
 			for o in inv:
-				var left: int = inv[o] - ores.count(o)
 				if inv[o] <= 0:
 					continue
-				var b := _button("%s   x%d" % [Items.ore_name(o), left])
-				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				b.add_theme_color_override("font_color", Items.ore_color(o))
-				b.disabled = left <= 0
-				if Items.TRAITS.has(o):
-					b.text += "  [%s]" % Items.TRAITS[o][0]
-				b.pressed.connect(pick.bind(o))
-				list.add_child(b)
+				var used := ores.count(o)
+				list.add_child(_ore_label(o, used))
+				var less := _button("-")
+				less.custom_minimum_size.x = 70
+				less.disabled = used == 0
+				less.pressed.connect(unpick.bind(o))
+				list.add_child(less)
+				var more := _button("+")
+				more.custom_minimum_size.x = 70
+				more.disabled = used >= inv[o] or ores.size() >= Items.MAX_ORE
+				more.pressed.connect(pick.bind(o))
+				list.add_child(more)
+			info.text = _summary()
+			smelt_button.disabled = ores.size() < Items.MIN_ORE
 		"lebur":
 			title.text = "LEBUR"
 			button.text = "POMPA"
@@ -220,19 +252,50 @@ func _refresh() -> void:
 			title.text = "TEMPA  %d/%d" % [hits, HITS]
 		"celup":
 			title.text = "CELUP"
+	# ukuran gulungan: pas isinya, paling tinggi 440
+	for c in list.get_children():
+		if c is Button:
+			c.mouse_filter = Control.MOUSE_FILTER_PASS
+	var need := list.get_combined_minimum_size()
+	scroll.custom_minimum_size = Vector2(need.x + (16 if need.y > 440 else 0), minf(need.y, 440.0))
+	scroll.set_deferred("scroll_vertical", keep if step == "pilih" else 0)
+	picker.reset_size()
 
-func _model_name(i: int) -> String:
-	return Items.MODELS[i] if i < Items.MODELS.size() else Items.ARMOR[i - Items.MODELS.size()]
+func _ore_label(o: int, used: int) -> Label:
+	var l := Label.new()
+	l.text = "%s  %d/%d  (x%.2f)" % [Items.ore_name(o), used, inv[o], Items.ore_mult(o)]
+	l.custom_minimum_size.x = 340
+	l.add_theme_font_size_override("font_size", 26)
+	l.add_theme_color_override("font_color", Items.ore_color(o))
+	return l
 
-func pick_model(m: int) -> void:
+# peluang, multiplier, dan trait untuk racikan sekarang
+func _summary() -> String:
+	if ores.size() < Items.MIN_ORE:
+		return "Masukkan minimal %d ore.\nMakin banyak ore, makin besar\nbarang yang bisa jadi." % Items.MIN_ORE
+	var lines := ["Peluang:"]
+	for e in Items.odds(armor, ores.size()).slice(0, 4):
+		var names: Array = Items.ARMOR if armor else Items.MODELS
+		lines.append("  %s  %d%%" % [names[e[0]], roundi(e[1] * 100)])
+	lines.append("Multiplier  x%.2f" % Items.mix_mult(ores))
+	var seen := []
+	for o in ores:
+		if Items.TRAITS.has(o) and not o in seen:
+			seen.append(o)
+			var power := Items.trait_share(ores, o, true)
+			var state := "kurang (min 10%)" if power == 0 else ("PENUH" if power >= 1.0 else "%d%%" % roundi(power * 100))
+			lines.append("Trait %s: %s" % [Items.TRAITS[o][0], state])
+	return "\n".join(lines)
+
+func pick_model(category: int) -> void:
 	if step != "model":
 		return
-	model = m
+	armor = category == 1
 	step = "pilih"
 	_refresh()
 
 func pick(o: int) -> void:
-	if step != "pilih" or inv[o] - ores.count(o) <= 0:
+	if step != "pilih" or inv[o] - ores.count(o) <= 0 or ores.size() >= Items.MAX_ORE:
 		return
 	ores.append(o)
 	# bongkahan dilempar ke tungku
@@ -242,16 +305,25 @@ func pick(o: int) -> void:
 	tw.tween_property(chunk, "position", FURNACE + Vector3(0, -0.2, -0.4), 0.25)
 	tw.parallel().tween_property(chunk, "rotation", Vector3(3, 2, 1), 0.25)
 	tw.tween_callback(chunk.queue_free)
-	if ores.size() == 3:
-		step = "lebur"
-		value = 0.0
-		progress = 0.0
-		elapsed = 0.0
-		var sum := Color(0, 0, 0)
-		for k in ores:
-			sum += Items.ore_color(k)
-		color = Color(sum.r / 3, sum.g / 3, sum.b / 3)
-		_view(FURNACE + Vector3(1.6, 1.4, 3.8), FURNACE + Vector3(0, -0.1, 0))
+	_refresh()
+
+func unpick(o: int) -> void:
+	if step == "pilih" and o in ores:
+		ores.remove_at(ores.rfind(o))
+		_refresh()
+
+func smelt() -> void:
+	if step != "pilih" or ores.size() < Items.MIN_ORE:
+		return
+	step = "lebur"
+	value = 0.0
+	progress = 0.0
+	elapsed = 0.0
+	var sum := Color(0, 0, 0)
+	for k in ores:
+		sum += Items.ore_color(k)
+	color = Color(sum.r / ores.size(), sum.g / ores.size(), sum.b / ores.size())
+	_view(FURNACE + Vector3(1.6, 1.4, 3.8), FURNACE + Vector3(0, -0.1, 0))
 	_refresh()
 
 func press() -> void:
@@ -324,12 +396,10 @@ func _total() -> float:
 func _result() -> void:
 	step = "hasil"
 	_refresh()
-	weapon = Items.forge(model, ores, _total(), randf() + luck)
-	weapon["ores"] = ores.duplicate()
+	weapon = Items.forge_item(armor, ores, _total(), rng)
 	var r := Items.rarity(weapon.variant)
 	title.text = Items.item_name(weapon)
 	title.modulate = Items.COLOR[r]
-	var armor := Items.is_armor(weapon)
 	var stat := "DEF %d  HP +%d" % [Items.armor_def(weapon), Items.armor_hp(weapon)] if armor else "DMG %d" % Items.weapon_damage(weapon)
 	verdict.text = "%s  -  %s  -  %s" % [Items.RARITY[r], Items.QUALITY[weapon.quality], stat]
 	var special := Items.bonus_text(Items.trait_bonus(weapon))
@@ -351,7 +421,9 @@ func _result() -> void:
 		made.rotation.x = -PI / 2  # bilah menghadap ke atas
 	shown.add_child(made)
 	_sparks(TROUGH + Vector3(0, 1.8, 0), 20 + r * 16, Items.COLOR[r], 1.6)
+	list.columns = 1
 	var take := _button("Ambil")
+	take.custom_minimum_size.x = 420
 	take.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	take.pressed.connect(finish)
 	list.add_child(take)

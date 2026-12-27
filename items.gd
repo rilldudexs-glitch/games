@@ -52,19 +52,73 @@ static func pick_power(i: int) -> float:
 static func weapon_name(w: Dictionary) -> String:
 	return "%s %s" % [MODELS[w.model], VARIANTS[w.variant]]
 
+# ---------- tempa: jumlah ore -> jenis, multiplier ore -> kekuatan ----------
+
+const MIN_ORE := 3
+const MAX_ORE := 30
+const WEAPON_IDEAL := [3, 6, 16, 25, 12, 20, 9, 30]  # jumlah ore paling pas per model
+const ARMOR_IDEAL := [3, 18, 9]  # helm, zirah, sepatu
+const QUALITY_MULT := [0.9, 1.0, 1.15]
+
+static func ore_mult(k: int) -> float:
+	return snappedf(pow(1.32, k / 2) * (1.25 if k % 2 else 1.0), 0.01)
+
+static func mix_mult(used: Array) -> float:
+	var sum := 0.0
+	for o in used:
+		sum += ore_mult(o)
+	return sum / maxi(used.size(), 1)
+
+# peluang tiap jenis untuk n ore: [[indeks, peluang 0..1], ...] dari yang terbesar
+static func odds(armor: bool, n: int) -> Array:
+	var ideal: Array = ARMOR_IDEAL if armor else WEAPON_IDEAL
+	var spread := 9.0 if armor else 5.0
+	n = mini(n, ideal.max())  # lewat ukuran terbesar tetap jadi yang terbesar
+	var out := []
+	var total := 0.0
+	for i in ideal.size():
+		var w := pow(maxf(0.0, 1.0 - absf(n - ideal[i]) / spread), 2)
+		if w > 0:
+			out.append([i, w])
+			total += w
+	for e in out:
+		e[1] /= total
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
+	return out
+
+static func forge_item(armor: bool, used: Array, score: float, rng: RandomNumberGenerator) -> Dictionary:
+	var list := odds(armor, used.size())
+	var x := rng.randf()
+	var kind: int = list[0][0]
+	for e in list:
+		x -= e[1]
+		if x <= 0:
+			kind = e[0]
+			break
+	var quality := 2 if score >= 0.75 else (1 if score >= 0.45 else 0)
+	# tampilan bahan mengikuti multiplier campuran
+	var variant := clampi(roundi(log(mix_mult(used)) / log(ore_mult(19)) * 15.0), 0, 15)
+	return {("slot" if armor else "model"): kind, "variant": variant, "quality": quality, "ores": used.duplicate(), "f": 2}
+
+# senjata lama (tanpa "f") tetap pakai rumus lama supaya kekuatannya tidak berubah
 static func weapon_damage(w: Dictionary) -> int:
+	if w.get("f", 1) == 2:
+		return maxi(1, int(round(4.0 * MODEL_POWER[w.model] * mix_mult(w.ores) * QUALITY_MULT[w.quality])))
 	return int(round((3 + w.variant * 2.2) * MODEL_POWER[w.model])) + w.quality * 2
 
-# score 0..1 dari minigame, luck 0..1
-static func forge(model: int, ores: Array, score: float, luck: float) -> Dictionary:
-	var sum := 0.0
-	for o in ores:
-		sum += ore_tier(o)
-	var quality := 2 if score >= 0.75 else (1 if score >= 0.45 else 0)
-	var variant := clampi(roundi(sum / ores.size() * 1.35) + quality + int(luck * 2.0), 0, 15)
-	if model >= MODELS.size():
-		return {"slot": model - MODELS.size(), "variant": variant, "quality": quality}
-	return {"model": model, "variant": variant, "quality": quality}
+# batu: [nama, peluang dapat ore kedua, peluang ore gua berikutnya, pengali HP]
+const ROCKS := [["Batu biasa", 0.1, 0.0, 1.0], ["Urat ore", 0.75, 0.03, 1.4], ["Batu kristal", 0.7, 0.3, 2.0]]
+
+# isi satu batu: [kunci ore, jumlah]
+static func roll_drop(biome: int, rock: int, luck: float, rng: RandomNumberGenerator) -> Array:
+	var bonus := 1.0 + luck / 100.0
+	var key := ore_key(biome, 0)
+	if biome < BIOMES.size() - 1 and rng.randf() < ROCKS[rock][2] * bonus:
+		key = ore_key(biome + 1, 0)
+	elif rng.randf() < ROCKS[rock][1] * bonus:
+		key = ore_key(biome, 1)
+	var count := rng.randi_range(1, 3) + (1 if rng.randf() < luck / 100.0 else 0)
+	return [key, count]
 
 static func quests() -> Array:
 	var q := [
@@ -114,20 +168,34 @@ static func item_name(it: Dictionary) -> String:
 	return "%s %s" % [ARMOR[it.slot], VARIANTS[it.variant]] if is_armor(it) else weapon_name(it)
 
 static func armor_def(a: Dictionary) -> int:
+	if a.get("f", 1) == 2:
+		return maxi(1, int(round(2.0 * ARMOR_POWER[a.slot] * mix_mult(a.ores) * QUALITY_MULT[a.quality])))
 	return int(round((1 + a.variant * 0.8) * ARMOR_POWER[a.slot])) + a.quality
 
 static func armor_hp(a: Dictionary) -> int:
+	if a.get("f", 1) == 2:
+		return armor_def(a) * 2
 	return int(round((2 + a.variant * 1.6) * ARMOR_POWER[a.slot])) + a.quality
 
-# trait dari ore yang dipakai menempa; bonus sebanding porsi ore itu
+# trait aktif mulai porsi 10%, penuh di 30% (item lama: sebanding porsi)
+static func trait_share(used: Array, o: int, new_rule: bool) -> float:
+	var share := float(used.count(o)) / maxi(used.size(), 1)
+	if not new_rule:
+		return share
+	return 0.0 if share < 0.1 - 0.0001 else minf(share / 0.3, 1.0)
+
 static func trait_bonus(it: Dictionary) -> Dictionary:
 	var out := {}
 	var used: Array = it.get("ores", [])
+	var seen := []
 	for o in used:
-		if TRAITS.has(o):
-			var part: Dictionary = TRAITS[o][2 if is_armor(it) else 1]
-			for k in part:
-				out[k] = out.get(k, 0.0) + float(part[k]) / used.size()
+		if TRAITS.has(o) and not o in seen:
+			seen.append(o)
+			var power := trait_share(used, o, it.get("f", 1) == 2)
+			if power > 0:
+				var part: Dictionary = TRAITS[o][2 if is_armor(it) else 1]
+				for k in part:
+					out[k] = out.get(k, 0.0) + float(part[k]) * power
 	return out
 
 static func rune_slot(it: Dictionary) -> String:

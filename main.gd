@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.6: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.7: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -294,7 +294,7 @@ func _load_biome(b: int) -> void:
 			c = free[r.randi() % free.size()]
 		used.append(c)
 		if i < 10:
-			_spawn_ore(node, b, Items.ore_key(b, 0 if i < 6 else 1), World.cell_center(b, c))
+			_spawn_ore(node, b, 0 if i < 6 else (1 if i < 9 else 2), World.cell_center(b, c))
 		else:
 			_spawn_enemy(node, b, World.cell_center(b, c), false)
 	if b == 9:
@@ -316,16 +316,19 @@ func _add_target(parent: Node3D, n: Node3D, biome: int, pos: Vector3, data: Dict
 	data.merge({"node": n, "home": pos, "biome": biome, "size": n.scale, "max": data.hp, "dead": 0.0, "bite": 0.0})
 	targets.append(data)
 
-func _spawn_ore(parent: Node3D, b: int, key: int, pos: Vector3) -> void:
+func _spawn_ore(parent: Node3D, b: int, rock: int, pos: Vector3) -> void:
 	var n := Node3D.new()
+	var key := Items.ore_key(b, 0 if rock == 0 else 1)
 	var c := Items.ore_color(key)
+	if rock == 2:
+		n.scale = Vector3.ONE * 1.25
 	var stone: Color = Items.BIOMES[b][1].lightened(0.1)
 	# gugusan batu miring dengan kristal ore
 	for r in [[1.3, 1.1, 1.2, 0, 0.5, 0, 0.3], [0.9, 0.8, 0.9, -0.65, 0.35, 0.25, 1.0], [0.8, 0.65, 0.8, 0.7, 0.3, 0.2, -0.5], [0.75, 0.6, 0.75, 0.15, 1.2, -0.1, 0.8]]:
 		Tex.box(n, "rock", Vector3(r[0], r[1], r[2]), Vector3(r[3], r[4], r[5]), stone.lightened(r[6] * 0.08), Vector3(r[6] * 0.15, r[6], -r[6] * 0.12))
 	for q in [[-0.45, 0.85, 0.6], [0.35, 0.55, 0.66], [0.15, 1.55, 0.05], [-0.95, 0.55, 0.3], [0.85, 0.65, 0.25], [-0.2, 1.3, -0.55], [0.55, 1.05, -0.4]]:
 		Tex.box(n, "glow", Vector3(0.22, 0.42, 0.22), Vector3(q[0], q[1], q[2]), c, Vector3(q[2], q[0], -q[0] * 0.6))
-	_add_target(parent, n, b, pos, {"ore": key, "enemy": false, "hp": 3.0 + 2.0 * b})
+	_add_target(parent, n, b, pos, {"ore": key, "rock": rock, "enemy": false, "hp": roundf((3.0 + 2.0 * b) * Items.ROCKS[rock][3])})
 
 func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool) -> void:
 	var n := Node3D.new()
@@ -670,7 +673,7 @@ func reroll_race() -> void:
 func _forged(used: Array, w: Dictionary) -> void:
 	# Validasi seluruh payload sebelum menyentuh inventory atau senjata.
 	var armor := w.has("slot")
-	if used.size() != 3 or not w.has_all(["slot" if armor else "model", "variant", "quality"]):
+	if used.size() < Items.MIN_ORE or used.size() > Items.MAX_ORE or not w.has_all(["slot" if armor else "model", "variant", "quality"]):
 		_say("Tempaan ditolak: data tidak valid.")
 		return
 	for o in used:
@@ -679,7 +682,6 @@ func _forged(used: Array, w: Dictionary) -> void:
 			return
 	for o in used:
 		ores[o] -= 1
-	w["ores"] = used
 	if armor:
 		armors.append(w)
 		var old: int = worn[w.slot]
@@ -740,8 +742,12 @@ func _item(v: Variant, key: String, top: int) -> Dictionary:
 	if not v is Dictionary or not v.has_all([key, "variant", "quality"]):
 		return {}
 	var it := {key: _num(v[key], 0, 0, top), "variant": _num(v.variant, 0, 0, 15), "quality": _num(v.quality, 0, 0, 2), "ores": [], "rune": _rune(v.get("rune"))}
-	for o in _list(v.get("ores")):
+	if _num(v.get("f"), 1) == 2:
+		it["f"] = 2
+	for o in _list(v.get("ores")).slice(0, Items.MAX_ORE):
 		it.ores.append(_num(o, 0, 0, Items.BIOMES.size() * 2 - 1))
+	if it.ores.is_empty():
+		it.erase("f")
 	return it
 
 # File bisa rusak atau dari versi lama: nilai yang tidak cocok diabaikan.
@@ -962,7 +968,6 @@ func _start_forge() -> void:
 	npc.position = ANVIL + Vector3(-1.9, 0, 0.2)
 	npc.rotation.y = PI / 2
 	npc.swing = -1.0
-	forge.luck = bonus("luck") / 200.0
 	forge.open(ores)
 
 func _end_forge() -> void:
@@ -1015,9 +1020,11 @@ func _impact() -> void:
 		if not _gain_xp(100 if best.boss else 10 * (best.biome + 1)) or found:
 			_say(note)
 	else:
-		ores[best.ore] += 1
-		if not _gain_xp(8 + Items.ore_tier(best.ore) * 4):
-			_say("+1 %s" % Items.ore_name(best.ore))
+		var drop := Items.roll_drop(best.biome, best.rock, bonus("luck"), rng)
+		ores[drop[0]] += drop[1]
+		var rare: bool = Items.ore_tier(drop[0]) > best.biome
+		if not _gain_xp(8 + Items.ore_tier(best.ore) * 4) or rare:
+			_say("%s+%d %s" % ["ORE LANGKA! " if rare else "", drop[1], Items.ore_name(drop[0])])
 	_save()
 
 # ---------- quest ----------
