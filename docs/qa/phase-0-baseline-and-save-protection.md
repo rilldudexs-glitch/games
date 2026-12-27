@@ -168,7 +168,7 @@ Until the unchecked items are completed, Phase 1 should not modify gameplay code
 **Save protection: not completed.**  
 **Phase 0 overall: PARTIAL.**
 
-The source correction and CI build gate are complete. Next: install the APK from the release on the target Android device, perform smoke/gameplay checks, and create/restore-test a save backup. Phase 1 Forge refactoring remains on hold until device-side baseline and save protection are completed.
+The source correction, CI build gate, and initial device launch check are complete. Next: verify save backup/restore, record fresh-profile and core gameplay checks, and profile performance in representative scenes. Phase 1 Forge refactoring remains on hold until save protection and the remaining device-side baseline checks are completed.
 
 
 ## 10. User-reported device smoke test — 2026-12-27
