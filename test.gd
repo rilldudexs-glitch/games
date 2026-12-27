@@ -136,11 +136,16 @@ func _init() -> void:
 		_talk(game)
 		_check(game.quest == i + 1 and game.money == before + q.reward, "quest %d selesai dan dibayar" % i)
 
+	_check(game.player_level > 1 and game.stat_points > 0, "XP menaikkan level")
+	var pts: int = game.stat_points
+	var max_before: int = game.hp_max()
+	game.allocate_stat("vit")
+	_check(game.stat_points == pts - 1 and game.hp_max() == max_before + 2, "poin status terpakai")
 	game.ores[0] = 4
 	var had: int = game.money
 	game.sell()
 	_check(game.money == had + 4 * Items.ore_price(0) and game.ores[0] == 0, "jual ore")
-	for tab in ["Ore", "Senjata", "Pickaxe", "Kostum", "Toko"]:
+	for tab in ["Ore", "Senjata", "Pickaxe", "Kostum", "Status", "Toko"]:
 		game.open_bag(tab)
 	var saved: int = game.money
 	game.queue_free()
@@ -149,6 +154,11 @@ func _init() -> void:
 	await process_frame
 	_check(again.quest == quests.size() and again.weapons.size() == 1 and again.money == saved and again.pick == 9, "save dimuat lagi")
 	again.queue_free()
+	FileAccess.open(SAVE, FileAccess.WRITE).store_string(JSON.stringify({"coins": 77, "level": 4, "stats": {"str": 2}, "quest": 3, "weapons": [{"name": "x"}]}))
+	var old := _new_game()
+	await process_frame
+	_check(old.money == 77 and old.player_level == 4 and old.stats.str == 2 and old.weapons.is_empty(), "save lama: uang dan level terbawa")
+	old.queue_free()
 	FileAccess.open(SAVE, FileAccess.WRITE).store_string("rusak{")
 	var broken := _new_game()
 	await process_frame
@@ -185,6 +195,7 @@ func _smith(game: Node3D) -> void:
 		f._process(0.1)
 	_check(f.step == "hasil", "sampai layar hasil")
 	f.finish()
+	f.finish()  # tekan dua kali tidak boleh menggandakan
 	game._process(0.05)
 	_check(game.weapons.size() == 1 and game.weapons[0].quality == 2 and game.weapons[0].model == 6 and game.equipped == 0 and game.tool == "senjata", "senjata jadi, kualitas Sempurna")
 	_check(game.player.off_tool != null, "pedang ganda dipegang dua tangan")

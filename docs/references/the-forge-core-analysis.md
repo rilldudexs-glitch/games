@@ -66,3 +66,46 @@ Detailed rarity tables, exact drop rates, full gear databases, exact enemy stati
 - Exact quest counts, NPC names, region availability, recipes, drop chances, and balance values can change with game updates.
 - Treat specific numbers and exhaustive lists as unverified until checked against the current live version.
 - This document captures the high-value design patterns discussed during the analysis; it does not claim a complete reverse-engineering of The Forge.
+
+## 6. Audit against the current Slashing World system
+
+This section checks the reference against the current Godot prototype in `main.gd`, `items.gd`, and `forge.gd`. It describes what the code currently does—not a claim that these systems are finished or balanced.
+
+### Already present
+
+- **A connected starter loop:** collect materials, complete Brom's quest chain, use the forging activity to create equipment, then enter the cave and face stronger enemies.
+- **A small guided quest chain:** five sequential objectives currently cover wood, stone, slimes, forging, and the cave boss.
+- **Regional resource placement:** wood, stone, iron, gold, crystal, and the rare core are placed in different parts of the map.
+- **A hands-on gathering loop:** resources have hit points, tools are selected by target type, and collection happens on impact.
+- **A multi-stage forging activity:** material selection, heating, pouring, hammer timing, quenching, and a result screen are already implemented.
+- **Basic enemy pressure and persistence:** enemies pursue the player, deal contact damage, respawn, and the game saves inventory, quest state, equipment, and appearance.
+
+### Most important gaps
+
+1. **Progression has no long-term backbone yet.** The current data has no player level, experience, stat growth, mastery, or unlock requirements tied to character progress. Quest completion is currently the main progression track. Add one clear progression model before adding many more regions.
+2. **The quest chain is too narrow.** The five quests are single-counter objectives in a fixed sequence. There is no mixed-objective quest, optional branch, exploration discovery, delivery choice, or separate side-quest line. Keep Brom as the guide, but add variety so quests don't become five versions of “collect/kill X”.
+3. **Resource gathering lacks tool progression and meaningful resource decisions.** Materials are placed at fixed nodes and respawn on a timer. There is no tool tier, gathering specialization, resource node variation, or decision about whether a material should be saved, spent, or sold. Give each region a resource identity and make earlier materials retain a later use.
+4. **The resource economy is missing.** There is no currency, vendor loop, repair/upkeep, crafting cost choice, or other controlled sink. Without sinks, gathering risks becoming accumulation rather than a decision. Add only a small economy with clear sources and sinks; avoid a pile of currencies.
+5. **Enemy and boss behavior is mostly stat-and-chase based.** Current enemies move toward the player and apply periodic contact damage. The boss has more health, damage, reach, and respawn time, but no distinct phases, readable telegraphs, arena mechanics, or special reward choice. Make boss identity come from encounter rules, not just a larger health bar.
+6. **Forging has activity depth, but limited strategic depth.** Timing quality matters, yet the output is currently one weapon type; material composition mainly determines tier and dominant material. The next meaningful layer is player-readable trade-offs in the result, not simply more minigame steps or more rarity labels.
+7. **Exploration rewards are underdeveloped.** The map has several distinct-looking regions and a cave, but the current progression does not strongly reward finding hidden routes, landmarks, lore, optional challenges, or resource pockets. Give each region at least one discovery that is not just another resource node.
+8. **Failure has little consequence or learning feedback.** On defeat the player returns to spawn and is restored to full HP. This is forgiving, but there is no recovery objective, temporary setback, or clear combat lesson. Keep the penalty light; use the encounter to teach rather than punish.
+9. **Player feedback is functional but shallow.** The HUD shows quest progress, player HP, and a recent enemy HP bar. It does not yet explain material value, why an item result changed, enemy intent, or what a new unlock means. Add contextual feedback at decision points rather than filling the screen with permanent meters.
+
+### Recommended implementation order
+
+1. Establish the long-term progression backbone (XP/level or an equally clear alternative) and define what unlocks regions and activities.
+2. Expand quest structure with mixed objectives, side paths, exploration tasks, and progress that can be earned naturally while playing.
+3. Give resources and tools a progression relationship, then add a small, balanced economy with useful sinks for old materials.
+4. Redesign the boss as a distinct encounter with readable phases and a reward that advances the next progression step.
+5. Add region-specific discoveries and stronger player feedback.
+6. Only then expand item variety and endgame loops.
+
+### Scope guardrails
+
+- Do not add more regions, rarities, currencies, or minigame stages just to increase content volume.
+- Do not treat higher enemy HP/damage as a substitute for new combat behavior.
+- Do not make rare materials the only useful materials; preserve reasons to gather common resources.
+- Do not implement every reference pattern at once. Build and test the core loop before widening the content.
+- This audit is based on the current tracked source files. It is a design/code-structure audit, not a runtime performance test or a playtest.
+

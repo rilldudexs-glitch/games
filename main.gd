@@ -63,6 +63,12 @@ var money := 0
 var ores := {}  # kunci ore (int) -> jumlah
 var pick := 0  # pickaxe terbaik yang dimiliki
 var progress := 0  # hitungan quest kill/forge
+var player_level := 1
+var player_xp := 0
+var stat_points := 0
+var stats := {"str": 0, "vit": 0, "agi": 0}
+var level_text: Label
+var xp_bar: ProgressBar
 var weapons: Array = []
 var equipped := -1
 var save_path := "user://save.json"
@@ -106,7 +112,42 @@ func _ready() -> void:
 	_say("Temui Master Brom di bengkel.")
 
 func hp_max() -> int:
-	return 10 + 2 * pick
+	return 10 + 2 * pick + int(stats.vit) * 2
+
+# ---------- level dan poin status ----------
+
+func _xp_needed() -> int:
+	return 40 + (player_level - 1) * 25 + int(pow(player_level - 1, 1.35) * 8.0)
+
+func _move_speed() -> float:
+	return SPEED + float(stats.agi) * 0.08
+
+func allocate_stat(kind: String) -> void:
+	if stat_points <= 0 or not stats.has(kind):
+		return
+	stats[kind] += 1
+	stat_points -= 1
+	if kind == "vit":
+		hp = mini(hp + 2, hp_max())
+	_save()
+	_say("%s naik! Sisa poin: %d" % [kind.to_upper(), stat_points])
+	if bag.visible:
+		open_bag("Status")
+
+# true kalau naik level (pesan level up sudah ditampilkan)
+func _gain_xp(amount: int) -> bool:
+	player_xp += maxi(amount, 0)
+	var gained := 0
+	while player_xp >= _xp_needed():
+		player_xp -= _xp_needed()
+		player_level += 1
+		gained += 1
+	if gained == 0:
+		return false
+	stat_points += gained * 3
+	hp = hp_max()
+	_say("LEVEL UP! Lv.%d  +%d poin status" % [player_level, gained * 3])
+	return true
 
 func _environment() -> void:
 	var node := WorldEnvironment.new()
@@ -356,11 +397,15 @@ func _hud() -> void:
 	hp_text = _text(hp_bar, 24)
 	hp_text.position = Vector2(14, 0)
 
+	level_text = _text(hud, 22, Color(1.0, 0.82, 0.35))
+	level_text.position = Vector2(92, 66)
+	xp_bar = _bar(hud, Vector2(300, 12), Color(0.3, 0.72, 1.0))
+	xp_bar.position = Vector2(92, 98)
 	var coin := UI.make("koin", 46)
 	hud.add_child(coin)
-	coin.position = Vector2(29, 88)
+	coin.position = Vector2(29, 116)
 	money_text = _text(hud, 32, Color(1.0, 0.85, 0.3))
-	money_text.position = Vector2(92, 89)
+	money_text.position = Vector2(92, 117)
 
 	# penanda tujuan misi
 	marker = _text(hud, 30, Color(1.0, 0.85, 0.2))
@@ -372,7 +417,7 @@ func _hud() -> void:
 	quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	quest_panel.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.08, 0.72), 14, Color(0.9, 0.62, 0.2), 14))
 	hud.add_child(quest_panel)
-	quest_panel.position = Vector2(24, 150)
+	quest_panel.position = Vector2(24, 172)
 	quest_panel.custom_minimum_size.x = 368
 	var rows := VBoxContainer.new()
 	quest_panel.add_child(rows)
@@ -486,7 +531,7 @@ func open_bag(tab: String) -> void:
 		c.queue_free()
 	var row := HBoxContainer.new()
 	bag_list.add_child(row)
-	var tabs := ["Ore", "Senjata", "Pickaxe", "Kostum"]
+	var tabs := ["Ore", "Senjata", "Pickaxe", "Kostum", "Status"]
 	if tab == "Toko":
 		tabs = ["Toko", "Ore", "Senjata"]
 	for t in tabs:
@@ -504,6 +549,19 @@ func open_bag(tab: String) -> void:
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(rows)
 	match tab:
+		"Status":
+			_text(rows, 30, Color(1.0, 0.82, 0.35)).text = "POIN STATUS: %d" % stat_points
+			for entry in [["str", "Strength", "+1 damage"], ["vit", "Vitality", "+2 HP maks"], ["agi", "Agility", "+0.08 kecepatan"]]:
+				var line := HBoxContainer.new()
+				rows.add_child(line)
+				var label := _text(line, 26)
+				label.text = "%s  %d  (%s)" % [entry[1], stats[entry[0]], entry[2]]
+				label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var add := _button("+", Color(0.45, 1.0, 0.55))
+				add.custom_minimum_size = Vector2(76, 64)
+				add.disabled = stat_points <= 0
+				add.pressed.connect(allocate_stat.bind(entry[0]))
+				line.add_child(add)
 		"Ore":
 			var grid := GridContainer.new()
 			grid.columns = 3
@@ -601,6 +659,14 @@ func wear(i: int) -> void:
 	_say("%s (%s) dipakai." % [Character.OUTFITS[i].name, Character.OUTFITS[i].rarity])
 
 func _forged(used: Array, w: Dictionary) -> void:
+	# Validasi seluruh payload sebelum menyentuh inventory atau senjata.
+	if used.size() != 3 or not w.has_all(["model", "variant", "quality"]):
+		_say("Tempaan ditolak: data tidak valid.")
+		return
+	for o in used:
+		if not o is int or not ores.has(o) or ores[o] < used.count(o):
+			_say("Tempaan ditolak: stok ore tidak mencukupi.")
+			return
 	for o in used:
 		ores[o] -= 1
 	weapons.append(w)
@@ -611,13 +677,14 @@ func _forged(used: Array, w: Dictionary) -> void:
 	player.swing = -1.0
 	_hold_tool()
 	_slot_styles()
+	if not _gain_xp(20 + w.quality * 10):
+		_say("Jadi! %s (%s), DMG %d" % [Items.weapon_name(w), Items.QUALITY[w.quality], Items.weapon_damage(w)])
 	_save()
-	_say("Jadi! %s (%s), DMG %d" % [Items.weapon_name(w), Items.QUALITY[w.quality], Items.weapon_damage(w)])
 
 func _save() -> void:
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": 2, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit}))
+		f.store_string(JSON.stringify({"v": 2, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats}))
 
 # File bisa rusak atau dari versi lama: nilai yang tidak cocok diabaikan.
 func _load() -> void:
@@ -627,9 +694,16 @@ func _load() -> void:
 	if not d is Dictionary:
 		return
 	outfit = clampi(int(d.get("outfit", 0)), 0, Character.OUTFITS.size() - 1)
+	player_level = maxi(1, int(d.get("level", 1)))
+	player_xp = maxi(0, int(d.get("xp", 0)))
+	stat_points = maxi(0, int(d.get("stat_points", (player_level - 1) * 3)))
+	if d.get("stats") is Dictionary:
+		for k in stats:
+			stats[k] = clampi(int(d.stats.get(k, 0)), 0, 999)
+	# save lama menyimpan uang sebagai "coins"
+	money = maxi(int(d.get("money", d.get("coins", 0))), 0)
 	if int(d.get("v", 1)) != 2:
-		return  # save v0.4 beda isi: hanya kostum yang dibawa
-	money = maxi(int(d.get("money", 0)), 0)
+		return  # bahan, senjata, dan quest save lama beda isi
 	if d.get("ores") is Dictionary:
 		for k in ores:
 			ores[k] = maxi(int(d.ores.get(str(k), 0)), 0)
@@ -823,7 +897,8 @@ func _impact() -> void:
 	if best.is_empty() or best.dead > 0 or player.position.distance_to(best.node.position) > 4.0:
 		return
 	var armed: bool = best.enemy and tool == "senjata" and equipped >= 0
-	best.hp -= Items.weapon_damage(weapons[equipped]) if armed else Items.pick_power(pick)
+	var power: float = Items.weapon_damage(weapons[equipped]) if armed else Items.pick_power(pick)
+	best.hp -= power + (int(stats.str) if best.enemy else 0)
 	shake = 0.25
 	var n: Node3D = best.node
 	var color: Color = Color(1.0, 0.8, 0.4) if best.enemy else Items.ore_color(best.ore)
@@ -843,10 +918,12 @@ func _impact() -> void:
 	if best.enemy:
 		money += best.money
 		_count("kill")
-		_say("%s kalah  +%d koin" % [best.name, best.money])
+		if not _gain_xp(100 if best.boss else 10 * (best.biome + 1)):
+			_say("%s kalah  +%d koin" % [best.name, best.money])
 	else:
 		ores[best.ore] += 1
-		_say("+1 %s" % Items.ore_name(best.ore))
+		if not _gain_xp(8 + Items.ore_tier(best.ore) * 4):
+			_say("+1 %s" % Items.ore_name(best.ore))
 	_save()
 
 # ---------- quest ----------
@@ -892,6 +969,7 @@ func _talk() -> void:
 		money += q.reward
 		quest += 1
 		accepted = false
+		_gain_xp(30 + quest * 20)
 		hp = hp_max()
 		_dialog("Hmph, lumayan juga. Ini upahmu: %d koin." % q.reward)
 	else:
@@ -913,7 +991,7 @@ func _process(delta: float) -> void:
 	cooldown -= delta
 	var dir := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw)
 	# berhenti di tempat selama mengayun
-	var move := dir * SPEED * delta if player.swing < 0 else Vector3.ZERO
+	var move := dir * _move_speed() * delta if player.swing < 0 else Vector3.ZERO
 	# per sumbu supaya bisa meluncur di samping rintangan
 	for step in [Vector3(move.x, 0, 0), Vector3(0, 0, move.z)]:
 		var next: Vector3 = player.position + step
@@ -1037,6 +1115,9 @@ func _update_hud(delta: float) -> void:
 	hp_bar.value = hp
 	hp_text.text = "%d/%d" % [hp, hp_max()]
 	money_text.text = str(money)
+	level_text.text = "LEVEL %d  ·  %d poin" % [player_level, stat_points]
+	xp_bar.max_value = _xp_needed()
+	xp_bar.value = player_xp
 	if not last_enemy.is_empty():
 		enemy_name.text = last_enemy.name
 		enemy_bar.max_value = last_enemy.max

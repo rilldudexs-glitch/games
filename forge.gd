@@ -29,6 +29,7 @@ var progress := 0.0
 var elapsed := 0.0
 var hits := 0
 var scores: Array[float] = []
+var _finish_emitted := false
 var cam_pos := Vector3.ZERO
 var cam_look := Vector3.ZERO
 var spot := Vector3.ZERO
@@ -116,6 +117,7 @@ func open(materials: Dictionary) -> void:
 	inv = materials
 	ores = []
 	scores = []
+	_finish_emitted = false
 	held = false
 	step = "model"
 	_build_stage()
@@ -336,6 +338,9 @@ func _result() -> void:
 	picker.get_parent().offset_top = 420
 
 func finish() -> void:
+	if step != "hasil" or _finish_emitted:
+		return
+	_finish_emitted = true
 	picker.get_parent().offset_top = 0
 	title.modulate = Color.WHITE
 	verdict.modulate = Color.WHITE
