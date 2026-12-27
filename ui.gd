@@ -67,6 +67,21 @@ func _draw() -> void:
 			draw_circle(Vector2(31, 36) * size / 100.0, size.x * 0.23, red)
 			draw_circle(Vector2(69, 36) * size / 100.0, size.x * 0.23, red)
 			_poly([Vector2(10, 45), Vector2(90, 45), Vector2(50, 90)], red)
+		"helm":
+			_poly([Vector2(16, 62), Vector2(20, 34), Vector2(36, 16), Vector2(64, 16), Vector2(80, 34), Vector2(84, 62), Vector2(66, 62), Vector2(62, 46), Vector2(38, 46), Vector2(34, 62)], color)
+			_line(Vector2(50, 10), Vector2(50, 42), color.lightened(0.4), 8)
+			_line(Vector2(18, 68), Vector2(82, 68), color.darkened(0.3), 8)
+		"zirah":
+			_poly([Vector2(14, 18), Vector2(36, 12), Vector2(50, 24), Vector2(64, 12), Vector2(86, 18), Vector2(92, 42), Vector2(76, 46), Vector2(72, 88), Vector2(28, 88), Vector2(24, 46), Vector2(8, 42)], color)
+			_line(Vector2(50, 30), Vector2(50, 82), color.darkened(0.3), 6)
+		"sepatu":
+			_poly([Vector2(26, 12), Vector2(56, 12), Vector2(58, 56), Vector2(90, 66), Vector2(90, 86), Vector2(24, 86)], color)
+			_line(Vector2(24, 26), Vector2(58, 26), color.lightened(0.4), 7)
+		"rune":
+			_poly([Vector2(50, 6), Vector2(86, 28), Vector2(86, 72), Vector2(50, 94), Vector2(14, 72), Vector2(14, 28)], color.darkened(0.45))
+			_line(Vector2(38, 26), Vector2(38, 74), color.lightened(0.3), 8)
+			_line(Vector2(38, 30), Vector2(64, 46), color.lightened(0.3), 8)
+			_line(Vector2(64, 46), Vector2(38, 58), color.lightened(0.3), 8)
 		"bahan":
 			_poly([Vector2(30, 14), Vector2(70, 14), Vector2(92, 42), Vector2(50, 90), Vector2(8, 42)], color)
 			_poly([Vector2(30, 14), Vector2(70, 14), Vector2(60, 42), Vector2(40, 42)], color.lightened(0.4))

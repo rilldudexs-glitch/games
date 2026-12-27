@@ -6,6 +6,7 @@ const Weapons := preload("res://weapons.gd")
 const SKIN := Color(0.95, 0.8, 0.45)
 const SWING_TIME := 0.8
 const HIT_AT := 0.52  # detik saat beliung menghantam
+const GRIP_ANGLE := 0.86  # bahu miring ke tengah supaya kedua tangan bertemu
 const OUTFITS := [
 	{"name": "Petani", "rarity": "Common", "color": Color(0.75, 0.75, 0.75), "shirt": Color(0.2, 0.5, 0.9), "pants": Color(0.2, 0.25, 0.3), "trim": Color(0.35, 0.25, 0.15), "hat": "", "cape": false, "aura": 0},
 	{"name": "Penambang", "rarity": "Uncommon", "color": Color(0.35, 0.85, 0.35), "shirt": Color(0.25, 0.55, 0.3), "pants": Color(0.3, 0.22, 0.15), "trim": Color(0.95, 0.75, 0.1), "hat": "helm", "cape": false, "aura": 0},
@@ -14,6 +15,15 @@ const OUTFITS := [
 	{"name": "Raja Emas", "rarity": "Legendary", "color": Color(1.0, 0.75, 0.15), "shirt": Color(0.95, 0.72, 0.15), "pants": Color(0.55, 0.08, 0.1), "trim": Color(1.0, 0.9, 0.4), "hat": "crown", "cape": true, "aura": 40},
 	{"name": "Dewa Bara", "rarity": "Mythic", "color": Color(1.0, 0.25, 0.2), "shirt": Color(0.12, 0.08, 0.1), "pants": Color(0.1, 0.07, 0.08), "trim": Color(1.0, 0.3, 0.05), "hat": "horns", "cape": true, "aura": 80},
 ]
+
+# pilihan ava buatan sendiri
+const AVA := {
+	"skin": [Color(0.95, 0.8, 0.45), Color(0.98, 0.82, 0.68), Color(0.78, 0.57, 0.4), Color(0.45, 0.3, 0.22)],
+	"face": ["Senyum", "Serius", "Kedip", "Keren"],
+	"hair": ["Botak", "Pendek", "Jabrik", "Panjang", "Kuncir"],
+	"hair_color": [Color(0.12, 0.09, 0.08), Color(0.45, 0.26, 0.12), Color(0.95, 0.8, 0.35), Color(0.85, 0.2, 0.15), Color(0.25, 0.5, 0.95), Color(0.95, 0.95, 0.95)],
+	"shirt": ["Ikut kostum", Color(0.85, 0.2, 0.2), Color(0.15, 0.65, 0.35), Color(0.15, 0.35, 0.85), Color(0.1, 0.1, 0.12), Color(0.93, 0.93, 0.93), Color(0.95, 0.5, 0.75)],
+}
 
 var body: Node3D
 var arms: Array[Node3D] = []   # bahu kiri, kanan
@@ -49,7 +59,7 @@ static func joint(parent: Node3D, pos: Vector3) -> Node3D:
 	parent.add_child(n)
 	return n
 
-func dress(o: Dictionary, skin := SKIN) -> void:
+func dress(o: Dictionary, skin := SKIN, ava := {}, race := 0, armor := []) -> void:
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -61,18 +71,28 @@ func dress(o: Dictionary, skin := SKIN) -> void:
 	tool = null
 	off_tool = null
 	ring = null
+	var shirt: Color = o.shirt
+	var helmet := armor.any(func(a: Dictionary) -> bool: return a.slot == 0)
+	if not ava.is_empty():
+		skin = AVA.skin[ava.skin]
+		if ava.shirt > 0:
+			shirt = AVA.shirt[ava.shirt]
+	if race == 3:  # Golem berkulit batu
+		skin = Color(0.55, 0.54, 0.52)
 	body = joint(self, Vector3(0, 0.9, 0))
-	box(body, Vector3(0.9, 0.9, 0.45), Vector3(0, 0.45, 0), o.shirt)
+	box(body, Vector3(0.9, 0.9, 0.45), Vector3(0, 0.45, 0), shirt)
 	box(body, Vector3(0.94, 0.14, 0.49), Vector3(0, 0.07, 0), o.trim)
 	var head := joint(body, Vector3(0, 0.9, 0))
 	box(head, Vector3(0.55, 0.55, 0.55), Vector3(0, 0.29, 0), skin)
-	for x in [-0.11, 0.11]:
-		box(head, Vector3(0.08, 0.11, 0.02), Vector3(x, 0.34, 0.285), Color.BLACK)
-	box(head, Vector3(0.22, 0.05, 0.02), Vector3(0, 0.16, 0.285), Color(0.45, 0.2, 0.15))
-	_hat(head, o.hat, o.trim)
+	_face(head, ava.get("face", 0))
+	if not ava.is_empty():
+		_hair(head, ava.hair, AVA.hair_color[ava.hair_color], helmet or o.hat != "")
+	if not helmet:
+		_hat(head, o.hat, o.trim)
+	_race(head, race, skin)
 	for x in [-0.66, 0.66]:
 		var shoulder := joint(body, Vector3(x, 0.82, 0))
-		box(shoulder, Vector3(0.38, 0.46, 0.4), Vector3(0, -0.17, 0), o.shirt)
+		box(shoulder, Vector3(0.38, 0.46, 0.4), Vector3(0, -0.17, 0), shirt)
 		var elbow := joint(shoulder, Vector3(0, -0.38, 0))
 		box(elbow, Vector3(0.36, 0.44, 0.38), Vector3(0, -0.22, 0), skin)
 		arms.append(shoulder)
@@ -85,11 +105,119 @@ func dress(o: Dictionary, skin := SKIN) -> void:
 		box(knee, Vector3(0.43, 0.16, 0.52), Vector3(0, -0.37, 0.05), o.trim)
 		legs.append(hip)
 		knees.append(knee)
+	for a in armor:
+		var v: int = a.variant
+		match int(a.slot):
+			0:
+				head.add_child(armor_piece(0, v))
+			1:
+				body.add_child(armor_piece(1, v))
+				for arm in arms:
+					arm.add_child(armor_piece(3, v))
+			2:
+				for knee in knees:
+					knee.add_child(armor_piece(2, v))
 	if o.cape:
 		cape = joint(body, Vector3(0, 0.85, -0.25))
 		box(cape, Vector3(0.86, 1.35, 0.06), Vector3(0, -0.68, -0.03), o.trim.darkened(0.25))
 	if o.aura > 0:
 		_aura(o.color, o.aura)
+
+# slot: 0 helm, 1 zirah, 2 sepatu, 3 pelindung bahu (bagian zirah)
+static func armor_piece(slot: int, v: int) -> Node3D:
+	var root := Node3D.new()
+	var parts := {}
+	var main := Weapons.metal(Weapons.PALETTE[v][0], false, 0.75 if v < 2 else 0.3, 0.05 if v < 2 else 0.6)
+	var deco := Weapons.metal(Weapons.PALETTE[v][2], v >= 8, 0.3, 0.6)
+	var up := Vector3.UP
+	var stage := v / 4
+	match slot:
+		0:
+			Weapons.tube(parts, main, [up * 0.44, up * 0.58, up * 0.68, up * 0.74], [0.42, 0.39, 0.27, 0.02], 10)
+			Weapons.tube(parts, deco, [up * 0.42, up * 0.49], [0.44, 0.44], 10)
+			Weapons.tube(parts, deco, [Vector3(0, 0.72, 0.1), Vector3(0, 0.8 + stage * 0.07, -0.05), Vector3(0, 0.72, -0.28)], [Vector2(0.03, 0.03), Vector2(0.05, 0.04), Vector2(0.01, 0.01)], 6)
+			if v >= 10:
+				for x in [-1.0, 1.0]:
+					Weapons.tube(parts, deco, [Vector3(x * 0.36, 0.55, 0), Vector3(x * 0.58, 0.68, 0), Vector3(x * 0.56, 0.95, 0)], [0.08, 0.05, 0.0], 6)
+		1:
+			Weapons.tube(parts, main, [up * 0.2, up * 0.45, up * 0.72, up * 0.88], [Vector2(0.48, 0.28), Vector2(0.55, 0.33), Vector2(0.6, 0.34), Vector2(0.45, 0.27)], 8)
+			Weapons.tube(parts, deco, [up * 0.16, up * 0.24], [Vector2(0.52, 0.31), Vector2(0.52, 0.31)], 8)
+			Weapons.tube(parts, deco, [Vector3(0, 0.6, 0.3), Vector3(0, 0.6, 0.38)], [0.11 + stage * 0.02, 0.0], 6)
+		2:
+			Weapons.tube(parts, main, [up * -0.45, up * -0.3, up * -0.1], [Vector2(0.27, 0.25), Vector2(0.25, 0.24), Vector2(0.24, 0.23)], 8)
+			Weapons.tube(parts, main, [Vector3(0, -0.38, 0.1), Vector3(0, -0.39, 0.34)], [Vector2(0.09, 0.2), Vector2(0.05, 0.13)], 8)
+			Weapons.tube(parts, deco, [up * -0.12, up * -0.06], [Vector2(0.27, 0.26), Vector2(0.27, 0.26)], 8)
+		3:
+			Weapons.tube(parts, main, [up * -0.08, up * 0.04, up * 0.13], [0.3, 0.26, 0.02], 8)
+			Weapons.tube(parts, deco, [up * -0.11, up * -0.06], [0.32, 0.32], 8)
+			if v >= 6:
+				Weapons.tube(parts, deco, [up * 0.08, up * (0.2 + stage * 0.07)], [0.07, 0.0], 5)
+	Weapons.commit(root, parts)
+	return root
+
+func _face(head: Node3D, kind: int) -> void:
+	for x in [-0.11, 0.11]:
+		var h := 0.03 if kind == 2 and x > 0 else (0.06 if kind == 1 else 0.11)
+		box(head, Vector3(0.08, h, 0.02), Vector3(x, 0.34, 0.285), Color.BLACK)
+		if kind == 1:
+			box(head, Vector3(0.12, 0.035, 0.02), Vector3(x, 0.42, 0.285), Color(0.15, 0.08, 0.05)).rotation.z = 0.25 * signf(x)
+	if kind == 3:
+		box(head, Vector3(0.4, 0.12, 0.02), Vector3(0, 0.35, 0.3), Color(0.05, 0.05, 0.08))
+	box(head, Vector3(0.22, 0.05 if kind != 1 else 0.03, 0.02), Vector3(0, 0.16, 0.285), Color(0.45, 0.2, 0.15))
+
+# covered: ada topi/helm, bagian atas rambut tidak digambar
+func _hair(head: Node3D, kind: int, c: Color, covered: bool) -> void:
+	if kind == 0:
+		return
+	if not covered:
+		box(head, Vector3(0.6, 0.12, 0.6), Vector3(0, 0.6, 0), c)
+		if kind == 2:
+			for x in [-0.18, 0.0, 0.18]:
+				for z in [-0.15, 0.12]:
+					box(head, Vector3(0.11, 0.2, 0.11), Vector3(x, 0.72, z), c).rotation = Vector3(z, 0, -x)
+	box(head, Vector3(0.6, 0.34, 0.08), Vector3(0, 0.4, -0.29), c)
+	if kind == 3:
+		box(head, Vector3(0.62, 0.62, 0.1), Vector3(0, 0.12, -0.31), c)
+		for x in [-0.31, 0.31]:
+			box(head, Vector3(0.08, 0.55, 0.3), Vector3(x, 0.22, -0.14), c)
+	elif kind == 4:
+		box(head, Vector3(0.18, 0.55, 0.16), Vector3(0, 0.12, -0.4), c).rotation.x = 0.35
+
+func _race(head: Node3D, race: int, skin: Color) -> void:
+	var white := Color(0.96, 0.95, 0.92)
+	match race:
+		1:  # Elf
+			for x in [-1.0, 1.0]:
+				box(head, Vector3(0.22, 0.09, 0.06), Vector3(x * 0.36, 0.36, 0), skin).rotation.z = x * 0.5
+		2:  # Kurcaci
+			box(head, Vector3(0.46, 0.3, 0.12), Vector3(0, -0.02, 0.28), Color(0.62, 0.3, 0.12))
+		3:  # Golem
+			for x in [-0.62, 0.62]:
+				box(body, Vector3(0.34, 0.24, 0.36), Vector3(x, 1.0, 0), skin.darkened(0.2)).rotation = Vector3(0.3, 0.4, x)
+		4:  # Iblis
+			for x in [-1.0, 1.0]:
+				box(head, Vector3(0.1, 0.26, 0.1), Vector3(x * 0.2, 0.7, 0.05), Color(0.85, 0.1, 0.1), true).rotation.z = -x * 0.4
+			var tail := joint(body, Vector3(0, 0.05, -0.24))
+			box(tail, Vector3(0.08, 0.08, 0.7), Vector3(0, -0.15, -0.3), Color(0.6, 0.08, 0.08)).rotation.x = -0.5
+			box(tail, Vector3(0.18, 0.18, 0.14), Vector3(0, -0.33, -0.66), Color(0.85, 0.1, 0.1), true).rotation.z = PI / 4
+		5:  # Kitsune
+			var fur := Color(1.0, 0.55, 0.12)
+			for x in [-1.0, 1.0]:
+				box(head, Vector3(0.18, 0.28, 0.1), Vector3(x * 0.2, 0.74, 0), fur).rotation.z = -x * 0.25
+				box(head, Vector3(0.09, 0.15, 0.02), Vector3(x * 0.2, 0.72, 0.06), white).rotation.z = -x * 0.25
+			for i in [-1.0, 0.0, 1.0]:
+				var tail := joint(body, Vector3(i * 0.16, 0.08, -0.24))
+				tail.rotation = Vector3(0.45, -i * 0.6, 0)
+				box(tail, Vector3(0.22, 0.22, 0.55), Vector3(0, 0, -0.3), fur)
+				box(tail, Vector3(0.28, 0.28, 0.25), Vector3(0, 0.05, -0.65), fur.lightened(0.1))
+				box(tail, Vector3(0.18, 0.18, 0.18), Vector3(0, 0.1, -0.84), white)
+		6:  # Malaikat
+			for x in [-1.0, 1.0]:
+				for k in 4:
+					box(body, Vector3(0.62 - k * 0.09, 0.13, 0.05), Vector3(x * (0.62 - k * 0.06), 0.85 - k * 0.17, -0.34), white).rotation.z = x * (0.55 - k * 0.22)
+			for i in 10:
+				var a := TAU * i / 10.0
+				box(head, Vector3(0.17, 0.04, 0.05), Vector3(sin(a) * 0.3, 0.98, cos(a) * 0.3), Color(1.0, 0.9, 0.35), true).rotation.y = a
 
 func _hat(head: Node3D, kind: String, c: Color) -> void:
 	match kind:
@@ -186,12 +314,13 @@ func animate(delta: float, moving: bool) -> bool:
 		# lutut menekuk saat kaki diayun ke depan
 		knees[i].rotation.x = maxf(0.0, -cos(walk) * side) * 1.1 * blend
 		arms[i].rotation = Vector3(-s * side * 0.7, 0, -side * (0.06 + breath))
+		arms[i].position.z = 0.0
 		elbows[i].rotation.x = -0.15 - (0.35 + 0.25 * s * -side) * blend
 	if tool:
 		# alat dipanggul santai di tangan kanan
 		arms[1].rotation.x = -0.25 - s * 0.15
 		elbows[1].rotation.x = -0.7
-		tool.rotation.x = -0.45
+		tool.rotation = Vector3(-0.45, 0, 0)
 	if off_tool:
 		off_tool.rotation.x = -0.45
 		arms[0].rotation.x = -0.25 + s * 0.15
@@ -234,3 +363,16 @@ func _pose_swing() -> void:
 		off_tool.rotation.x = tool.rotation.x
 		arms[0].rotation.x = arms[1].rotation.x
 		elbows[0].rotation.x = elbows[1].rotation.x
+	elif tool and tool.get_meta("kind") in ["pickaxe", "palu"]:
+		var grip := smoothstep(0.0, 0.14, swing) * (1.0 - back)
+		for i in 2:
+			arms[i].rotation.z = lerpf(arms[i].rotation.z, GRIP_ANGLE if i == 0 else -GRIP_ANGLE, grip)
+		arms[0].rotation.x = arms[1].rotation.x
+		elbows[0].rotation.x = elbows[1].rotation.x
+		# gagang tetap lurus ke depan walau bahu miring ke tengah
+		var pitch := arms[1].rotation.x + elbows[1].rotation.x + tool.rotation.x
+		for i in 2:
+			# bahu maju dan lengan terulur supaya tidak tenggelam di badan
+			arms[i].position.z = 0.24 * grip
+			arms[i].rotation.x = lerpf(arms[i].rotation.x, minf(arms[i].rotation.x, -1.3), grip)
+		tool.basis = (arms[1].basis * elbows[1].basis).inverse() * Basis(Vector3.RIGHT, pitch)

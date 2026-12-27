@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.5: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.6: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -7,6 +7,7 @@ const Items := preload("res://items.gd")
 const Forge := preload("res://forge.gd")
 const Tex := preload("res://tex.gd")
 const UI := preload("res://ui.gd")
+const Bag := preload("res://bag.gd")
 const SPEED := 6.0
 const REACH := 2.4
 const STICK_RADIUS := 110.0
@@ -28,6 +29,7 @@ var npc_clock := 0.0
 var env: Environment
 var bag: PanelContainer
 var bag_list: VBoxContainer
+var bag_ui: Bag
 var bag_tab := "Ore"
 var bag_button: Button
 var action_icon: Control
@@ -71,6 +73,14 @@ var level_text: Label
 var xp_bar: ProgressBar
 var weapons: Array = []
 var equipped := -1
+var armors: Array = []
+var worn := [-1, -1, -1]  # indeks armor terpasang: helm, zirah, sepatu
+var runes: Array = []
+var pick_rune := {}
+var race := 0
+var ava := {"skin": 0, "face": 0, "hair": 1, "hair_color": 0, "shirt": 0}
+var hurt := 0.0  # sisa damage pecahan
+var rng := RandomNumberGenerator.new()
 var save_path := "user://save.json"
 var quest := 0
 var accepted := false
@@ -105,14 +115,57 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.far = 160.0
 	add_child(camera)
+	rng.randomize()
 	_load()
 	hp = hp_max()
-	player.dress(Character.OUTFITS[outfit])
+	redress()
 	_hud()
 	_say("Temui Master Brom di bengkel.")
 
 func hp_max() -> int:
-	return 10 + 2 * pick + int(stats.vit) * 2
+	var flat := 10 + 2 * pick + int(stats.vit) * 2
+	for a in worn_items():
+		flat += Items.armor_hp(a)
+	return int(round(flat * (1.0 + bonus("hp") / 100.0)))
+
+func worn_items() -> Array:
+	var out := []
+	for i in worn:
+		if i >= 0 and i < armors.size():
+			out.append(armors[i])
+	return out
+
+# jumlah bonus persen dari ras, senjata dipakai, armor, dan rune beliung
+func bonus(kind: String) -> float:
+	var total: float = Items.RACES[race][3].get(kind, 0)
+	var gear := worn_items()
+	if equipped >= 0:
+		gear.append(weapons[equipped])
+	for it in gear:
+		total += Items.trait_bonus(it).get(kind, 0.0)
+		total += Items.rune_bonus(it.get("rune", {})).get(kind, 0.0)
+	return total + Items.rune_bonus(pick_rune).get(kind, 0.0)
+
+func defense() -> int:
+	var d := 0
+	for a in worn_items():
+		d += Items.armor_def(a)
+	return int(round(d * (1.0 + bonus("def") / 100.0) + bonus("def") / 5.0))
+
+# pertahanan mengurangi damage musuh: 20 pertahanan = setengahnya
+func take_hit(dmg: int) -> void:
+	hurt += dmg * 20.0 / (20.0 + defense())
+	var whole := int(hurt)
+	hurt -= whole
+	hp -= whole
+
+func redress() -> void:
+	player.swing = -1.0
+	pending = {}
+	player.dress(Character.OUTFITS[outfit], Character.SKIN, ava, race, worn_items())
+	hp = mini(hp, hp_max())
+	if tool != "":
+		_hold_tool()
 
 # ---------- level dan poin status ----------
 
@@ -120,7 +173,7 @@ func _xp_needed() -> int:
 	return 40 + (player_level - 1) * 25 + int(pow(player_level - 1, 1.35) * 8.0)
 
 func _move_speed() -> float:
-	return SPEED + float(stats.agi) * 0.08
+	return (SPEED + float(stats.agi) * 0.08) * (1.0 + bonus("speed") / 100.0)
 
 func allocate_stat(kind: String) -> void:
 	if stat_points <= 0 or not stats.has(kind):
@@ -483,6 +536,7 @@ func _hud() -> void:
 	center.add_child(bag)
 	bag_list = VBoxContainer.new()
 	bag.add_child(bag_list)
+	bag_ui = Bag.new(self)
 	forge = Forge.new()
 	hud.add_child(forge)
 	forge.setup(self, solid_style)
@@ -515,111 +569,9 @@ func _slot_styles() -> void:
 	var sword: Control = slots[1].get_child(0)
 	sword.set_icon("pedang", Items.COLOR[Items.rarity(weapons[equipped].variant)] if equipped >= 0 else Color(0.45, 0.45, 0.48))
 
-func _button(text: String, color: Color) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(0, 64)
-	b.add_theme_font_size_override("font_size", 30)
-	b.add_theme_color_override("font_color", color)
-	b.focus_mode = Control.FOCUS_NONE
-	return b
-
 func open_bag(tab: String) -> void:
 	bag_tab = tab
-	for c in bag_list.get_children():
-		bag_list.remove_child(c)
-		c.queue_free()
-	var row := HBoxContainer.new()
-	bag_list.add_child(row)
-	var tabs := ["Ore", "Senjata", "Pickaxe", "Kostum", "Status"]
-	if tab == "Toko":
-		tabs = ["Toko", "Ore", "Senjata"]
-	for t in tabs:
-		var b := _button(t, Color(1.0, 0.8, 0.3) if t == tab else Color.WHITE)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(open_bag.bind(t))
-		row.add_child(b)
-	var close := _button("Tutup", Color(1, 0.6, 0.6))
-	close.pressed.connect(bag.hide)
-	row.add_child(close)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.y = 470
-	bag_list.add_child(scroll)
-	var rows := VBoxContainer.new()
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(rows)
-	match tab:
-		"Status":
-			_text(rows, 30, Color(1.0, 0.82, 0.35)).text = "POIN STATUS: %d" % stat_points
-			for entry in [["str", "Strength", "+1 damage"], ["vit", "Vitality", "+2 HP maks"], ["agi", "Agility", "+0.08 kecepatan"]]:
-				var line := HBoxContainer.new()
-				rows.add_child(line)
-				var label := _text(line, 26)
-				label.text = "%s  %d  (%s)" % [entry[1], stats[entry[0]], entry[2]]
-				label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				var add := _button("+", Color(0.45, 1.0, 0.55))
-				add.custom_minimum_size = Vector2(76, 64)
-				add.disabled = stat_points <= 0
-				add.pressed.connect(allocate_stat.bind(entry[0]))
-				line.add_child(add)
-		"Ore":
-			var grid := GridContainer.new()
-			grid.columns = 3
-			rows.add_child(grid)
-			for k in ores:
-				if ores[k] == 0:
-					continue
-				var cell := PanelContainer.new()
-				cell.custom_minimum_size = Vector2(245, 190)
-				cell.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.07), 14, Items.ore_color(k), 10))
-				grid.add_child(cell)
-				var col := VBoxContainer.new()
-				col.alignment = BoxContainer.ALIGNMENT_CENTER
-				cell.add_child(col)
-				var icon := UI.make("bahan", 86, Items.ore_color(k))
-				icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-				col.add_child(icon)
-				var l := _text(col, 28, Items.ore_color(k))
-				l.text = "%s  x%d" % [Items.ore_name(k), ores[k]]
-				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			if grid.get_child_count() == 0:
-				_text(rows, 30).text = "  Kosong. Tambang ore di gua."
-		"Senjata":
-			if weapons.is_empty():
-				_text(rows, 30).text = "  Belum ada. Tempa di landasan Master Brom."
-			for i in weapons.size():
-				var w: Dictionary = weapons[i]
-				var r := Items.rarity(w.variant)
-				var mark := "DIPAKAI  " if i == equipped else ""
-				var b := _button("%s%s (%s)  DMG %d  [%s]" % [mark, Items.weapon_name(w), Items.QUALITY[w.quality], Items.weapon_damage(w), Items.RARITY[r]], Items.COLOR[r])
-				b.pressed.connect(equip.bind(i))
-				rows.add_child(b)
-		"Pickaxe", "Toko":
-			if tab == "Toko":
-				var total := 0
-				for k in ores:
-					total += ores[k] * Items.ore_price(k)
-				var s := _button("Jual semua ore  (+%d koin)" % total, Color(1.0, 0.85, 0.3))
-				s.disabled = total == 0
-				s.pressed.connect(sell)
-				rows.add_child(s)
-			for i in Items.PICK_PRICE.size():
-				if tab == "Pickaxe" and i > pick:
-					break
-				var note := "DIPAKAI" if i == pick else ("punya yang lebih baik" if i < pick else "%d koin" % Items.PICK_PRICE[i])
-				var area := "  - %s" % Items.BIOMES[i][0] if i < Items.BIOMES.size() else ""
-				var b := _button("%s%s  [%s]" % [Items.pick_name(i), area, note], Items.COLOR[Items.rarity(i)])
-				b.disabled = tab == "Pickaxe" or i <= pick or money < Items.PICK_PRICE[i]
-				b.pressed.connect(buy.bind(i))
-				rows.add_child(b)
-		"Kostum":
-			for i in Character.OUTFITS.size():
-				var o: Dictionary = Character.OUTFITS[i]
-				var b := _button("%s  [%s]" % [o.name, o.rarity], o.color)
-				b.pressed.connect(wear.bind(i))
-				rows.add_child(b)
-	bag.show()
-	bag.reset_size()
+	bag_ui.open(tab)
 
 func sell() -> void:
 	for k in ores:
@@ -650,17 +602,75 @@ func equip(i: int) -> void:
 
 func wear(i: int) -> void:
 	outfit = i
-	player.swing = -1.0
-	pending = {}
-	player.dress(Character.OUTFITS[i])
-	_hold_tool()
-	bag.hide()
+	redress()
 	_save()
-	_say("%s (%s) dipakai." % [Character.OUTFITS[i].name, Character.OUTFITS[i].rarity])
+	open_bag("Ava")
+
+func set_ava(key: String, value: int) -> void:
+	ava[key] = value
+	redress()
+	_save()
+	open_bag("Ava")
+
+func toggle_armor(i: int) -> void:
+	var slot: int = armors[i].slot
+	worn[slot] = -1 if worn[slot] == i else i
+	redress()
+	_save()
+	open_bag("Armor")
+
+# armor == true -> daftar armor, selain itu senjata. Yang sedang dipakai tidak bisa dijual.
+func sell_item(armor: bool, i: int) -> void:
+	var list: Array = armors if armor else weapons
+	if i < 0 or i >= list.size() or (i in worn if armor else i == equipped):
+		return
+	var it: Dictionary = list[i]
+	money += Items.sell_price(it)
+	if not it.get("rune", {}).is_empty():
+		runes.append(it.rune)
+	list.remove_at(i)
+	if armor:
+		for s in 3:
+			if worn[s] > i:
+				worn[s] -= 1
+	elif equipped > i:
+		equipped -= 1
+	_save()
+	open_bag("Armor" if armor else "Senjata")
+
+# kind: "senjata", "armor", atau "pickaxe". Rune lama kembali ke tas.
+func attach_rune(r: int, kind: String, i: int) -> void:
+	if r < 0 or r >= runes.size() or Items.RUNES[runes[r].id][1] != kind:
+		return
+	var rune: Dictionary = runes[r]
+	runes.remove_at(r)
+	if kind == "pickaxe":
+		if not pick_rune.is_empty():
+			runes.append(pick_rune)
+		pick_rune = rune
+	else:
+		var it: Dictionary = (armors if kind == "armor" else weapons)[i]
+		if not it.get("rune", {}).is_empty():
+			runes.append(it.rune)
+		it["rune"] = rune
+	hp = mini(hp, hp_max())
+	_save()
+	open_bag("Rune")
+
+func reroll_race() -> void:
+	if money < Items.REROLL_PRICE:
+		return
+	money -= Items.REROLL_PRICE
+	race = Items.roll_race(rng)
+	redress()
+	_save()
+	_say("Ras kamu sekarang: %s" % Items.RACES[race][0])
+	open_bag("Status")
 
 func _forged(used: Array, w: Dictionary) -> void:
 	# Validasi seluruh payload sebelum menyentuh inventory atau senjata.
-	if used.size() != 3 or not w.has_all(["model", "variant", "quality"]):
+	var armor := w.has("slot")
+	if used.size() != 3 or not w.has_all(["slot" if armor else "model", "variant", "quality"]):
 		_say("Tempaan ditolak: data tidak valid.")
 		return
 	for o in used:
@@ -669,53 +679,122 @@ func _forged(used: Array, w: Dictionary) -> void:
 			return
 	for o in used:
 		ores[o] -= 1
-	weapons.append(w)
-	if equipped < 0 or Items.weapon_damage(w) >= Items.weapon_damage(weapons[equipped]):
-		equipped = weapons.size() - 1
+	w["ores"] = used
+	if armor:
+		armors.append(w)
+		var old: int = worn[w.slot]
+		if old < 0 or Items.armor_def(w) >= Items.armor_def(armors[old]):
+			worn[w.slot] = armors.size() - 1
+		redress()
+		hp = hp_max()
+	else:
+		weapons.append(w)
+		if equipped < 0 or Items.weapon_damage(w) >= Items.weapon_damage(weapons[equipped]):
+			equipped = weapons.size() - 1
+		tool = "senjata"
 	_count("forge")
-	tool = "senjata"
 	player.swing = -1.0
 	_hold_tool()
 	_slot_styles()
 	if not _gain_xp(20 + w.quality * 10):
-		_say("Jadi! %s (%s), DMG %d" % [Items.weapon_name(w), Items.QUALITY[w.quality], Items.weapon_damage(w)])
+		var stat := "DEF %d" % Items.armor_def(w) if armor else "DMG %d" % Items.weapon_damage(w)
+		_say("Jadi! %s (%s), %s" % [Items.item_name(w), Items.QUALITY[w.quality], stat])
 	_save()
 
+# Tulis ke file sementara dulu, simpan salinan lama sebagai .bak, baru ganti.
 func _save() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
+	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": 2, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats}))
+		f.store_string(JSON.stringify({"v": 3, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava}))
+		f.flush()
+	if not f or f.get_error() != OK:
+		_say("GAGAL MENYIMPAN! Cek memori HP.")
+		return
+	f.close()
+	if _read(save_path) != null:
+		DirAccess.copy_absolute(save_path, save_path + ".bak")
+	if DirAccess.rename_absolute(save_path + ".tmp", save_path) != OK:
+		_say("GAGAL MENYIMPAN! Cek memori HP.")
+
+func _read(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary:
+		return null
+	return json.data
+
+# angka dari file: tipe lain diganti nilai bawaan
+static func _num(v: Variant, fallback := 0, low := 0, high := 1000000000) -> int:
+	return clampi(int(v), low, high) if v is float or v is int else fallback
+
+static func _list(v: Variant) -> Array:
+	return v if v is Array else []
+
+func _rune(v: Variant) -> Dictionary:
+	if not v is Dictionary or not v.has("id"):
+		return {}
+	return {"id": _num(v.id, 0, 0, Items.RUNES.size() - 1), "sub": _num(v.get("sub"), -1, -1, Items.RUNES.size() - 1), "level": _num(v.get("level"), 0, 0, 2)}
+
+func _item(v: Variant, key: String, top: int) -> Dictionary:
+	if not v is Dictionary or not v.has_all([key, "variant", "quality"]):
+		return {}
+	var it := {key: _num(v[key], 0, 0, top), "variant": _num(v.variant, 0, 0, 15), "quality": _num(v.quality, 0, 0, 2), "ores": [], "rune": _rune(v.get("rune"))}
+	for o in _list(v.get("ores")):
+		it.ores.append(_num(o, 0, 0, Items.BIOMES.size() * 2 - 1))
+	return it
 
 # File bisa rusak atau dari versi lama: nilai yang tidak cocok diabaikan.
 func _load() -> void:
-	if not FileAccess.file_exists(save_path):
+	var data: Variant = _read(save_path)
+	if data == null:
+		if FileAccess.file_exists(save_path):
+			# jangan sampai file rusak tertimpa tanpa jejak
+			DirAccess.copy_absolute(save_path, save_path + ".rusak")
+		data = _read(save_path + ".bak")
+	if data == null:
 		return
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
-	if not d is Dictionary:
-		return
-	outfit = clampi(int(d.get("outfit", 0)), 0, Character.OUTFITS.size() - 1)
-	player_level = maxi(1, int(d.get("level", 1)))
-	player_xp = maxi(0, int(d.get("xp", 0)))
-	stat_points = maxi(0, int(d.get("stat_points", (player_level - 1) * 3)))
+	var d: Dictionary = data
+	outfit = _num(d.get("outfit"), 0, 0, Character.OUTFITS.size() - 1)
+	player_level = _num(d.get("level"), 1, 1, 10000)
+	player_xp = _num(d.get("xp"))
+	stat_points = _num(d.get("stat_points"), (player_level - 1) * 3)
 	if d.get("stats") is Dictionary:
 		for k in stats:
-			stats[k] = clampi(int(d.stats.get(k, 0)), 0, 999)
+			stats[k] = _num(d.stats.get(k), 0, 0, 999)
 	# save lama menyimpan uang sebagai "coins"
-	money = maxi(int(d.get("money", d.get("coins", 0))), 0)
-	if int(d.get("v", 1)) != 2:
+	money = _num(d.get("money", d.get("coins")))
+	if _num(d.get("v"), 1) < 2:
 		return  # bahan, senjata, dan quest save lama beda isi
 	if d.get("ores") is Dictionary:
 		for k in ores:
-			ores[k] = maxi(int(d.ores.get(str(k), 0)), 0)
-	pick = clampi(int(d.get("pick", 0)), 0, Items.PICK_PRICE.size() - 1)
-	quest = clampi(int(d.get("quest", 0)), 0, Items.quests().size())
-	progress = maxi(int(d.get("progress", 0)), 0)
-	accepted = d.get("accepted", false) == true
-	if d.get("weapons") is Array:
-		for w in d.weapons:
-			if w is Dictionary and w.has_all(["model", "variant", "quality"]):
-				weapons.append({"model": clampi(int(w.model), 0, Items.MODELS.size() - 1), "variant": clampi(int(w.variant), 0, 15), "quality": clampi(int(w.quality), 0, 2)})
-	equipped = clampi(int(d.get("equipped", -1)), -1, weapons.size() - 1)
+			ores[k] = _num(d.ores.get(str(k)))
+	pick = _num(d.get("pick"), 0, 0, Items.PICK_PRICE.size() - 1)
+	quest = _num(d.get("quest"), 0, 0, Items.quests().size())
+	progress = _num(d.get("progress"))
+	accepted = d.get("accepted") is bool and d.accepted
+	for w in _list(d.get("weapons")):
+		var it := _item(w, "model", Items.MODELS.size() - 1)
+		if not it.is_empty():
+			weapons.append(it)
+	equipped = _num(d.get("equipped"), -1, -1, weapons.size() - 1)
+	for a in _list(d.get("armors")):
+		var it := _item(a, "slot", 2)
+		if not it.is_empty():
+			armors.append(it)
+	var on := _list(d.get("worn"))
+	for s in mini(on.size(), 3):
+		var i := _num(on[s], -1)
+		worn[s] = i if i >= 0 and i < armors.size() and armors[i].slot == s else -1
+	for r in _list(d.get("runes")):
+		var rune := _rune(r)
+		if not rune.is_empty():
+			runes.append(rune)
+	pick_rune = _rune(d.get("pick_rune"))
+	race = _num(d.get("race"), 0, 0, Items.RACES.size() - 1)
+	if d.get("ava") is Dictionary:
+		for k in ava:
+			ava[k] = _num(d.ava.get(k), ava[k], 0, Character.AVA[k].size() - 1)
 
 func _say(text: String) -> void:
 	toast.text = text
@@ -883,6 +962,7 @@ func _start_forge() -> void:
 	npc.position = ANVIL + Vector3(-1.9, 0, 0.2)
 	npc.rotation.y = PI / 2
 	npc.swing = -1.0
+	forge.luck = bonus("luck") / 200.0
 	forge.open(ores)
 
 func _end_forge() -> void:
@@ -898,7 +978,15 @@ func _impact() -> void:
 		return
 	var armed: bool = best.enemy and tool == "senjata" and equipped >= 0
 	var power: float = Items.weapon_damage(weapons[equipped]) if armed else Items.pick_power(pick)
-	best.hp -= power + (int(stats.str) if best.enemy else 0)
+	if best.enemy:
+		power = (power + int(stats.str)) * (1.0 + bonus("dmg") / 100.0)
+		if rng.randf() * 100.0 < bonus("crit"):
+			power *= 2.0
+		if rng.randf() * 100.0 < bonus("leech"):
+			hp = mini(hp + 1, hp_max())
+	else:
+		power *= 1.0 + bonus("mine") / 100.0
+	best.hp -= power
 	shake = 0.25
 	var n: Node3D = best.node
 	var color: Color = Color(1.0, 0.8, 0.4) if best.enemy else Items.ore_color(best.ore)
@@ -916,10 +1004,16 @@ func _impact() -> void:
 	best.dead = (60.0 if best.boss else 12.0) if best.enemy else 8.0
 	n.hide()
 	if best.enemy:
-		money += best.money
+		var coins := int(best.money * (1.0 + bonus("luck") / 100.0))
+		money += coins
 		_count("kill")
-		if not _gain_xp(100 if best.boss else 10 * (best.biome + 1)):
-			_say("%s kalah  +%d koin" % [best.name, best.money])
+		var note := "%s kalah  +%d koin" % [best.name, coins]
+		var found: bool = runes.size() < 60 and (best.boss or rng.randf() < 0.12 * (1.0 + bonus("luck") / 100.0))
+		if found:
+			runes.append(Items.roll_rune(best.biome, rng))
+			note += "  +%s!" % Items.RUNES[runes.back().id][0]
+		if not _gain_xp(100 if best.boss else 10 * (best.biome + 1)) or found:
+			_say(note)
 	else:
 		ores[best.ore] += 1
 		if not _gain_xp(8 + Items.ore_tier(best.ore) * 4):
@@ -1026,7 +1120,7 @@ func _process(delta: float) -> void:
 		t.bite -= delta
 		if to.length() < gap + 0.3 and t.bite <= 0 and not bag.visible and not forge.visible:
 			t.bite = 1.4
-			hp -= t.dmg
+			take_hit(t.dmg)
 			shake = 0.2
 			if hp <= 0:
 				hp = hp_max()

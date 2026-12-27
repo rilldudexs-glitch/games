@@ -62,6 +62,8 @@ static func forge(model: int, ores: Array, score: float, luck: float) -> Diction
 		sum += ore_tier(o)
 	var quality := 2 if score >= 0.75 else (1 if score >= 0.45 else 0)
 	var variant := clampi(roundi(sum / ores.size() * 1.35) + quality + int(luck * 2.0), 0, 15)
+	if model >= MODELS.size():
+		return {"slot": model - MODELS.size(), "variant": variant, "quality": quality}
 	return {"model": model, "variant": variant, "quality": quality}
 
 static func quests() -> Array:
@@ -76,3 +78,91 @@ static func quests() -> Array:
 	for i in q.size():
 		q[i]["reward"] = int(60 * pow(1.3, i))
 	return q
+
+# ---------- armor, trait ore, rune, ras ----------
+# Semua bonus dalam persen: dmg, crit, leech, hp, def, speed, luck, mine
+
+const ARMOR := ["Helm", "Zirah", "Sepatu"]
+const ARMOR_POWER := [0.8, 1.3, 0.7]
+const STAT_NAME := {"dmg": "Damage", "crit": "Kritikal", "leech": "Sedot HP", "hp": "HP", "def": "Pertahanan", "speed": "Kecepatan", "luck": "Hoki", "mine": "Daya tambang"}
+# ore kedua tiap biome punya trait: [nama, bonus di senjata, bonus di armor]
+const TRAITS := {
+	1: ["Konduktif", {"speed": 6}, {"speed": 6}], 3: ["Kokoh", {"dmg": 10}, {"hp": 12}],
+	5: ["Hoki", {"luck": 20}, {"luck": 20}], 7: ["Beku", {"crit": 12}, {"def": 15}],
+	9: ["Rezeki", {"luck": 30}, {"luck": 30}], 11: ["Tajam", {"crit": 18}, {"hp": 18}],
+	13: ["Ganas", {"dmg": 24}, {"def": 24}], 15: ["Arus", {"speed": 15}, {"speed": 15}],
+	17: ["Hampa", {"crit": 24}, {"hp": 30}], 19: ["Semesta", {"dmg": 36}, {"def": 36}],
+}
+# rune: [nama, tempat, stat, nilai dasar]
+const RUNES := [
+	["Rune Api", "senjata", "dmg", 8], ["Rune Taring", "senjata", "crit", 6], ["Rune Vampir", "senjata", "leech", 5],
+	["Rune Perisai", "armor", "def", 10], ["Rune Nyawa", "armor", "hp", 8], ["Rune Angin", "armor", "speed", 4],
+	["Rune Hantam", "pickaxe", "mine", 12], ["Rune Harta", "pickaxe", "luck", 10],
+]
+# ras: nama, peluang (dari 100), rarity, warna, bonus
+const RACES := [
+	["Manusia", 30, 0, {"luck": 3}], ["Elf", 22, 1, {"speed": 8, "luck": 6}], ["Kurcaci", 18, 1, {"mine": 18}],
+	["Golem", 13, 2, {"hp": 18, "def": 12}], ["Iblis", 9, 3, {"dmg": 15, "leech": 4}],
+	["Kitsune", 5, 4, {"speed": 12, "luck": 20, "crit": 10}], ["Malaikat", 3, 5, {"dmg": 15, "speed": 14, "luck": 15}],
+]
+const REROLL_PRICE := 500
+
+static func is_armor(it: Dictionary) -> bool:
+	return it.has("slot")
+
+static func item_name(it: Dictionary) -> String:
+	return "%s %s" % [ARMOR[it.slot], VARIANTS[it.variant]] if is_armor(it) else weapon_name(it)
+
+static func armor_def(a: Dictionary) -> int:
+	return int(round((1 + a.variant * 0.8) * ARMOR_POWER[a.slot])) + a.quality
+
+static func armor_hp(a: Dictionary) -> int:
+	return int(round((2 + a.variant * 1.6) * ARMOR_POWER[a.slot])) + a.quality
+
+# trait dari ore yang dipakai menempa; bonus sebanding porsi ore itu
+static func trait_bonus(it: Dictionary) -> Dictionary:
+	var out := {}
+	var used: Array = it.get("ores", [])
+	for o in used:
+		if TRAITS.has(o):
+			var part: Dictionary = TRAITS[o][2 if is_armor(it) else 1]
+			for k in part:
+				out[k] = out.get(k, 0.0) + float(part[k]) / used.size()
+	return out
+
+static func rune_slot(it: Dictionary) -> String:
+	return "armor" if is_armor(it) else "senjata"
+
+static func rune_bonus(r: Dictionary) -> Dictionary:
+	if r.is_empty():
+		return {}
+	var out := {RUNES[r.id][2]: RUNES[r.id][3] * (1.0 + 0.5 * r.level)}
+	if r.sub >= 0:
+		out[RUNES[r.sub][2]] = out.get(RUNES[r.sub][2], 0.0) + RUNES[r.sub][3] * 0.5
+	return out
+
+# level 0..2; 40% dapat bonus kedua dari jenis tempat yang sama
+static func roll_rune(tier: int, rng: RandomNumberGenerator) -> Dictionary:
+	var id := rng.randi() % RUNES.size()
+	var sub := -1
+	if rng.randf() < 0.4:
+		var others := range(RUNES.size()).filter(func(i: int) -> bool: return i != id and RUNES[i][1] == RUNES[id][1])
+		sub = others[rng.randi() % others.size()]
+	return {"id": id, "sub": sub, "level": clampi(rng.randi() % 2 + tier / 5, 0, 2)}
+
+static func roll_race(rng: RandomNumberGenerator) -> int:
+	var x := rng.randi_range(1, 100)
+	for i in RACES.size():
+		x -= RACES[i][1]
+		if x <= 0:
+			return i
+	return 0
+
+static func bonus_text(b: Dictionary) -> String:
+	var parts := []
+	for k in b:
+		parts.append("%s +%d%%" % [STAT_NAME[k], roundi(b[k])])
+	return ", ".join(parts)
+
+static func sell_price(it: Dictionary) -> int:
+	return int(20 * pow(1.35, it.variant)) * (1 + it.quality)

@@ -8,6 +8,7 @@ signal hammered
 const Items := preload("res://items.gd")
 const Tex := preload("res://tex.gd")
 const Weapons := preload("res://weapons.gd")
+const Character := preload("res://character.gd")
 const HITS := 6
 const IDEAL := 0.72  # posisi cincin yang pas saat memukul
 const FURNACE := Vector3(-5, 1.0, -11.6)
@@ -18,6 +19,7 @@ const BLADE := Vector3(2.2, 0.16, 0.32)
 
 var world: Node3D
 var inv: Dictionary
+var luck := 0.0  # bonus hoki, diisi main saat membuka
 var ores: Array = []
 var model := 0
 var weapon := {}
@@ -187,14 +189,15 @@ func _refresh() -> void:
 	list.columns = 1 if step == "hasil" else 2
 	match step:
 		"model":
-			title.text = "Pilih model senjata"
-			for i in Items.MODELS.size():
-				var b := _button(Items.MODELS[i])
+			title.text = "Mau nempa apa?"
+			list.columns = 3
+			for i in Items.MODELS.size() + Items.ARMOR.size():
+				var b := _button(_model_name(i))
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b.pressed.connect(pick_model.bind(i))
 				list.add_child(b)
 		"pilih":
-			title.text = "%s - pilih 3 ore  %d/3" % [Items.MODELS[model], ores.size()]
+			title.text = "%s - pilih 3 ore  %d/3" % [_model_name(model), ores.size()]
 			for o in inv:
 				var left: int = inv[o] - ores.count(o)
 				if inv[o] <= 0:
@@ -203,6 +206,8 @@ func _refresh() -> void:
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b.add_theme_color_override("font_color", Items.ore_color(o))
 				b.disabled = left <= 0
+				if Items.TRAITS.has(o):
+					b.text += "  [%s]" % Items.TRAITS[o][0]
 				b.pressed.connect(pick.bind(o))
 				list.add_child(b)
 		"lebur":
@@ -215,6 +220,9 @@ func _refresh() -> void:
 			title.text = "TEMPA  %d/%d" % [hits, HITS]
 		"celup":
 			title.text = "CELUP"
+
+func _model_name(i: int) -> String:
+	return Items.MODELS[i] if i < Items.MODELS.size() else Items.ARMOR[i - Items.MODELS.size()]
 
 func pick_model(m: int) -> void:
 	if step != "model":
@@ -316,19 +324,31 @@ func _total() -> float:
 func _result() -> void:
 	step = "hasil"
 	_refresh()
-	weapon = Items.forge(model, ores, _total(), randf())
+	weapon = Items.forge(model, ores, _total(), randf() + luck)
+	weapon["ores"] = ores.duplicate()
 	var r := Items.rarity(weapon.variant)
-	title.text = Items.weapon_name(weapon)
+	title.text = Items.item_name(weapon)
 	title.modulate = Items.COLOR[r]
-	verdict.text = "%s  -  %s  -  DMG %d" % [Items.RARITY[r], Items.QUALITY[weapon.quality], Items.weapon_damage(weapon)]
+	var armor := Items.is_armor(weapon)
+	var stat := "DEF %d  HP +%d" % [Items.armor_def(weapon), Items.armor_hp(weapon)] if armor else "DMG %d" % Items.weapon_damage(weapon)
+	verdict.text = "%s  -  %s  -  %s" % [Items.RARITY[r], Items.QUALITY[weapon.quality], stat]
+	var special := Items.bonus_text(Items.trait_bonus(weapon))
+	if special != "":
+		verdict.text += "\n" + special
 	verdict.modulate = Items.COLOR[r]
 	_view(TROUGH + Vector3(0, 2.6, 5.0), TROUGH + Vector3(0, 1.7, 0))
 	blade.hide()
 	shown = Node3D.new()
 	shown.position = TROUGH + Vector3(0, 1.0, 0)
 	stage.add_child(shown)
-	var made := Weapons.build(weapon.model, weapon.variant)
-	made.rotation.x = -PI / 2  # bilah menghadap ke atas
+	var made: Node3D
+	if armor:
+		made = Character.armor_piece(weapon.slot, weapon.variant)
+		made.scale = Vector3.ONE * 1.5
+		made.position.y = [-0.6, 0.1, 1.0][weapon.slot]
+	else:
+		made = Weapons.build(weapon.model, weapon.variant)
+		made.rotation.x = -PI / 2  # bilah menghadap ke atas
 	shown.add_child(made)
 	_sparks(TROUGH + Vector3(0, 1.8, 0), 20 + r * 16, Items.COLOR[r], 1.6)
 	var take := _button("Ambil")

@@ -45,7 +45,10 @@ func _check_weapons() -> void:
 			var shape := ""
 			for n in w.get_children():
 				if n is MeshInstance3D:
-					shape += "%s%s%.1f;" % [n.mesh.size.snapped(Vector3.ONE * 0.01), n.position.snapped(Vector3.ONE * 0.01), n.rotation.x]
+					if n.mesh is ArrayMesh:
+						shape += str(n.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]) + ";"
+					else:
+						shape += "%s%s%.1f;" % [n.mesh.size.snapped(Vector3.ONE * 0.01), n.position.snapped(Vector3.ONE * 0.01), n.rotation.x]
 			shapes[shape] = true
 			w.free()
 		_check(shapes.size() == 16, "%s: bentuk varian cuma %d" % [Items.MODELS[m], shapes.size()])
@@ -53,7 +56,7 @@ func _check_weapons() -> void:
 		Weapons.pickaxe(v).free()
 
 func _init() -> void:
-	DirAccess.remove_absolute(SAVE)
+	_wipe()
 	_check_maps()
 	_check_weapons()
 	var game := _new_game()
@@ -61,6 +64,7 @@ func _init() -> void:
 	for i in game.Character.OUTFITS.size():
 		game.wear(i)
 		game.player.animate(0.1, true)
+	game.bag.hide()
 
 	game.player.position = game.npc.position + Vector3(0, 0, 1.2)
 	game._process(0.05)
@@ -145,27 +149,83 @@ func _init() -> void:
 	var had: int = game.money
 	game.sell()
 	_check(game.money == had + 4 * Items.ore_price(0) and game.ores[0] == 0, "jual ore")
-	for tab in ["Ore", "Senjata", "Pickaxe", "Kostum", "Status", "Toko"]:
-		game.open_bag(tab)
+	await _check_gear(game)
+	game._save()
 	var saved: int = game.money
+	var kept := [game.armors.size(), game.worn.duplicate(), game.runes.size(), game.race, game.ava.hair]
 	game.queue_free()
 	await process_frame
 	var again := _new_game()
 	await process_frame
 	_check(again.quest == quests.size() and again.weapons.size() == 1 and again.money == saved and again.pick == 9, "save dimuat lagi")
+	_check([again.armors.size(), again.worn, again.runes.size(), again.race, again.ava.hair] == kept and again.weapons[0].rune.id == 0 and again.weapons[0].ores.size() == 3, "armor, rune, ras, ava tersimpan (%s | %s %s)" % [str(kept), str([again.armors.size(), again.worn, again.runes.size(), again.race, again.ava.hair]), str(again.weapons[0])])
 	again.queue_free()
 	FileAccess.open(SAVE, FileAccess.WRITE).store_string(JSON.stringify({"coins": 77, "level": 4, "stats": {"str": 2}, "quest": 3, "weapons": [{"name": "x"}]}))
 	var old := _new_game()
 	await process_frame
 	_check(old.money == 77 and old.player_level == 4 and old.stats.str == 2 and old.weapons.is_empty(), "save lama: uang dan level terbawa")
 	old.queue_free()
+	_wipe()
 	FileAccess.open(SAVE, FileAccess.WRITE).store_string("rusak{")
 	var broken := _new_game()
 	await process_frame
 	_check(broken.quest == 0, "save rusak tidak bikin macet")
-	DirAccess.remove_absolute(SAVE)
+	# file utama rusak -> pakai salinan .bak; file rusak disimpan
+	_wipe()
+	var first := _new_game()
+	await process_frame
+	first.money = 111
+	first._save()
+	first.money = 222
+	first._save()
+	first.queue_free()
+	FileAccess.open(SAVE, FileAccess.WRITE).store_string("{putus")
+	var back := _new_game()
+	await process_frame
+	_check(back.money == 111 and FileAccess.file_exists(SAVE + ".rusak"), "cadangan .bak dipakai (%d)" % back.money)
+	back.queue_free()
+	_wipe()
+	FileAccess.open(SAVE, FileAccess.WRITE).store_string('{"v":3,"level":[],"money":500,"quest":"x","worn":[9,9,9],"armors":[{"slot":[],"variant":{},"quality":null}],"runes":[{"id":99}],"ava":{"hair":50}}')
+	var odd := _new_game()
+	await process_frame
+	_check(odd.money == 500 and odd.player_level == 1 and odd.worn == [-1, -1, -1], "nilai salah tipe tidak bikin gagal muat (%d %d %s)" % [odd.money, odd.player_level, str(odd.worn)])
+	odd.queue_free()
+	_wipe()
 	print("TEST GAGAL" if failed else "TEST OK")
 	quit(1 if failed else 0)
+
+func _wipe() -> void:
+	for end in ["", ".bak", ".tmp", ".rusak"]:
+		DirAccess.remove_absolute(SAVE + end)
+
+func _check_gear(game: Node3D) -> void:
+	var before: int = game.hp_max()
+	game.ores[13] = 3
+	game._forged([13, 13, 13], Items.forge(9, [13, 13, 13], 1.0, 0.0))
+	_check(game.armors.size() == 1 and game.worn[1] == 0 and game.defense() > 0 and game.hp_max() > before, "zirah nambah pertahanan dan HP")
+	_check(game.bonus("def") >= 24, "trait obsidian aktif")
+	game.hp = game.hp_max()
+	for i in 10:
+		game.take_hit(2)
+	_check(game.hp > game.hp_max() - 20 and game.hp < game.hp_max(), "pertahanan mengurangi damage")
+	game.runes = [{"id": 0, "sub": -1, "level": 0}, {"id": 3, "sub": 4, "level": 2}]
+	game.attach_rune(1, "senjata", 0)
+	_check(game.runes.size() == 2, "rune armor ditolak di senjata")
+	game.attach_rune(0, "senjata", 0)
+	_check(game.runes.size() == 1 and game.bonus("dmg") >= 8, "rune terpasang")
+	game.money += Items.REROLL_PRICE
+	game.reroll_race()
+	game.set_ava("hair", 3)
+	for i in Items.RACES.size():
+		game.race = i
+		game.redress()
+	var n: int = game.weapons.size()
+	game.sell_item(false, game.equipped)
+	_check(game.weapons.size() == n, "senjata dipakai tidak bisa dijual")
+	for tab in ["Ore", "Senjata", "Armor", "Pickaxe", "Rune", "Ava", "Status", "Toko"]:
+		game.open_bag(tab)
+		await process_frame
+	game.bag.hide()
 
 func _smith(game: Node3D) -> void:
 	game.ores[0] += 3

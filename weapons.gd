@@ -1,5 +1,5 @@
 extends RefCounted
-# 8 model x 16 varian senjata + 16 pickaxe, dirakit dari kotak. Pegangan di titik 0, arah +Z.
+# 8 model x 16 varian senjata + 16 pickaxe, senjata = mesh halus, beliung = kotak. Pegangan di titik 0, arah +Z.
 # Lebar bilah ada di sumbu Y.
 
 const Items := preload("res://items.gd")
@@ -46,150 +46,283 @@ static func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, glow
 	parent.add_child(n)
 	return n
 
+# Semua senjata = mesh halus (bilah berfaset, gagang bulat), digabung per bahan supaya ringan.
+static var _cache := {}
+
+static func metal(color: Color, glow := false, rough := 0.3, metallic := 0.6) -> StandardMaterial3D:
+	var key := "m%s%s%s%s" % [color, glow, rough, metallic]
+	if not _mat.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.metallic = metallic
+		m.metallic_specular = 0.9
+		m.roughness = rough
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.rim_enabled = true
+		m.rim = 0.35
+		if glow:
+			m.emission_enabled = true
+			m.emission = color
+			m.emission_energy_multiplier = 0.9
+		_mat[key] = m
+	return _mat[key]
+
+static func _part(parts: Dictionary, mat: StandardMaterial3D) -> SurfaceTool:
+	if not parts.has(mat):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		parts[mat] = st
+	return parts[mat]
+
+# sambungkan penampang berurutan, tutup kedua ujungnya
+static func _loft(st: SurfaceTool, rings: Array) -> void:
+	for i in rings.size() - 1:
+		var a: Array = rings[i]
+		var b: Array = rings[i + 1]
+		for j in a.size():
+			var k := (j + 1) % a.size()
+			for p in [a[j], b[j], b[k], a[j], b[k], a[k]]:
+				st.add_vertex(p)
+	for ring in [rings[0], rings[-1]]:
+		for j in range(1, ring.size() - 1):
+			for p in [ring[0], ring[j], ring[j + 1]]:
+				st.add_vertex(p)
+
+# batang bulat mengikuti jalur; radii: float atau Vector2 (gepeng)
+static func tube(parts: Dictionary, mat: StandardMaterial3D, path: Array, radii: Array, sides := 8) -> void:
+	var rings := []
+	for i in path.size():
+		var dir: Vector3 = (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)]).normalized()
+		var u := dir.cross(Vector3.RIGHT if absf(dir.x) < 0.9 else Vector3.UP).normalized()
+		var w := dir.cross(u).normalized()
+		var r: Vector2 = radii[i] if radii[i] is Vector2 else Vector2(radii[i], radii[i])
+		var ring := []
+		for j in sides:
+			var ang := TAU * (j + 0.5) / sides
+			ring.append(path[i] + u * cos(ang) * r.x + w * sin(ang) * r.y)
+		rings.append(ring)
+	_loft(_part(parts, mat), rings)
+
+# bilah: jalur di bidang YZ, setengah lebar per titik, penampang belah ketupat beralur tengah
+static func steel(parts: Dictionary, mat: StandardMaterial3D, path: Array, half: Array, thick: float) -> void:
+	var rings := []
+	var base: float = maxf(half[0], 0.001)
+	for i in path.size():
+		var dir: Vector3 = (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)]).normalized()
+		var n := Vector3(0, dir.z, -dir.y)
+		var w: float = half[i]
+		var x := thick * 0.5 * clampf(w / base, 0.0, 1.0)
+		var p: Vector3 = path[i]
+		var ring := []
+		for q in [[1.0, 0.0], [0.42, 1.0], [0.0, 0.45], [-0.42, 1.0], [-1.0, 0.0], [-0.42, -1.0], [0.0, -0.45], [0.42, -1.0]]:
+			ring.append(p + n * w * q[0] + Vector3(x * q[1], 0, 0))
+		rings.append(ring)
+	_loft(_part(parts, mat), rings)
+
+static func commit(root: Node3D, parts: Dictionary) -> void:
+	for mat in parts:
+		var st: SurfaceTool = parts[mat]
+		st.generate_normals()
+		var mesh := st.commit()
+		mesh.surface_set_material(0, mat)
+		var n := MeshInstance3D.new()
+		n.mesh = mesh
+		root.add_child(n)
+
 static func build(model: int, v: int) -> Node3D:
-	var root := Node3D.new()
-	var blade: Color = PALETTE[v][0]
-	var grip: Color = PALETTE[v][1]
+	var key := model * 16 + v
 	var trim: Color = PALETTE[v][2]
-	var glow := v >= 8
-	match model:
-		0:
-			_hilt(root, v, 0.36, grip, trim)
-			_blade(root, v, 0.28, 0.6, 0.16, blade, trim)
-		1:
-			_hilt(root, v, 0.42, grip, trim)
-			_blade(root, v, 0.3, 1.05, 0.2, blade, trim)
-		2:
-			_hilt(root, v, 0.62, grip, trim)
-			_blade(root, v, 0.4, 1.55, 0.18, blade, trim)
-		3:
-			_hilt(root, v, 0.7, grip, trim)
-			_blade(root, v, 0.44, 1.6, 0.44, blade, trim)
-		4:
-			# katana: gagang lilit, bilah melengkung bertahap
-			_hilt(root, v, 0.6, grip, trim, true)
-			var len := 1.25 + v * 0.02
-			for i in 8:
-				var t := i / 7.0
-				var y := t * t * (0.18 + (v % 4) * 0.07)
-				var at := Vector3(0, y, 0.42 + t * len)
-				_box(root, Vector3(0.05, 0.13 - t * 0.05 + (v % 3) * 0.015, len / 7.0 + 0.05), at, blade, glow, -atan(t * 0.4))
-				if v >= 6:
-					_box(root, Vector3(0.065, 0.03, len / 7.0 + 0.04), at + Vector3(0, -0.04, 0), trim, true, -atan(t * 0.4))
-				if v >= 10 and i % 2 == 1:
-					_box(root, Vector3(0.05, 0.1, 0.08), at + Vector3(0, 0.1, 0), trim, true, -0.7)
-		5:
-			_scythe(root, v, blade, grip, trim)
-		6:
-			_hilt(root, v, 0.36, grip, trim)
-			_blade(root, v, 0.28, 0.85, 0.17, blade, trim)
-		7:
-			_hammer(root, v, blade, grip, trim)
+	if not _cache.has(key):
+		_cache[key] = _forge_mesh(model, v)
+	var root := Node3D.new()
+	commit_cached(root, _cache[key])
 	_extras(root, v, trim, 1.0 if model in [2, 3, 4] else 0.7)
 	return root
 
-static func _hilt(root: Node3D, v: int, length: float, grip: Color, trim: Color, plain_guard := false) -> void:
-	var z := length / 2 - 0.2
-	_box(root, Vector3(0.1, 0.1, length), Vector3(0, 0, z), grip)
-	for i in int(length / 0.14):
-		_box(root, Vector3(0.12, 0.12, 0.04), Vector3(0, 0, -0.14 + i * 0.14), trim.darkened(0.3))
-	_box(root, Vector3(0.14, 0.14, 0.12) * (1.0 + (v / 4) * 0.12), Vector3(0, 0, -0.24), trim, false, PI / 4 if v % 2 else 0.0)
-	var g := length - 0.18
-	if plain_guard:
-		_box(root, Vector3(0.14, 0.24 + (v / 4) * 0.05, 0.06), Vector3(0, 0, g), trim, false, PI / 4 if v % 4 >= 2 else 0.0)
-		return
-	var wide := 0.34 + (v / 4) * 0.12
-	match v % 5:
-		0:
-			_box(root, Vector3(0.14, wide, 0.09), Vector3(0, 0, g), trim)
-		1:  # ujung melengkung ke depan
-			_box(root, Vector3(0.14, wide * 0.7, 0.09), Vector3(0, 0, g), trim)
-			for s in [-1.0, 1.0]:
-				_box(root, Vector3(0.12, 0.09, 0.22), Vector3(0, s * wide * 0.4, g + 0.08), trim, false, -s * 0.4)
-		2:  # sayap
-			for s in [-1.0, 1.0]:
-				for k in 3:
-					_box(root, Vector3(0.11, 0.14, 0.09), Vector3(0, s * (0.09 + k * wide * 0.2), g - k * 0.07), trim, false, s * 0.5)
-		3:  # tanduk
-			_box(root, Vector3(0.18, 0.2, 0.14), Vector3(0, 0, g), trim.darkened(0.2))
-			for s in [-1.0, 1.0]:
-				_box(root, Vector3(0.09, wide * 0.7, 0.08), Vector3(0, s * wide * 0.4, g + 0.12), trim, false, s * 0.9)
-		4:  # cincin
-			for s in [-1.0, 1.0]:
-				_box(root, Vector3(0.12, 0.06, 0.28), Vector3(0, s * wide * 0.4, g + 0.02), trim)
-			_box(root, Vector3(0.12, wide * 0.86, 0.07), Vector3(0, 0, g - 0.1), trim)
-	if v >= 3:
-		_box(root, Vector3(0.19, 0.11, 0.11), Vector3(0, 0, g), PALETTE[v][2].lightened(0.3), true, PI / 4)
+static func commit_cached(root: Node3D, meshes: Array) -> void:
+	for mesh in meshes:
+		var n := MeshInstance3D.new()
+		n.mesh = mesh
+		root.add_child(n)
 
-# start = awal bilah, len = panjang, w = lebar dasar
-static func _blade(root: Node3D, v: int, start: float, length: float, w: float, color: Color, trim: Color) -> void:
-	var glow := v >= 8
+static func _forge_mesh(model: int, v: int) -> Array:
+	var parts := {}
+	var color: Color = PALETTE[v][0]
+	var grip: Color = PALETTE[v][1]
+	var trim: Color = PALETTE[v][2]
+	# kayu dan batu kusam, logam mengkilap
+	var edge := metal(color, false, 0.75 if v < 2 else 0.22, 0.05 if v < 2 else 0.6)
+	if v >= 8:
+		edge = metal(color.darkened(0.15), false, 0.2, 0.6)
+	var deco := metal(trim, false, 0.35, 0.7)
+	var light := metal(trim.lightened(0.15), v >= 6, 0.3, 0.5)
+	var wrap := metal(grip, false, 0.85, 0.0)
+	match model:
+		0:
+			_hilt(parts, v, 0.36, wrap, deco, light)
+			_sword(parts, v, 0.28, 0.6, 0.16, edge, deco, light)
+		1:
+			_hilt(parts, v, 0.42, wrap, deco, light)
+			_sword(parts, v, 0.3, 1.05, 0.2, edge, deco, light)
+		2:
+			_hilt(parts, v, 0.62, wrap, deco, light)
+			_sword(parts, v, 0.4, 1.55, 0.18, edge, deco, light)
+		3:
+			_hilt(parts, v, 0.7, wrap, deco, light)
+			_sword(parts, v, 0.44, 1.65, 0.32, edge, deco, light)
+		4:
+			_hilt(parts, v, 0.6, wrap, deco, light, true)
+			var length := 1.25 + v * 0.02
+			var path := []
+			var half := []
+			for i in 14:
+				var t := i / 13.0
+				path.append(Vector3(0, t * t * (0.18 + (v % 4) * 0.07), 0.42 + t * length))
+				half.append(0.0 if i == 13 else (0.065 + (v % 3) * 0.008 - t * 0.022) * (0.7 if i == 12 else 1.0))
+			steel(parts, edge, path, half, 0.045)
+			if v >= 6:  # garis tempa di mata bilah
+				tube(parts, light, path.slice(1, 12).map(func(p: Vector3) -> Vector3: return p + Vector3(0.022, -0.02, 0)), range(11).map(func(_i: int) -> float: return 0.008), 4)
+			if v >= 10:
+				for i in [3, 6, 9]:
+					var at: Vector3 = path[i] + Vector3(0, half[i] * 0.8, 0)
+					steel(parts, light, [at, at + Vector3(0, 0.09, -0.05), at + Vector3(0, 0.14, -0.14)], [0.045, 0.025, 0.0], 0.025)
+		5:
+			_scythe(parts, v, edge, wrap, deco, light)
+		6:
+			_hilt(parts, v, 0.36, wrap, deco, light)
+			_sword(parts, v, 0.28, 0.85, 0.17, edge, deco, light)
+		7:
+			_hammer(parts, v, edge, wrap, deco, light)
+	var out := []
+	for mat in parts:
+		var st: SurfaceTool = parts[mat]
+		st.generate_normals()
+		var mesh := st.commit()
+		mesh.surface_set_material(0, mat)
+		out.append(mesh)
+	return out
+
+# gagang berlilit, pommel, dan pelindung
+static func _hilt(parts: Dictionary, v: int, length: float, wrap: StandardMaterial3D, deco: StandardMaterial3D, light: StandardMaterial3D, plain_guard := false) -> void:
+	var g := length - 0.18
+	var path := []
+	var radii := []
+	var turns := int((g + 0.18) / 0.045)
+	for i in turns + 1:
+		path.append(Vector3(0, 0, -0.18 + (g + 0.18) * i / turns))
+		radii.append(0.052 if i % 2 == 0 else 0.062)
+	tube(parts, wrap, path, radii, 10)
+	var r := 0.075 * (1.0 + (v / 4) * 0.12)
+	tube(parts, deco, [Vector3(0, 0, -0.34), Vector3(0, 0, -0.30), Vector3(0, 0, -0.22), Vector3(0, 0, -0.17)], [0.0, r, r * (1.2 if v % 2 else 0.9), 0.055], 6 if v % 2 else 10)
+	if plain_guard:
+		var size := 0.12 + (v / 4) * 0.025
+		tube(parts, deco, [Vector3(0, 0, g - 0.025), Vector3(0, 0, g + 0.025)], [Vector2(size, size * 0.8), Vector2(size, size * 0.8)], 6 if v % 4 >= 2 else 14)
+		return
+	var half := 0.17 + (v / 4) * 0.06
+	tube(parts, deco, [Vector3(0, -0.07, g), Vector3(0, 0, g), Vector3(0, 0.07, g)], [Vector2(0.05, 0.065), Vector2(0.08, 0.1), Vector2(0.05, 0.065)], 8)
+	for s in [-1.0, 1.0]:
+		match v % 5:
+			0:
+				tube(parts, deco, [Vector3(0, 0, g), Vector3(0, s * half * 0.8, g), Vector3(0, s * half, g)], [0.045, 0.028, 0.045])
+			1:  # melengkung ke depan
+				tube(parts, deco, [Vector3(0, 0, g), Vector3(0, s * half * 0.55, g), Vector3(0, s * half * 0.9, g + 0.07), Vector3(0, s * half, g + 0.18)], [0.045, 0.038, 0.025, 0.0])
+			2:  # sayap
+				for k in 3:
+					var from := Vector3(0, s * 0.05, g - k * 0.035)
+					steel(parts, deco, [from, from + Vector3(0, s * half * 0.6, -0.03 - k * 0.03), from + Vector3(0, s * half * (1.15 - k * 0.22), 0.05 - k * 0.09)], [0.045, 0.035, 0.0], 0.035)
+			3:  # tanduk
+				tube(parts, deco, [Vector3(0, 0, g), Vector3(0, s * half * 0.75, g - 0.03), Vector3(0, s * half, g + 0.08), Vector3(0, s * half * 0.75, g + 0.24)], [0.055, 0.04, 0.026, 0.0])
+			4:  # cincin
+				tube(parts, deco, [Vector3(0, 0, g), Vector3(0, s * half, g), Vector3(0, s * half, g + 0.14), Vector3(0, s * 0.07, g + 0.17)], [0.035, 0.025, 0.022, 0.018])
+	if v >= 3:  # permata
+		tube(parts, light, [Vector3(-0.115, 0, g), Vector3(-0.07, 0, g), Vector3(0.07, 0, g), Vector3(0.115, 0, g)], [0.0, 0.05, 0.05, 0.0], 6)
+
+static func _sword(parts: Dictionary, v: int, start: float, length: float, w: float, edge: StandardMaterial3D, deco: StandardMaterial3D, light: StandardMaterial3D) -> void:
 	var stage := v / 4
-	var len := length * (0.9 + stage * 0.08)
-	var width := w * (0.9 + stage * 0.14)
-	var segments := 4
-	for i in segments:
-		var t := i / float(segments)
-		# tiap varian punya siluet: lurus, meruncing, pinggang ramping, atau melebar di ujung
+	var long := length * (0.9 + stage * 0.08)
+	var width := w * (0.9 + stage * 0.14) * 0.5
+	var path := []
+	var half := []
+	var steps := 12
+	for i in steps + 1:
+		var t := i / float(steps)
 		var shape: float = [1.0, 1.15 - t * 0.4, 0.75 + absf(t - 0.35) * 0.9, 0.75 + t * 0.7][(v + v / 4) % 4]
-		var z := start + len * (t + 0.5 / segments)
-		_box(root, Vector3(0.055, width * shape, len / segments + 0.01), Vector3(0, 0, z), color, glow)
-		if v >= 2:
-			_box(root, Vector3(0.07, width * shape * 0.22, len / segments), Vector3(0, 0, z), trim, v >= 6)
-		if v >= 6 and i < segments - 1:
-			for s in [-1.0, 1.0]:  # gerigi
-				_box(root, Vector3(0.05, 0.1 + stage * 0.025, 0.1), Vector3(0, s * width * shape * 0.5, z), color if v % 2 else trim, glow, PI / 4)
-	var end := start + len
+		if v >= 6 and i > 1 and i % 2 == 1:
+			shape *= 1.0 + 0.045 * stage  # gerigi
+		path.append(Vector3(0, 0, start + long * t))
+		half.append(width * shape)
+	var last: float = half[-1]
+	var end := start + long
 	match v % 4:
 		0:  # runcing
-			_box(root, Vector3(0.05, width * 0.7, width * 0.7), Vector3(0, 0, end), color, glow, PI / 4)
+			path.append(Vector3(0, 0, end + last * 1.8))
+			half.append(0.0)
 		1:  # miring
-			_box(root, Vector3(0.05, width * 0.6, 0.24), Vector3(0, width * 0.14, end + 0.08), color, glow, -0.5)
+			path.append_array([Vector3(0, last * 0.25, end + last), Vector3(0, last * 0.8, end + last * 2.0)])
+			half.append_array([last * 0.7, 0.0])
 		2:  # bercabang
 			for s in [-1.0, 1.0]:
-				_box(root, Vector3(0.05, width * 0.34, 0.3), Vector3(0, s * width * 0.34, end + 0.12), color, glow, -s * 0.2)
+				var from := Vector3(0, s * last * 0.55, end - 0.02)
+				steel(parts, edge, [from, from + Vector3(0, s * last * 0.15, 0.16), from + Vector3(0, s * last * 0.5, 0.34)], [last * 0.45, last * 0.32, 0.0], 0.05)
 		3:  # berkait
-			_box(root, Vector3(0.05, width * 0.8, 0.2), Vector3(0, 0, end + 0.08), color, glow)
-			_box(root, Vector3(0.05, width * 0.8, 0.14), Vector3(0, -width * 0.55, end - 0.02), color, glow, 0.6)
+			path.append(Vector3(0, 0, end + last * 1.6))
+			half.append(0.0)
+			var from := Vector3(0, -last * 0.7, end - 0.02)
+			steel(parts, edge, [from, from + Vector3(0, -last * 0.9, -0.02), from + Vector3(0, -last * 1.1, -0.16)], [last * 0.4, last * 0.28, 0.0], 0.04)
+	steel(parts, edge, path, half, 0.06 + stage * 0.006)
+	tube(parts, deco, [Vector3(0, 0, start - 0.05), Vector3(0, 0, start + 0.1)], [Vector2(width * 1.05, 0.05), Vector2(width * 0.6, 0.038)], 6)
+	if v >= 2:  # hiasan di alur tengah, dua sisi
+		for s in [-1.0, 1.0]:
+			var x: float = s * (0.019 + stage * 0.002)
+			tube(parts, light, [Vector3(x, 0, start + 0.05), Vector3(x, 0, start + long * 0.5), Vector3(x, 0, start + long * (0.6 + stage * 0.1))], [0.012, 0.01, 0.0], 4)
 
-static func _scythe(root: Node3D, v: int, blade: Color, grip: Color, trim: Color) -> void:
-	var glow := v >= 8
+static func _scythe(parts: Dictionary, v: int, edge: StandardMaterial3D, wrap: StandardMaterial3D, deco: StandardMaterial3D, light: StandardMaterial3D) -> void:
 	var stage := v / 4
-	_box(root, Vector3(0.1, 0.1, 1.9), Vector3(0, 0, 0.6), grip)
+	tube(parts, wrap, [Vector3(0, 0, -0.35), Vector3(0, 0, 0.2), Vector3(0, -0.03, 0.9), Vector3(0, 0, 1.55)], [0.055, 0.05, 0.05, 0.058])
 	for i in 3 + stage:
-		_box(root, Vector3(0.13, 0.13, 0.05), Vector3(0, 0, -0.1 + i * 0.25), trim)
-	_box(root, Vector3(0.18, 0.2, 0.2), Vector3(0, 0, 1.55), trim, false, PI / 4 if v % 2 else 0.0)
+		var z := -0.1 + i * 0.25
+		tube(parts, deco, [Vector3(0, 0, z - 0.025), Vector3(0, 0, z + 0.025)], [0.072, 0.072])
+	tube(parts, deco, [Vector3(0, 0, 1.42), Vector3(0, 0, 1.55), Vector3(0, 0, 1.7)], [0.07, 0.12, 0.0], 6 if v % 2 else 10)
 	var reach := 0.8 + stage * 0.18 + (v % 4) * 0.08
 	var bend: float = [0.55, 0.35, 0.8, 0.15][v % 4]
-	for i in 7:
-		var t := i / 6.0
-		var at := Vector3(0, -t * reach, 1.55 - t * t * bend)
-		_box(root, Vector3(0.05, reach / 6.0 + 0.05, 0.3 - t * 0.22 + stage * 0.03), at, blade, glow, t * bend * 1.2)
-		if v >= 6 and i % 2 == 0:
-			_box(root, Vector3(0.05, 0.1, 0.1), at + Vector3(0, 0, -0.17 + t * 0.08), trim, true, PI / 4)
+	var path := []
+	var half := []
+	for i in 11:
+		var t := i / 10.0
+		path.append(Vector3(0, -t * reach, 1.55 - t * t * bend))
+		var w := (0.17 + stage * 0.015) * (1.0 - t)
+		if v >= 6 and i % 2 == 1:
+			w *= 1.25
+		half.append(w)
+	steel(parts, edge, path, half, 0.05)
+	if v >= 6:
+		tube(parts, light, path.slice(0, 8).map(func(p: Vector3) -> Vector3: return p + Vector3(0.025, 0, 0)), range(8).map(func(_i: int) -> float: return 0.012), 4)
 	if v >= 12:  # bilah kedua
-		for i in 4:
-			var t := i / 3.0
-			_box(root, Vector3(0.05, 0.16, 0.18 - t * 0.1), Vector3(0, 0.1 + t * 0.4, 1.55 - t * t * 0.3), blade, true, -t * 0.6)
+		steel(parts, edge, [Vector3(0, 0.02, 1.55), Vector3(0, 0.25, 1.53), Vector3(0, 0.45, 1.4), Vector3(0, 0.58, 1.18)], [0.1, 0.085, 0.055, 0.0], 0.045)
 
-static func _hammer(root: Node3D, v: int, head: Color, grip: Color, trim: Color) -> void:
-	var glow := v >= 8
+static func _hammer(parts: Dictionary, v: int, edge: StandardMaterial3D, wrap: StandardMaterial3D, deco: StandardMaterial3D, light: StandardMaterial3D) -> void:
 	var stage := v / 4
-	_box(root, Vector3(0.11, 0.11, 1.5), Vector3(0, 0, 0.45), grip)
-	_box(root, Vector3(0.16, 0.16, 0.14), Vector3(0, 0, -0.32), trim)
+	tube(parts, wrap, [Vector3(0, 0, -0.3), Vector3(0, 0, 0.5), Vector3(0, 0, 1.2)], [0.065, 0.055, 0.065], 10)
+	tube(parts, deco, [Vector3(0, 0, -0.42), Vector3(0, 0, -0.34), Vector3(0, 0, -0.26)], [0.0, 0.1, 0.065])
 	var s := 1.0 + stage * 0.18
 	var size: Vector3 = [Vector3(0.32, 0.6, 0.34), Vector3(0.36, 0.72, 0.3), Vector3(0.44, 0.52, 0.44), Vector3(0.3, 0.64, 0.46)][v % 4] * s
-	_box(root, size, Vector3(0, 0, 1.3), head, glow)
+	var r := Vector2(size.z, size.x) * 0.55
+	var h := size.y * 0.5
+	var c := Vector3(0, 0, 1.3)
+	var up := Vector3.UP
+	tube(parts, edge, [c - up * h, c - up * h * 0.82, c - up * h * 0.3, c + up * h * 0.3, c + up * h * 0.82, c + up * h], [r * 0.75, r, r * 0.86, r * 0.86, r, r * 0.75], 8)
 	for y in [-1.0, 1.0]:
-		_box(root, Vector3(size.x * 1.14, 0.09, size.z * 1.14), Vector3(0, y * size.y * 0.5, 1.3), trim)
+		tube(parts, deco, [c + up * y * h * 0.62, c + up * y * h * 0.78], [r * 1.1, r * 1.1], 8)
 		if v >= 5:
-			_box(root, Vector3(0.14, 0.14, 0.14) * s, Vector3(0, y * (size.y * 0.5 + 0.12), 1.3), trim, v >= 10, PI / 4)
+			tube(parts, deco, [c + up * y * h, c + up * y * (h + 0.1), c + up * y * (h + 0.24 * s)], [0.09 * s, 0.05 * s, 0.0], 6)
 		if v >= 10:
 			for z in [-0.12, 0.12]:
-				_box(root, Vector3(0.07, 0.24, 0.07), Vector3(0, y * (size.y * 0.5 + 0.2), 1.3 + z), head, true)
-	_box(root, Vector3(size.x * 1.06, size.y * 0.3, size.z * 0.3), Vector3(0, 0, 1.3), trim, v >= 6)
+				var from: Vector3 = c + Vector3(0, y * h, z)
+				tube(parts, light, [from, from + Vector3(0, y * 0.2, z * 0.8)], [0.035, 0.0], 5)
+	tube(parts, light if v >= 6 else deco, [c - up * h * 0.14, c + up * h * 0.14], [r * 1.02, r * 1.02], 8)
 	if v % 3 == 1 or v >= 12:
-		_box(root, Vector3(0.1, 0.1, 0.34 + stage * 0.08), Vector3(0, 0, 1.3 + size.z * 0.5 + 0.14), trim, v >= 10)
+		tube(parts, deco, [c + Vector3(0, 0, r.x), c + Vector3(0, 0, r.x + 0.2 + stage * 0.08)], [0.09, 0.0], 6)
 
 # hiasan varian atas: pecahan melayang dan aura
 static func _extras(root: Node3D, v: int, trim: Color, scale: float) -> void:
