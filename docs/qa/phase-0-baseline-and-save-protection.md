@@ -1,6 +1,6 @@
 # Phase 0 — Baseline & Save Protection
 
-**Status:** Partially completed; runtime baseline and save backup remain BLOCKED.  
+**Status:** Partially completed; build is BLOCKED by a confirmed GDScript parse error. Runtime baseline and save backup remain BLOCKED.  
 **Branch:** `main`  
 **Baseline commit:** `a3c2a169bb5927d77ec3be5083f336c052d17ba7`  
 **Captured:** 2026-12-27  
@@ -46,7 +46,7 @@ A GitHub Actions run was found for the baseline commit:
 - Conclusion: not available at inspection time
 - Run URL: https://github.com/rilldudexs-glitch/games/actions/runs/52117459931
 
-This is not a PASS. The result must be checked after the run finishes. Even a successful export only confirms that the configured build workflow completed; it does not replace device QA.
+The run completed with FAILURE. The build job stopped during `Import project and configure Godot`; test and APK export steps were skipped. The detailed log reports `SCRIPT ERROR: Parse Error: Cannot infer the type of damage variable because the value doesn't have a set type.` at `res://main.gd:751`. The current source declares `var damage := (weapons[equipped].dmg if equipped >= 0 else 1) + _level_damage() if best.enemy else 1`. This is a confirmed build blocker under the workflow's Godot 4.7.2 runtime. A likely minimal correction is to provide an explicit integer type, but it has NOT been applied or verified. The next code change must be isolated to this parse issue, followed by a rerun of import/build. APK export did not occur.
 
 ## 4. Runtime environment — not yet verified
 
@@ -89,8 +89,8 @@ Before any destructive, malformed-save, or migration test:
 | Project configuration read | PASS | `project.godot` fetched from `main` |
 | Runtime QA plan reviewed | PASS | Existing `docs/qa/runtime-qa-test-plan.md` |
 | Build workflow discovered | PASS | Run 116 found for baseline commit |
-| Build workflow result | BLOCKED | Run was still in progress at inspection |
-| Godot parser check | NOT RUN | No Godot runtime invoked |
+| Build workflow result | FAIL | Run 116 completed with failure at project import |
+| Godot parser/import check | FAIL | CI Godot 4.7.2 reports parse error in `main.gd:751` |
 | Main scene startup | NOT RUN | No runtime environment |
 | Fresh-save test | NOT RUN | No runtime environment |
 | Existing-save resume test | NOT RUN | No device save access |
@@ -162,8 +162,9 @@ Until the unchecked items are completed, Phase 1 should not modify gameplay code
 ## 9. Phase 0 conclusion
 
 **Repository baseline: captured.**  
+**Build baseline: FAIL — confirmed parser error at `main.gd:751`.**  
 **Runtime baseline: not captured.**  
 **Save protection: not completed.**  
 **Phase 0 overall: BLOCKED / PARTIAL.**
 
-The next safe action is to inspect the final result of workflow run 116, obtain the exact APK artifact, then perform device-side smoke tests and save backup/restore. Only after those gates pass should Forge transaction implementation begin.
+The next safe action is to correct only the explicit typing error at `main.gd:751`, rerun import/build, and confirm an APK artifact is produced. Then perform device-side smoke tests and save backup/restore. Do not start Forge refactoring until the build gate is green.
