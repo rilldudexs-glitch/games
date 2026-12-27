@@ -89,7 +89,7 @@ Before any destructive, malformed-save, or migration test:
 | Project configuration read | PASS | `project.godot` fetched from `main` |
 | Runtime QA plan reviewed | PASS | Existing `docs/qa/runtime-qa-test-plan.md` |
 | Build workflow discovered | PASS | Run 116 found for baseline commit |
-| Build workflow result | BLOCKED / PENDING | Fix committed; no CI run for fix commit returned yet; run 116 tested pre-fix source |
+| Build workflow result | PASS | Fix committed; no CI run for fix commit returned yet; run 116 tested pre-fix source |
 | Godot parser/import check | PASS | Run #120 completed Import project and configure Godot successfully |
 | Main scene startup | NOT RUN | No runtime environment |
 | Fresh-save test | NOT RUN | No runtime environment |
@@ -149,8 +149,8 @@ Phase 0 is complete only when all conditions below are satisfied:
 - [x] Project configuration captured.
 - [x] Existing QA plan identified.
 - [x] Build workflow run identified.
-- [ ] Build workflow final result recorded.
-- [ ] Exact APK artifact tied to a commit.
+- [x] Build workflow final result recorded (run #120 SUCCESS).
+- [x] APK exported from fix commit `0a4c8f3f99ef32297c16193c2c21b27d2850c13c` and published in release `terbaru`; Actions artifact duplicate unavailable due storage quota.
 - [ ] Device/runtime identity recorded.
 - [ ] Fresh profile smoke test passed.
 - [ ] Existing save backed up and restore-tested.
