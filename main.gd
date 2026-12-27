@@ -497,12 +497,29 @@ func wear(i: int) -> void:
 	_say("%s (%s) dipakai." % [Character.OUTFITS[i].name, Character.OUTFITS[i].rarity])
 
 func _forged(ores: Array, score: float) -> void:
-	for o in ores:
-		inv[o] -= 1
+	# Validasi seluruh payload sebelum menyentuh inventory atau senjata.
+	if ores.size() != 3 or not is_finite(score) or score < 0.0 or score > 1.0:
+		_say("Tempaan ditolak: data bahan atau kualitas tidak valid.")
+		return
+	var counts: Dictionary = {}
+	for ore in ores:
+		if not ore is String or not Items.ORES.has(ore):
+			_say("Tempaan ditolak: jenis bahan tidak valid.")
+			return
+		counts[ore] = int(counts.get(ore, 0)) + 1
+	for ore in counts:
+		var available: Variant = inv.get(ore, null)
+		if not available is int or available < counts[ore]:
+			_say("Tempaan ditolak: stok bahan tidak mencukupi.")
+			return
+
+	# Hitung hasil sebelum transaksi mulai mengubah state.
 	var w: Dictionary = Items.forge(ores, score)
+	for ore in ores:
+		inv[ore] -= 1
 	weapons.append(w)
-	_gain_xp(20 + int(score * 20.0), "menempa senjata")
-	if equipped < 0 or w.dmg >= weapons[equipped].dmg:
+	_gain_xp(20 + int(score * 20.0), "menempa senjata", false)
+	if equipped < 0 or equipped >= weapons.size() - 1 or w.dmg >= weapons[equipped].dmg:
 		equipped = weapons.size() - 1
 	tool = "pedang"
 	player.swing = -1.0
@@ -542,7 +559,7 @@ func allocate_stat(kind: String) -> void:
 	if bag.visible:
 		open_bag("Status")
 
-func _gain_xp(amount: int, reason: String) -> void:
+func _gain_xp(amount: int, reason: String, persist := true) -> void:
 	if amount <= 0:
 		return
 	player_xp += amount
@@ -557,7 +574,8 @@ func _gain_xp(amount: int, reason: String) -> void:
 		_say("LEVEL UP! Lv.%d  +%d poin status" % [player_level, gained * 3])
 	else:
 		_say("+%d EXP · %s" % [amount, reason])
-	_save()
+	if persist:
+		_save()
 
 # File bisa rusak atau dari versi lama: nilai yang tidak cocok diabaikan.
 func _load() -> void:
