@@ -279,7 +279,7 @@ A phase is not complete because the code compiles alone. Its relevant regression
 
 ## 7. Work priority and sequencing rationale
 
-1. **Restore a green parser/build baseline first:** the confirmed P0 error blocks the APK pipeline. The smallest typed declaration correction is committed; verify import/export for that commit and record the new baseline.
+1. **Restore a green parser/build baseline first — DONE:** the smallest typed declaration correction passed Godot import, workflow test step, APK export/signing/verification, and release publication in run #120. The Actions artifact duplicate was not stored because storage quota was exhausted; the release was published.
 2. **Forge transaction before architecture extraction:** small boundary, clear expected behavior, and concrete failure cases.
 3. **Save integrity before broad refactor:** all systems depend on persistence; refactor can otherwise make data loss harder to diagnose.
 4. **Balance measurement before formula changes:** theoretical risk is real, but playtime and build impact remain unknown.
@@ -313,7 +313,7 @@ The following are not justified by current evidence and should remain out of sco
 | D-07 | Quest semantics | Preserve current rules during refactor | Separate design decision if consistency should change |
 | D-08 | World/performance | Profile first | Repeatable CPU/RAM/frame-time evidence |
 | D-09 | Runtime test status | Existing suite remains NOT RUN unless results are recorded | Actual Godot build/device test evidence |
-| D-10 | Build blocker | Fix only `main.gd:751` typing, preserve behavior, and rerun CI | Green import and APK export; then Phase 0 device QA |
+| D-10 | Build blocker | Resolved by behavior-preserving typing fix at `main.gd:751` | Run #120 passed import/test/export and published release `terbaru`; device QA remains required |
 
 ## 10. Current completion status
 
@@ -325,8 +325,8 @@ The following are not justified by current evidence and should remain out of sco
 | Architecture/code-quality audit | Documented |
 | Dependency/data-flow audit | Documented |
 | Consolidated risk register | This document |
-| Phase 0 baseline capture | Documented; CI failure found, runtime/save backup blocked |
+| Phase 0 baseline capture | CI build/import/export passed; device runtime and save backup/restore remain blocked |
 | Refactor implementation | Not started |
 | Runtime validation | Not performed |
 
-**Final recommendation:** begin implementation with Phase 0, then Phase 1. Do not jump directly to extracting managers or changing combat numbers. The next code change must first fix the confirmed parser blocker at `main.gd:751` with a minimal behavior-preserving edit and a successful CI rerun. Only then proceed to Forge API/transaction integrity with regression tests.
+**Final recommendation:** begin implementation with Phase 0, then Phase 1. Do not jump directly to extracting managers or changing combat numbers. The parser/build blocker is resolved and APK release `terbaru` is published. Do not begin Forge refactoring yet: first install and test this build on the target device, record runtime baseline, and verify save backup/restore. Then proceed to Forge API/transaction integrity with regression tests.
