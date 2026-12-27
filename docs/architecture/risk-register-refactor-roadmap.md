@@ -40,7 +40,7 @@ Severity:
 
 | ID | Priority | Risk / finding | Evidence | Status | Proposed response |
 |---|---|---|---|---|---|
-| R-00 | P0 | Current main branch does not pass Godot script import; `main.gd:751` cannot infer type of `damage` | GitHub Actions run 116 failed at import under Godot 4.7.2; APK export skipped | Build failure reproduced in CI log; explicit integer declaration committed in `0a4c8f3f99ef32297c16193c2c21b27d2850c13c`; CI verification pending | Obtain a successful import and APK export for the fix commit before Phase 1 |
+| R-00 | RESOLVED | Parser error at `main.gd:751` | Run #120 for fix commit `0a4c8f3` passed Godot import, workflow test step, APK export/signing/verification, and release publication | Resolved in CI; Actions artifact duplicate upload blocked by storage quota, but release `terbaru` was published | No further parser fix; complete device runtime and save backup/restore before Phase 1 |
 | R-01 | P1 | Forge transaction accepts weakly validated data at the commit boundary | `Items.forge()` assumes three valid ore keys; main consumes ore before defensively validating the whole payload | Code path confirmed; failure untested | Validate payload and stock, calculate result once, then commit all changes |
 | R-02 | P1 | Save writes directly over the main file and gives no actionable failure feedback | `_save()` opens WRITE and writes JSON; no atomic replacement/backup/result path in reviewed function | Code path confirmed; corruption untested | SaveService, temporary write, verification, backup, explicit error handling |
 | R-03 | P1 | Progression save fields are not cross-validated | Load clamps individual fields but does not reconcile XP/level/stat points/stats/weapon damage | Confirmed | Define invariants and versioned normalization before accepting loaded data |
@@ -329,4 +329,4 @@ The following are not justified by current evidence and should remain out of sco
 | Refactor implementation | Not started |
 | Runtime validation | Not performed |
 
-**Final recommendation:** begin implementation with Phase 0, then Phase 1. Do not jump directly to extracting managers or changing combat numbers. The parser/build blocker is resolved and APK release `terbaru` is published. Do not begin Forge refactoring yet: first install and test this build on the target device, record runtime baseline, and verify save backup/restore. Then proceed to Forge API/transaction integrity with regression tests.
+**Final recommendation:** complete remaining device-side Phase 0 checks before Phase 1. Do not jump directly to extracting managers or changing combat numbers. The parser/build blocker is resolved and APK release `terbaru` is published. Do not begin Forge refactoring yet: first install and test this build on the target device, record runtime baseline, and verify save backup/restore. Then proceed to Forge API/transaction integrity with regression tests.
