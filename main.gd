@@ -109,6 +109,7 @@ func _ready() -> void:
 	camera.far = 160.0
 	add_child(camera)
 	_load()
+	hp = _max_hp()
 	player.dress(Character.OUTFITS[outfit])
 	_hud()
 	_say("Temui Master Brom di bengkel.")
@@ -293,7 +294,7 @@ func _hud() -> void:
 	quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	quest_panel.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.08, 0.72), 14, Color(0.9, 0.62, 0.2), 14))
 	hud.add_child(quest_panel)
-	quest_panel.position = Vector2(24, 92)
+	quest_panel.position = Vector2(24, 122)
 	quest_panel.custom_minimum_size.x = 368
 	var rows := VBoxContainer.new()
 	quest_panel.add_child(rows)
@@ -480,6 +481,7 @@ func _forged(ores: Array, score: float) -> void:
 		inv[o] -= 1
 	var w: Dictionary = Items.forge(ores, score)
 	weapons.append(w)
+	_gain_xp(20 + int(score * 20.0), "menempa senjata")
 	if equipped < 0 or w.dmg >= weapons[equipped].dmg:
 		equipped = weapons.size() - 1
 	tool = "pedang"
