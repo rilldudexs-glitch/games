@@ -1,8 +1,9 @@
 extends Node3D
-# World Forge v0.7: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.8: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
+const Rock := preload("res://rock.gd")
 const Items := preload("res://items.gd")
 const Forge := preload("res://forge.gd")
 const Tex := preload("res://tex.gd")
@@ -211,6 +212,7 @@ func _environment() -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 45.0
 	env.fog_depth_end = 140.0
+	_ambience()
 	node.environment = env
 	add_child(node)
 	var sun := DirectionalLight3D.new()
@@ -219,8 +221,53 @@ func _environment() -> void:
 	add_child(sun)
 	_sky(0.0)
 
+var sky: Sky
+var snow: CPUParticles3D
+
+# langit bergradasi, salju turun, dan asap tungku di lobby
+func _ambience() -> void:
+	var paint := ProceduralSkyMaterial.new()
+	paint.sky_top_color = Color(0.3, 0.48, 0.82)
+	paint.sky_horizon_color = Color(0.82, 0.88, 0.96)
+	paint.ground_horizon_color = Color(0.82, 0.88, 0.96)
+	paint.ground_bottom_color = Color(0.6, 0.66, 0.76)
+	sky = Sky.new()
+	sky.sky_material = paint
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env.sky = sky
+	snow = _particles(Vector3(0.07, 0.07, 0.07), Color.WHITE, 260, 6.0, Vector3(18, 0.2, 18))
+	snow.direction = Vector3(0.2, -1, 0.1)
+	snow.initial_velocity_min = 1.2
+	snow.initial_velocity_max = 2.0
+	var smoke := _particles(Vector3(1.0, 1.0, 1.0), Color(0.55, 0.53, 0.55), 24, 4.0, Vector3(0.3, 0.1, 0.3))
+	smoke.direction = Vector3(0.3, 1, 0)
+	smoke.initial_velocity_min = 1.0
+	smoke.initial_velocity_max = 2.0
+	smoke.position = Vector3(-5, 17, -16.6)
+
+func _particles(size: Vector3, color: Color, amount: int, life: float, area: Vector3) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = Tex.material("glow", color)
+	p.mesh = mesh
+	p.amount = amount
+	p.lifetime = life
+	p.preprocess = life
+	p.gravity = Vector3.ZERO
+	p.spread = 12.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = area
+	add_child(p)
+	return p
+
 # 0 = di lobby, 1 = di dalam gua
 func _sky(mix: float) -> void:
+	env.background_mode = Environment.BG_SKY if mix < 0.5 else Environment.BG_COLOR
+	if snow:
+		snow.visible = mix < 0.5
+		if player:
+			snow.position = player.position + Vector3(0, 9, 0)
 	var cave: Color = Items.BIOMES[World.biome_at(player.position.x) if player else 0][2]
 	env.background_color = Color(0.68, 0.8, 0.94).lerp(cave, mix)
 	env.fog_light_color = env.background_color
@@ -288,17 +335,17 @@ func _load_biome(b: int) -> void:
 	r.seed = 300 + b
 	var free: Array = World.cells(b).keys().filter(func(c: Vector2i) -> bool: return c.x >= 3 and (c.y < -1 or c.y > 0))
 	var used: Array[Vector2i] = []
-	for i in 14:
+	for i in 92:
 		var c: Vector2i = free[r.randi() % free.size()]
 		while used.any(func(u: Vector2i) -> bool: return (u - c).length() < 2.0):
 			c = free[r.randi() % free.size()]
 		used.append(c)
-		if i < 10:
-			_spawn_ore(node, b, 0 if i < 6 else (1 if i < 9 else 2), World.cell_center(b, c))
+		if i < 70:  # 42 batu biasa, 21 urat, 7 kristal
+			_spawn_ore(node, b, 0 if i < 42 else (1 if i < 63 else 2), World.cell_center(b, c))
 		else:
 			_spawn_enemy(node, b, World.cell_center(b, c), false)
 	if b == 9:
-		_spawn_enemy(node, b, World.cell_center(b, Vector2i(20, -1)), true)
+		_spawn_enemy(node, b, World.cell_center(b, free.reduce(func(m: Vector2i, c: Vector2i) -> Vector2i: return c if c.x > m.x else m)), true)
 
 func _unload_biome(b: int) -> void:
 	targets = targets.filter(func(t: Dictionary) -> bool: return t.biome != b)
@@ -320,15 +367,15 @@ func _spawn_ore(parent: Node3D, b: int, rock: int, pos: Vector3) -> void:
 	var n := Node3D.new()
 	var key := Items.ore_key(b, 0 if rock == 0 else 1)
 	var c := Items.ore_color(key)
+	var body := MeshInstance3D.new()
+	body.mesh = Rock.mesh(Items.BIOMES[b][1].lightened(0.1), c, rock)
+	body.rotation.y = fposmod(pos.x * 1.7 + pos.z, TAU)
+	n.add_child(body)
 	if rock == 2:
 		n.scale = Vector3.ONE * 1.25
-	var stone: Color = Items.BIOMES[b][1].lightened(0.1)
-	# gugusan batu miring dengan kristal ore
-	for r in [[1.3, 1.1, 1.2, 0, 0.5, 0, 0.3], [0.9, 0.8, 0.9, -0.65, 0.35, 0.25, 1.0], [0.8, 0.65, 0.8, 0.7, 0.3, 0.2, -0.5], [0.75, 0.6, 0.75, 0.15, 1.2, -0.1, 0.8]]:
-		Tex.box(n, "rock", Vector3(r[0], r[1], r[2]), Vector3(r[3], r[4], r[5]), stone.lightened(r[6] * 0.08), Vector3(r[6] * 0.15, r[6], -r[6] * 0.12))
-	for q in [[-0.45, 0.85, 0.6], [0.35, 0.55, 0.66], [0.15, 1.55, 0.05], [-0.95, 0.55, 0.3], [0.85, 0.65, 0.25], [-0.2, 1.3, -0.55], [0.55, 1.05, -0.4]]:
-		Tex.box(n, "glow", Vector3(0.22, 0.42, 0.22), Vector3(q[0], q[1], q[2]), c, Vector3(q[2], q[0], -q[0] * 0.6))
 	_add_target(parent, n, b, pos, {"ore": key, "rock": rock, "enemy": false, "hp": roundf((3.0 + 2.0 * b) * Items.ROCKS[rock][3])})
+	var t: Dictionary = targets.back()
+	t.bar = Rock.bar(n, rock, c)
 
 func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool) -> void:
 	var n := Node3D.new()
@@ -874,21 +921,36 @@ func _look(id: int, pos: Vector2) -> void:
 func in_cave() -> bool:
 	return player.position.x > World.CAVE_X
 
+# jarak kamera yang bebas halangan ke arah back, maksimal zoom
+func _clear(head: Vector3, back: Vector3) -> float:
+	var d := 0.5
+	while d <= zoom:
+		var p := head + back * d
+		if in_cave():
+			# jarak 1.3 m dari dinding supaya bongkahan yang menjorok tidak menutupi layar
+			if p.y < 9.0 and [Vector3(1.3, 0, 0), Vector3(-1.3, 0, 0), Vector3(0, 0, 1.3), Vector3(0, 0, -1.3)].any(func(o: Vector3) -> bool: return World.wall_at(p + o)):
+				return d - 0.5
+		elif p.y < 12.0 and (p.x < -28.0 or absf(p.z) > 28.0):
+			return d - 0.5
+		d += 0.5
+	return zoom
+
 func _camera() -> void:
 	var head := player.position + Vector3(0, 2, 0)
-	var back := Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3(0, 0, 1)
-	var far := zoom
-	if in_cave():
-		# tarik kamera maju sebelum menembus dinding gua
-		var d := 0.5
-		while d <= zoom:
-			var p := head + back * d
-			if p.y < 7.0 and not World.walkable(p):
-				far = d - 0.5
-				break
-			d += 0.5
-	camera.position = head + back * maxf(far, 1.0)
-	camera.rotation = Vector3(pitch, yaw, 0)
+	var best_pitch := pitch
+	var far := -1.0
+	# kalau terhalang dekat, lihat lebih dari atas daripada menempel ke kepala
+	for tilt in [pitch, pitch - 0.3, pitch - 0.6, -1.45]:
+		var angle := maxf(tilt, -1.45)
+		var room := _clear(head, Basis.from_euler(Vector3(angle, yaw, 0)) * Vector3(0, 0, 1))
+		if room > far:
+			far = room
+			best_pitch = angle
+		if room >= minf(zoom, 7.0):
+			break
+	var back := Basis.from_euler(Vector3(best_pitch, yaw, 0)) * Vector3(0, 0, 1)
+	camera.position = head + back * maxf(far, 4.0)
+	camera.rotation = Vector3(best_pitch, yaw, 0)
 
 # selama menempa, kamera meluncur ke sudut yang diminta forge
 func _cinematic(delta: float) -> void:
@@ -993,6 +1055,7 @@ func _impact() -> void:
 		power *= 1.0 + bonus("mine") / 100.0
 	best.hp -= power
 	shake = 0.25
+	Rock.float_text(self, best.node.position + Vector3(randf_range(-0.5, 0.5), 1.8, 0), "-%d" % maxi(roundi(power), 1), Color(1.0, 0.95, 0.6))
 	var n: Node3D = best.node
 	var color: Color = Color(1.0, 0.8, 0.4) if best.enemy else Items.ore_color(best.ore)
 	_debris(n.position.lerp(player.position, 0.35) + Vector3(0, 0.8, 0), color)
@@ -1000,6 +1063,9 @@ func _impact() -> void:
 	create_tween().tween_property(n, "scale", best.size, 0.25).set_trans(Tween.TRANS_BACK)
 	if best.enemy:
 		_enemy_tag(best)
+	else:
+		Rock.set_bar(best.bar, best.rock, maxf(best.hp, 0.0), best.max)
+		Rock.crack(n, 0 if best.hp <= 0 else int((1.0 - best.hp / best.max) * 3.0))
 	if best.hp > 0:
 		if best.enemy:
 			last_enemy = best
@@ -1022,6 +1088,9 @@ func _impact() -> void:
 	else:
 		var drop := Items.roll_drop(best.biome, best.rock, bonus("luck"), rng)
 		ores[drop[0]] += drop[1]
+		var at: Vector3 = best.node.position
+		Rock.pop(self, at, Items.ore_color(drop[0]), drop[1], player)
+		Rock.float_text(self, at + Vector3(0, 2.6, 0), "+%d %s" % [drop[1], Items.ore_name(drop[0])], Items.ore_color(drop[0]), 64)
 		var rare: bool = Items.ore_tier(drop[0]) > best.biome
 		if not _gain_xp(8 + Items.ore_tier(best.ore) * 4) or rare:
 			_say("%s+%d %s" % ["ORE LANGKA! " if rare else "", drop[1], Items.ore_name(drop[0])])
@@ -1113,6 +1182,9 @@ func _process(delta: float) -> void:
 				t.hp = t.max
 				n.position = t.home
 				n.show()
+				if not t.enemy:
+					Rock.set_bar(t.bar, t.rock, t.hp, t.max)
+					Rock.crack(n, 0)
 			continue
 		if not t.enemy:
 			continue
@@ -1153,12 +1225,16 @@ func _stream(delta: float) -> void:
 	var x := player.position.x
 	for b in Items.BIOMES.size():
 		var x0 := World.biome_x(b)
-		var want := x > x0 - 30.0 and x < x0 + 130.0
+		var want := x > x0 - 40.0 and x < x0 + World.SPAN + 40.0
 		if want and not biomes.has(b):
 			_load_biome(b)
 		elif not want and biomes.has(b):
 			_unload_biome(b)
 	lobby.visible = x < 90.0
+	for node in biomes.values():
+		for chunk in node.get_meta("chunks"):
+			var to: Vector3 = chunk[1] - player.position
+			chunk[0].visible = Vector2(to.x, to.z).length() < 70.0
 	for t in targets:
 		if t.dead <= 0:
 			t.node.visible = player.position.distance_to(t.node.position) < 45.0

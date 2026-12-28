@@ -32,7 +32,7 @@ func _check_maps() -> void:
 					queue.append(c + d)
 		_check(seen.size() == open.size(), "biome %d ada ruang terputus" % b)
 		if b < 9:
-			_check(seen.has(Vector2i(24, 0)), "biome %d tidak tembus ke berikutnya" % b)
+			_check(seen.has(Vector2i(World.COLS - 1, 0)), "biome %d tidak tembus ke berikutnya" % b)
 	for x in range(0, 45):
 		_check(World.walkable(Vector3(x, 0, 0)), "lobby ke gua putus di x=%d" % x)
 
