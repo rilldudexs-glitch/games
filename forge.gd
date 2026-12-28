@@ -252,14 +252,7 @@ func _refresh() -> void:
 			title.text = "TEMPA  %d/%d" % [hits, HITS]
 		"celup":
 			title.text = "CELUP"
-	# ukuran gulungan: pas isinya, paling tinggi 440
-	for c in list.get_children():
-		if c is Button:
-			c.mouse_filter = Control.MOUSE_FILTER_PASS
-	var need := list.get_combined_minimum_size()
-	scroll.custom_minimum_size = Vector2(need.x + (16 if need.y > 440 else 0), minf(need.y, 440.0))
-	scroll.set_deferred("scroll_vertical", keep if step == "pilih" else 0)
-	picker.reset_size()
+	_fit(keep if step == "pilih" else 0)
 
 func _ore_label(o: int, used: int) -> Label:
 	var l := Label.new()
@@ -427,6 +420,7 @@ func _result() -> void:
 	take.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	take.pressed.connect(finish)
 	list.add_child(take)
+	_fit(0)  # tombol ditambah setelah _refresh, ukur ulang supaya tidak terpotong
 	picker.get_parent().offset_top = 420
 
 func finish() -> void:
@@ -513,3 +507,13 @@ func _draw_overlay() -> void:
 			bar.draw_arc(p, 46, 0, TAU, 40, Color.WHITE, 6, true)
 			# cincin luar menyentuh lingkaran dalam tepat saat value = IDEAL
 			bar.draw_arc(p, maxf(46 + (IDEAL - value) * 170, 4), 0, TAU, 48, Color(1.0, 0.4, 0.1), 9, true)
+
+func _fit(at: int) -> void:
+	# ukuran gulungan: pas isinya, paling tinggi 440
+	for c in list.get_children():
+		if c is Button:
+			c.mouse_filter = Control.MOUSE_FILTER_PASS
+	var need := list.get_combined_minimum_size()
+	scroll.custom_minimum_size = Vector2(need.x + (16 if need.y > 440 else 0), minf(need.y, 440.0))
+	scroll.set_deferred("scroll_vertical", at)
+	picker.reset_size()

@@ -313,6 +313,7 @@ func _smith(game: Node3D) -> void:
 	for n in 30:
 		f._process(0.1)
 	_check(f.step == "hasil", "sampai layar hasil")
+	_check(f.scroll.custom_minimum_size.y >= f.list.get_child(0).custom_minimum_size.y, "tombol Ambil tidak terpotong")
 	f.finish()
 	f.finish()  # tekan dua kali tidak boleh menggandakan
 	game._process(0.05)
