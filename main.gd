@@ -101,7 +101,7 @@ var fingers := {}  # jari kamera: index -> {pos, moved}
 
 func _ready() -> void:
 	# 3D dirender lebih kecil supaya ringan di HP; HUD tetap tajam
-	get_viewport().scaling_3d_scale = 0.7
+	get_viewport().scaling_3d_scale = 0.9
 	for k in Items.ORE_COUNT:
 		ores[k] = 0
 	_environment()

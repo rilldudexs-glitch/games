@@ -8,6 +8,7 @@ const UI := preload("res://ui.gd")
 const CYAN := Color(0.25, 0.9, 1.0)
 const GOLD := Color(1.0, 0.82, 0.35)
 const RED := Color(1.0, 0.5, 0.5)
+const Ores := preload("res://ores.gd")
 const COLUMNS := 3
 
 var main: Node3D
@@ -196,6 +197,38 @@ func _confirm(parent: Node, key: String, text: String, color: Color, action: Cal
 			open(tab))
 	return b
 
+# ikon kotak ore = model 3D-nya, digambar sekali
+func _ore_art(slot: Button, key: int) -> void:
+	var view := SubViewport.new()
+	view.size = Vector2i(220, 164)
+	view.msaa_3d = Viewport.MSAA_4X
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.7, 0.75, 0.85)
+	view.add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, -40, 0)
+	view.add_child(sun)
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 0.55, 2.0)
+	camera.rotation.x = -0.27
+	camera.fov = 40
+	view.add_child(camera)
+	view.add_child(Ores.node(key))
+	slot.add_child(view)
+	var art := TextureRect.new()
+	art.texture = view.get_texture()
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.size = Vector2(110, 82)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.position = Vector2(33, 8)
+	slot.add_child(art)
+	slot.get_child(0).hide()  # ikon datar bawaan
+
 func _ores(rows: Node, side: Node) -> void:
 	var keys: Array = main.ores.keys().filter(func(k: int) -> bool: return main.ores[k] > 0)
 	if keys.is_empty():
@@ -206,8 +239,10 @@ func _ores(rows: Node, side: Node) -> void:
 	for i in keys.size():
 		var k: int = keys[i]
 		_slot(grid, i, "bahan", Items.ore_color(k), "%s x%d" % [Items.ore_name(k), main.ores[k]])
+		_ore_art(grid.get_child(i), k)
 	var k: int = keys[selected]
 	_text(side, Items.ore_name(k), 30, Items.ore_color(k))
+	_preview(side, Ores.node(k), 2.3, 0.0)
 	_text(side, Items.RARITY[Items.ore_rarity(k)] + "\nJumlah: %d\nMultiplier: x%.2f\nHarga jual: %d koin/biji\nAsal: %s" % [main.ores[k], Items.ore_mult(k), Items.ore_price(k), Items.BIOMES[Items.ore_tier(k)][0]])
 	if Items.TRAITS.has(k):
 		var t: Array = Items.TRAITS[k]

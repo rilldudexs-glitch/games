@@ -44,17 +44,10 @@ static func mesh(stone: Color, vein: Color, kind: int, stage: int) -> ArrayMesh:
 
 # ore yang nongol di puncak batu setelah HP tinggal setengah
 static func reveal(n: Node3D, key: int, size: float) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var color := Items.ore_color(key)
-	for s in [[Vector3(0, 1, 0), 0.8, 0.2], [Vector3(0.6, 0.8, 0.3), 0.55, 0.13], [Vector3(-0.6, 0.8, 0.2), 0.55, 0.13], [Vector3(0.1, 0.8, -0.6), 0.5, 0.12]]:
-		_crystal(st, Vector3(0, 0.85, 0), (s[0] as Vector3).normalized(), s[1], s[2], color)
-	var mesh := st.commit()
-	mesh.surface_set_material(0, Tex.material("glow", Color.WHITE, true))
 	var node := Node3D.new()
 	node.name = "isi"
-	var body := MeshInstance3D.new()
-	body.mesh = mesh
+	var body: Node3D = load("res://ores.gd").node(key)
+	body.position.y = 1.55
 	node.add_child(body)
 	var rarity := Items.ore_rarity(key)
 	var text := Label3D.new()
@@ -65,7 +58,7 @@ static func reveal(n: Node3D, key: int, size: float) -> void:
 	text.pixel_size = 0.009 / size
 	text.font_size = 52
 	text.outline_size = 14
-	text.position.y = 1.75
+	text.position.y = 2.4
 	node.add_child(text)
 	n.add_child(node)
 

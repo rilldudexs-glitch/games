@@ -80,3 +80,65 @@ static func box(parent: Node3D, kind: String, size: Vector3, pos: Vector3, color
 	n.rotation = rot
 	parent.add_child(n)
 	return n
+
+# ---------- tekstur ore 512px: warna abu-abu + normal map dari tinggi yang sama ----------
+
+const ORE_SIZE := 512
+static var _ore_tex := {}
+
+# kind: "batu", "logam", "lempung", "halus", "kilap"
+static func ore_textures(kind: String) -> Array:
+	if _ore_tex.has(kind):
+		return _ore_tex[kind]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = kind.hash()
+	var noise := FastNoiseLite.new()
+	noise.seed = rng.randi() % 100000
+	noise.fractal_octaves = 5
+	noise.frequency = {"batu": 0.018, "logam": 0.008, "lempung": 0.012, "halus": 0.006, "kilap": 0.022}[kind]
+	if kind == "halus":
+		noise.domain_warp_enabled = true
+		noise.domain_warp_amplitude = 60.0
+	var img := noise.get_seamless_image(ORE_SIZE, ORE_SIZE)
+	img.convert(Image.FORMAT_L8)
+	var data := img.get_data()
+	var low: float = {"batu": 0.55, "logam": 0.82, "lempung": 0.72, "halus": 0.68, "kilap": 0.45}[kind]
+	for i in data.size():
+		data[i] = int((low + (1.0 - low) * data[i] / 255.0) * 255.0)
+	img = Image.create_from_data(ORE_SIZE, ORE_SIZE, false, Image.FORMAT_L8, data)
+	var dot := func(n: int, small: int, big: int, a: float, b: float) -> void:
+		for i in n:
+			var v := rng.randf_range(a, b)
+			var w := rng.randi_range(small, big)
+			img.fill_rect(Rect2i(rng.randi_range(0, ORE_SIZE - w), rng.randi_range(0, ORE_SIZE - w), w, w), Color(v, v, v))
+	var line := func(n: int, steps: int, v: float, width: int, drift: Vector2, wobble: float) -> void:
+		for i in n:
+			var p := Vector2(rng.randi_range(0, ORE_SIZE), rng.randi_range(0, ORE_SIZE))
+			for j in steps:
+				p += drift + Vector2(rng.randf_range(-wobble, wobble), rng.randf_range(-wobble, wobble))
+				img.fill_rect(Rect2i(Vector2i(p.posmod(ORE_SIZE - width)), Vector2i(width, width)), Color(v, v, v))
+	match kind:
+		"batu":
+			dot.call(2600, 2, 6, 0.4, 1.0)
+			line.call(16, 70, 0.3, 2, Vector2(2, 0.5), 2.5)
+		"logam":
+			line.call(130, 40, 1.0, 1, Vector2(3, 0.2), 0.3)
+			line.call(60, 30, 0.62, 1, Vector2(2.5, -0.4), 0.3)
+			dot.call(400, 2, 5, 0.6, 0.8)
+		"lempung":
+			line.call(24, 260, 0.55, 3, Vector2(2, 0), 0.8)
+			line.call(18, 45, 0.38, 2, Vector2(0.4, 2), 2.0)
+			dot.call(1400, 2, 5, 0.55, 0.95)
+		"halus":
+			line.call(14, 200, 1.0, 2, Vector2(2, 0.8), 1.4)
+			dot.call(500, 2, 3, 0.9, 1.0)
+		"kilap":
+			dot.call(900, 2, 4, 0.9, 1.0)
+			line.call(30, 40, 0.95, 1, Vector2(2, -1), 0.6)
+	var bump := Image.create_from_data(ORE_SIZE, ORE_SIZE, false, Image.FORMAT_L8, img.get_data())
+	bump.convert(Image.FORMAT_RGBA8)
+	bump.bump_map_to_normal_map(6.0)
+	bump.generate_mipmaps(true)
+	img.generate_mipmaps()
+	_ore_tex[kind] = [ImageTexture.create_from_image(img), ImageTexture.create_from_image(bump)]
+	return _ore_tex[kind]
