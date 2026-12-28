@@ -47,7 +47,9 @@ static func reveal(n: Node3D, key: int, size: float) -> void:
 	var node := Node3D.new()
 	node.name = "isi"
 	var body: Node3D = load("res://ores.gd").node(key)
-	body.position.y = 1.55
+	# ukuran dunia tetap sekitar 1.15 m, tidak ikut membesar bersama batunya
+	body.scale = Vector3.ONE * (1.15 / size)
+	body.position.y = 1.15 + 0.45 / size
 	node.add_child(body)
 	var rarity := Items.ore_rarity(key)
 	var text := Label3D.new()
@@ -58,7 +60,7 @@ static func reveal(n: Node3D, key: int, size: float) -> void:
 	text.pixel_size = 0.009 / size
 	text.font_size = 52
 	text.outline_size = 14
-	text.position.y = 2.4
+	text.position.y = body.position.y + 1.25 / size
 	node.add_child(text)
 	n.add_child(node)
 
