@@ -1,22 +1,46 @@
 extends RefCounted
 # Biome, ore, pickaxe, senjata, quest, dan harga.
 
-const RARITY := ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"]
-const COLOR := [Color(0.78, 0.78, 0.78), Color(0.35, 0.85, 0.35), Color(0.3, 0.62, 1.0), Color(0.75, 0.42, 1.0), Color(1.0, 0.75, 0.15), Color(1.0, 0.25, 0.2)]
+const RARITY := ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret", "Divine", "Celestial"]
+const COLOR := [Color(0.78, 0.78, 0.78), Color(0.35, 0.85, 0.35), Color(0.3, 0.62, 1.0), Color(0.75, 0.42, 1.0), Color(1.0, 0.75, 0.15), Color(1.0, 0.25, 0.2), Color(0.2, 0.9, 0.75), Color(1.0, 0.95, 0.75), Color(0.55, 0.55, 1.0)]
 
-# nama, warna dinding, warna langit, musuh, [ore 1, warna], [ore 2, warna]
+# nama, warna dinding, warna langit, musuh, [aksen 1], [aksen 2], julukan batu
 const BIOMES := [
-	["Gua Batu", Color(0.55, 0.52, 0.5), Color(0.13, 0.13, 0.17), "Kerangka", ["Batu", Color(0.75, 0.75, 0.78)], ["Tembaga", Color(0.95, 0.55, 0.3)]],
-	["Gua Besi", Color(0.48, 0.44, 0.46), Color(0.1, 0.1, 0.16), "Kerangka Hangus", ["Besi", Color(0.85, 0.66, 0.55)], ["Timah", Color(0.62, 0.72, 0.8)]],
-	["Gua Jamur", Color(0.34, 0.46, 0.36), Color(0.07, 0.13, 0.1), "Slime", ["Perak", Color(0.92, 0.95, 1.0)], ["Zamrud", Color(0.2, 0.95, 0.45)]],
-	["Gua Es", Color(0.66, 0.78, 0.9), Color(0.14, 0.22, 0.34), "Golem Es", ["Safir", Color(0.2, 0.45, 1.0)], ["Kristal Es", Color(0.6, 0.95, 1.0)]],
-	["Gua Gurun", Color(0.72, 0.58, 0.36), Color(0.2, 0.15, 0.08), "Mumi", ["Emas", Color(1.0, 0.82, 0.2)], ["Topaz", Color(1.0, 0.62, 0.1)]],
-	["Gua Kristal", Color(0.46, 0.36, 0.6), Color(0.12, 0.07, 0.2), "Golem Kristal", ["Ametis", Color(0.72, 0.4, 1.0)], ["Kuarsa", Color(1.0, 0.7, 0.95)]],
-	["Gua Lava", Color(0.34, 0.2, 0.18), Color(0.2, 0.06, 0.03), "Iblis Lava", ["Rubi", Color(1.0, 0.15, 0.25)], ["Obsidian", Color(0.35, 0.2, 0.5)]],
-	["Gua Laut", Color(0.24, 0.46, 0.54), Color(0.03, 0.14, 0.2), "Kepiting Gua", ["Mutiara", Color(0.95, 0.9, 0.95)], ["Akuamarin", Color(0.2, 0.9, 0.85)]],
-	["Gua Bayangan", Color(0.2, 0.18, 0.28), Color(0.03, 0.02, 0.06), "Hantu", ["Bayangan", Color(0.5, 0.2, 0.9)], ["Void", Color(0.95, 0.2, 0.85)]],
-	["Gua Bara", Color(0.3, 0.24, 0.26), Color(0.16, 0.05, 0.02), "Golem Bara", ["Inti Bara", Color(1.0, 0.4, 0.05)], ["Bintang", Color(1.0, 0.95, 0.6)]],
+	["Stone Cave", Color(0.55, 0.52, 0.5), Color(0.13, 0.13, 0.17), "Kerangka", ["", Color("75757f")], ["", Color("f28c4e")], "Stone"],
+	["Abandoned Mine", Color(0.48, 0.44, 0.46), Color(0.1, 0.1, 0.16), "Kerangka Hangus", ["", Color("d9a98c")], ["", Color("9eb8cc")], "Mine"],
+	["Spore Wilds", Color(0.34, 0.46, 0.36), Color(0.07, 0.13, 0.1), "Slime", ["", Color("eef3ff")], ["", Color("33f273")], "Spore"],
+	["Frozen Abyss", Color(0.66, 0.78, 0.9), Color(0.14, 0.22, 0.34), "Golem Es", ["", Color("3373ff")], ["", Color("99f2ff")], "Frost"],
+	["Sand Tomb", Color(0.72, 0.58, 0.36), Color(0.2, 0.15, 0.08), "Mumi", ["", Color("ffd133")], ["", Color("ff9e1a")], "Sand"],
+	["Geode Cathedral", Color(0.46, 0.36, 0.6), Color(0.12, 0.07, 0.2), "Golem Kristal", ["", Color("b866ff")], ["", Color("ffb3f2")], "Geode"],
+	["Magma Maw", Color(0.34, 0.2, 0.18), Color(0.2, 0.06, 0.03), "Iblis Lava", ["", Color("ff2640")], ["", Color("5a3380")], "Magma"],
+	["Sunken Trench", Color(0.24, 0.46, 0.54), Color(0.03, 0.14, 0.2), "Kepiting Gua", ["", Color("f2e6f2")], ["", Color("33e6d9")], "Coral"],
+	["Lightless Hollow", Color(0.2, 0.18, 0.28), Color(0.03, 0.02, 0.06), "Hantu", ["", Color("8033e6")], ["", Color("f233d9")], "Hollow"],
+	["Plagueheart", Color(0.3, 0.24, 0.26), Color(0.16, 0.05, 0.02), "Golem Bara", ["", Color("ff660d")], ["", Color("fff299")], "Plague"],
 ]
+
+# 9 ore per gua, urut dari paling biasa ke paling langka
+const ORES := [
+	["Gravel", "b9b4ac"], ["Clay", "c98a63"], ["Coal", "5a5a66"], ["Copper", "f28c4e"], ["Tin", "b8c4cf"], ["Zinc", "9fb7a8"], ["Brass", "dcb45a"], ["River Jade", "4fd19a"], ["Mountain Heart", "ff6a3d"],
+	["Rust", "b5603a"], ["Iron", "d9a98c"], ["Nickel", "c9d1b8"], ["Old Steel", "8fa0b0"], ["Cobalt", "3a6ff0"], ["Titanium", "dfe6f2"], ["Ghost Gear", "8ff0d0"], ["Meteoric Iron", "7a5cc0"], ["Oathnail", "e0344a"],
+	["Mossrock", "7fa05a"], ["Silver", "eef3ff"], ["Amber", "ffb12e"], ["Emerald", "2ff273"], ["Ancient Sap", "c8791f"], ["Sporeglass", "b8ff8a"], ["Ironroot", "8a6a4a"], ["Fungal Eye", "ff5fb0"], ["Wildheart", "58ffcf"],
+	["Murky Ice", "9db4c4"], ["Snow Quartz", "f4f8ff"], ["Sapphire", "3373ff"], ["Frostsilver", "bcd8ff"], ["Evergleam", "7af0ff"], ["Frostfang", "5ab8e8"], ["Aurora", "8affc1"], ["Dragonbreath", "b59cff"], ["Winter's Tear", "e8fbff"],
+	["Sandstone", "d9bd84"], ["Gold", "ffd133"], ["Topaz", "ff9e1a"], ["Lapis", "2f55c8"], ["Royal Bronze", "b9813f"], ["Scarab Gold", "c8e04a"], ["Desert Glass", "ffe9a8"], ["Pharaoh's Mask", "2fd0c0"], ["Eternal Hourglass", "ffef6e"],
+	["Quartz", "ffd6f2"], ["Amethyst", "b866ff"], ["Citrine", "ffe14d"], ["Opal", "c7fff0"], ["Prism", "ff8ad8"], ["Chime Crystal", "8ad8ff"], ["Diamond", "e6ffff"], ["Soul Mirror", "a99bff"], ["Crown of Light", "fff6b0"],
+	["Basalt", "6d6670"], ["Sulfur", "e8e23a"], ["Obsidian", "5a3380"], ["Ruby", "ff2640"], ["Magmite", "ff6a14"], ["Dragonscale", "c43b2a"], ["Mountain Blood", "a8001e"], ["Eruption Core", "ffa022"], ["Demon Fang", "ff2fd0"],
+	["Coral", "ff7f72"], ["Shell Iron", "8fc0b8"], ["Pearl", "f2e6f2"], ["Aquamarine", "33e6d9"], ["Wreck Coin", "d8b04a"], ["Black Pearl", "4a4a78"], ["Leviathan Scale", "1fa88a"], ["Broken Trident", "6ec8ff"], ["Ocean Heart", "2a7bff"],
+	["Soot", "4c4652"], ["Shadow", "8033e6"], ["Blackbone", "b9b0a0"], ["Void", "f233d9"], ["Whisper", "8fa8ff"], ["Eclipse", "ff8a2a"], ["Hollow Eye", "d0ff3a"], ["Nightmare", "d0103a"], ["Forgotten Name", "cfd0ff"],
+	["Stoneflesh", "b08a86"], ["Ember Core", "ff660d"], ["Villager's Tear", "9fd8ff"], ["Fallen Star", "fff299"], ["Plague Vein", "9dff2a"], ["Broken Seal", "ff3a7a"], ["Dead Sun", "ff9a5a"], ["Master's Oath", "ffd86b"], ["Genesis", "ffffff"],
+]
+const PER_CAVE := 9
+const ORE_COUNT := 90
+# rarity tiap urutan ore, per gua (Secret 6, Divine 7, Celestial 8)
+const ORE_RARITY := [
+	[0, 0, 0, 0, 1, 1, 1, 1, 6], [0, 0, 0, 0, 1, 1, 1, 1, 6], [0, 0, 1, 1, 2, 2, 3, 3, 6],
+	[2, 2, 2, 2, 3, 3, 3, 3, 6], [2, 2, 2, 2, 3, 3, 3, 3, 6], [2, 2, 3, 3, 4, 4, 5, 5, 6],
+	[4, 4, 4, 4, 5, 5, 5, 5, 6], [4, 4, 4, 5, 5, 5, 6, 7, 7], [4, 4, 4, 5, 5, 5, 6, 7, 7],
+	[4, 5, 5, 6, 6, 7, 7, 8, 8],
+]
+const DROP_WEIGHT := [45.0, 20.0, 12.0, 9.0, 6.0, 4.0, 2.5, 1.2, 0.3]
 
 const MODELS := ["Belati", "Pedang", "Longsword", "Greatsword", "Katana", "Sabit", "Pedang Ganda", "Palu Godam"]
 const MODEL_POWER := [0.8, 1.0, 1.15, 1.45, 1.1, 1.25, 1.2, 1.55]
@@ -26,19 +50,26 @@ const PICK_PRICE := [0, 150, 400, 900, 1800, 3200, 5500, 9000, 15000, 24000, 360
 const QUALITY := ["Biasa", "Bagus", "Sempurna"]
 
 static func ore_key(biome: int, i: int) -> int:
-	return biome * 2 + i
+	return biome * PER_CAVE + i
 
 static func ore_name(k: int) -> String:
-	return BIOMES[k / 2][4 + k % 2][0]
+	return ORES[k][0]
 
 static func ore_color(k: int) -> Color:
-	return BIOMES[k / 2][4 + k % 2][1]
+	return Color(ORES[k][1] as String)
 
 static func ore_tier(k: int) -> int:
-	return k / 2
+	return k / PER_CAVE
+
+static func ore_rarity(k: int) -> int:
+	return ORE_RARITY[k / PER_CAVE][k % PER_CAVE]
 
 static func ore_price(k: int) -> int:
-	return int(8 * pow(1.6, k / 2) * (1.0 + 0.5 * (k % 2)))
+	return int(8 * pow(1.6, k / PER_CAVE) * (1.0 + 0.2 * (k % PER_CAVE)))
+
+# save lama punya 2 ore per gua: ore pertama -> urutan 0, ore kedua -> urutan 3
+static func migrate_ore(old: int) -> int:
+	return ore_key(old / 2, 3 if old % 2 else 0)
 
 static func rarity(variant: int) -> int:
 	return [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5][variant]
@@ -61,7 +92,7 @@ const ARMOR_IDEAL := [3, 18, 9]  # helm, zirah, sepatu
 const QUALITY_MULT := [0.9, 1.0, 1.15]
 
 static func ore_mult(k: int) -> float:
-	return snappedf(pow(1.32, k / 2) * (1.25 if k % 2 else 1.0), 0.01)
+	return snappedf(pow(1.32, k / PER_CAVE) * pow(1.09, k % PER_CAVE), 0.01)
 
 static func mix_mult(used: Array) -> float:
 	var sum := 0.0
@@ -97,7 +128,7 @@ static func forge_item(armor: bool, used: Array, score: float, rng: RandomNumber
 			break
 	var quality := 2 if score >= 0.75 else (1 if score >= 0.45 else 0)
 	# tampilan bahan mengikuti multiplier campuran
-	var variant := clampi(roundi(log(mix_mult(used)) / log(ore_mult(19)) * 15.0), 0, 15)
+	var variant := clampi(roundi(log(mix_mult(used)) / log(ore_mult(ORE_COUNT - 1)) * 15.0), 0, 15)
 	return {("slot" if armor else "model"): kind, "variant": variant, "quality": quality, "ores": used.duplicate(), "f": 2}
 
 # senjata lama (tanpa "f") tetap pakai rumus lama supaya kekuatannya tidak berubah
@@ -106,29 +137,45 @@ static func weapon_damage(w: Dictionary) -> int:
 		return maxi(1, int(round(4.0 * MODEL_POWER[w.model] * mix_mult(w.ores) * QUALITY_MULT[w.quality])))
 	return int(round((3 + w.variant * 2.2) * MODEL_POWER[w.model])) + w.quality * 2
 
-# batu: [nama, peluang dapat ore kedua, peluang ore gua berikutnya, pengali HP]
-const ROCKS := [["Batu biasa", 0.1, 0.0, 1.0], ["Urat ore", 0.75, 0.03, 1.4], ["Batu kristal", 0.7, 0.3, 2.0]]
+# batu: [nama, pengali peluang ore langka, peluang ore gua berikutnya, pengali HP, ukuran, ore min, ore max]
+const ROCKS := [["Pebble", 1.0, 0.0, 1.0, 1.4, 1, 2], ["Rock", 1.6, 0.03, 1.6, 2.1, 1, 3], ["Boulder", 2.5, 0.1, 2.8, 3.4, 2, 4]]
+
+static func rock_name(biome: int, rock: int) -> String:
+	return "%s %s" % [BIOMES[biome][6], ROCKS[rock][0]]
 
 # isi satu batu: [kunci ore, jumlah]
 static func roll_drop(biome: int, rock: int, luck: float, rng: RandomNumberGenerator) -> Array:
 	var bonus := 1.0 + luck / 100.0
-	var key := ore_key(biome, 0)
+	var key := -1
 	if biome < BIOMES.size() - 1 and rng.randf() < ROCKS[rock][2] * bonus:
 		key = ore_key(biome + 1, 0)
-	elif rng.randf() < ROCKS[rock][1] * bonus:
-		key = ore_key(biome, 1)
-	var count := rng.randi_range(1, 3) + (1 if rng.randf() < luck / 100.0 else 0)
+	else:
+		var weights := []
+		var total := 0.0
+		for j in PER_CAVE:
+			var w: float = DROP_WEIGHT[j] * (ROCKS[rock][1] * bonus if j >= 4 else 1.0)
+			weights.append(w)
+			total += w
+		var x := rng.randf() * total
+		for j in PER_CAVE:
+			x -= weights[j]
+			if x <= 0:
+				key = ore_key(biome, j)
+				break
+		if key < 0:
+			key = ore_key(biome, 0)
+	var count := rng.randi_range(ROCKS[rock][5], ROCKS[rock][6]) + (1 if rng.randf() < luck / 100.0 else 0)
 	return [key, count]
 
 static func quests() -> Array:
 	var q := [
-		{"type": "mine", "ore": 0, "n": 5, "text": "Tambang Batu", "talk": "Tungkuku lapar. Masuk gua di timur, tambang 5 Batu."},
+		{"type": "mine", "ore": 0, "n": 5, "text": "Tambang Gravel", "talk": "Tungkuku lapar. Masuk gua di timur, tambang 5 Gravel."},
 		{"type": "kill", "n": 3, "text": "Kalahkan monster", "talk": "Gua itu penuh kerangka. Bereskan 3."},
 		{"type": "forge", "n": 1, "text": "Tempa senjata", "talk": "Saatnya menempa. Buat 1 senjata."},
 	]
 	for b in range(1, 10):
 		q.append({"type": "buy", "pick": b, "n": 1, "text": "Beli %s" % pick_name(b), "talk": "Batu di %s terlalu keras. Beli pickaxe baru di toko." % BIOMES[b][0]})
-		q.append({"type": "mine", "ore": ore_key(b, 0), "n": 5, "text": "Tambang %s" % BIOMES[b][4][0], "talk": "Pergi ke %s, bawakan aku 5 %s." % [BIOMES[b][0], BIOMES[b][4][0]]})
+		q.append({"type": "mine", "ore": ore_key(b, 0), "n": 5, "text": "Tambang %s" % ore_name(ore_key(b, 0)), "talk": "Pergi ke %s, bawakan aku 5 %s." % [BIOMES[b][0], ore_name(ore_key(b, 0))]})
 	for i in q.size():
 		q[i]["reward"] = int(60 * pow(1.3, i))
 	return q
@@ -139,13 +186,13 @@ static func quests() -> Array:
 const ARMOR := ["Helm", "Zirah", "Sepatu"]
 const ARMOR_POWER := [0.8, 1.3, 0.7]
 const STAT_NAME := {"dmg": "Damage", "crit": "Kritikal", "leech": "Sedot HP", "hp": "HP", "def": "Pertahanan", "speed": "Kecepatan", "luck": "Hoki", "mine": "Daya tambang"}
-# ore kedua tiap biome punya trait: [nama, bonus di senjata, bonus di armor]
+# ore urutan ke-4 tiap gua punya trait: [nama, bonus di senjata, bonus di armor]
 const TRAITS := {
-	1: ["Konduktif", {"speed": 6}, {"speed": 6}], 3: ["Kokoh", {"dmg": 10}, {"hp": 12}],
-	5: ["Hoki", {"luck": 20}, {"luck": 20}], 7: ["Beku", {"crit": 12}, {"def": 15}],
-	9: ["Rezeki", {"luck": 30}, {"luck": 30}], 11: ["Tajam", {"crit": 18}, {"hp": 18}],
-	13: ["Ganas", {"dmg": 24}, {"def": 24}], 15: ["Arus", {"speed": 15}, {"speed": 15}],
-	17: ["Hampa", {"crit": 24}, {"hp": 30}], 19: ["Semesta", {"dmg": 36}, {"def": 36}],
+	3: ["Konduktif", {"speed": 6}, {"speed": 6}], 12: ["Kokoh", {"dmg": 10}, {"hp": 12}],
+	21: ["Hoki", {"luck": 20}, {"luck": 20}], 30: ["Beku", {"crit": 12}, {"def": 15}],
+	39: ["Rezeki", {"luck": 30}, {"luck": 30}], 48: ["Tajam", {"crit": 18}, {"hp": 18}],
+	57: ["Ganas", {"dmg": 24}, {"def": 24}], 66: ["Arus", {"speed": 15}, {"speed": 15}],
+	75: ["Hampa", {"crit": 24}, {"hp": 30}], 84: ["Semesta", {"dmg": 36}, {"def": 36}],
 }
 # rune: [nama, tempat, stat, nilai dasar]
 const RUNES := [

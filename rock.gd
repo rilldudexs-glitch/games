@@ -3,49 +3,77 @@ extends RefCounted
 
 const Tex := preload("res://tex.gd")
 
-const NAMES := ["Batu Biasa", "Urat Ore", "Batu Kristal"]
+const Items := preload("res://items.gd")
+
 const BAR_W := 120
 static var _mesh := {}
 static var _white: ImageTexture
 
-# 0 = bongkahan polos, 1 = bongkahan berurat kristal, 2 = gugusan kristal besar
-static func mesh(stone: Color, ore: Color, kind: int) -> ArrayMesh:
-	var key := "%s %s %d" % [stone, ore, kind]
+# kind 0 Pebble, 1 Rock (berurat), 2 Boulder. stage 0..3 = makin terkikis.
+static func mesh(stone: Color, vein: Color, kind: int, stage: int) -> ArrayMesh:
+	var key := "%s %s %d %d" % [stone, vein, kind, stage]
 	if _mesh.has(key):
 		return _mesh[key]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = key.hash()
 	var rocks := SurfaceTool.new()
 	rocks.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var gems := SurfaceTool.new()
-	gems.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var base: Color = [stone, stone.darkened(0.3), stone.darkened(0.5)][kind]
-	_boulder(rocks, rng, Vector3(0, 0.62, 0), Vector3(1.0, 0.9, 0.95), base)
-	_boulder(rocks, rng, Vector3(-0.85, 0.32, 0.3), Vector3(0.55, 0.5, 0.55), base.darkened(0.1))
-	_boulder(rocks, rng, Vector3(0.8, 0.28, 0.35), Vector3(0.5, 0.45, 0.5), base.lightened(0.08))
-	_boulder(rocks, rng, Vector3(0.3, 0.25, -0.75), Vector3(0.55, 0.4, 0.5), base.darkened(0.05))
-	var spikes: Array = []  # [arah, panjang, tebal]
-	match kind:
-		0:
-			for i in 7:
-				spikes.append([Vector3(rng.randf_range(-1, 1), rng.randf_range(0.1, 1), rng.randf_range(-1, 1)), 0.16, 0.13])
-		1:
-			for i in 12:
-				spikes.append([Vector3(rng.randf_range(-1, 1), rng.randf_range(0.0, 1), rng.randf_range(-1, 1)), rng.randf_range(0.3, 0.55), 0.15])
-		2:
-			spikes.append([Vector3(0, 1, 0), 1.5, 0.34])
-			for i in 8:
-				var a := TAU * i / 8
-				spikes.append([Vector3(sin(a), rng.randf_range(0.4, 1.2), cos(a)), rng.randf_range(0.6, 1.1), 0.22])
-	for s in spikes:
-		var dir: Vector3 = s[0].normalized()
-		_crystal(gems, Vector3(0, 0.62, 0) + dir * Vector3(0.82, 0.74, 0.78), dir, s[1], s[2], ore)
+	var base: Color = [stone, stone.darkened(0.2), stone.darkened(0.4)][kind]
+	var core: float = [1.0, 0.92, 0.76, 0.56][stage]
+	_boulder(rocks, rng, Vector3(0, 0.62 * core, 0), Vector3(1.0, 0.9, 0.95) * core, base)
+	if stage < 2:
+		_boulder(rocks, rng, Vector3(-0.85, 0.32, 0.3), Vector3(0.55, 0.5, 0.55), base.darkened(0.1))
+	if stage < 1:
+		_boulder(rocks, rng, Vector3(0.8, 0.28, 0.35), Vector3(0.5, 0.45, 0.5), base.lightened(0.08))
+		_boulder(rocks, rng, Vector3(0.3, 0.25, -0.75), Vector3(0.55, 0.4, 0.5), base.darkened(0.05))
+	for i in stage * 4:  # rontokan di kaki batu
+		var a := rng.randf() * TAU
+		_boulder(rocks, rng, Vector3(sin(a), 0, cos(a)) * rng.randf_range(0.9, 1.4) + Vector3(0, 0.08, 0), Vector3.ONE * rng.randf_range(0.1, 0.22), base.darkened(0.15))
 	var out := rocks.commit()
-	gems.commit(out)
 	out.surface_set_material(0, Tex.material("rock", Color.WHITE, true))
-	out.surface_set_material(1, Tex.material("glow", Color.WHITE, true))
+	if kind > 0:  # urat menyala
+		var gems := SurfaceTool.new()
+		gems.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in (6 if kind == 1 else 9):
+			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.0, 1), rng.randf_range(-1, 1)).normalized()
+			_crystal(gems, Vector3(0, 0.62 * core, 0) + dir * Vector3(0.82, 0.74, 0.78) * core, dir, rng.randf_range(0.22, 0.34), 0.09, vein)
+		gems.commit(out)
+		out.surface_set_material(1, Tex.material("glow", Color.WHITE, true))
 	_mesh[key] = out
 	return out
+
+# ore yang nongol di puncak batu setelah HP tinggal setengah
+static func reveal(n: Node3D, key: int, size: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var color := Items.ore_color(key)
+	for s in [[Vector3(0, 1, 0), 0.8, 0.2], [Vector3(0.6, 0.8, 0.3), 0.55, 0.13], [Vector3(-0.6, 0.8, 0.2), 0.55, 0.13], [Vector3(0.1, 0.8, -0.6), 0.5, 0.12]]:
+		_crystal(st, Vector3(0, 0.85, 0), (s[0] as Vector3).normalized(), s[1], s[2], color)
+	var mesh := st.commit()
+	mesh.surface_set_material(0, Tex.material("glow", Color.WHITE, true))
+	var node := Node3D.new()
+	node.name = "isi"
+	var body := MeshInstance3D.new()
+	body.mesh = mesh
+	node.add_child(body)
+	var rarity := Items.ore_rarity(key)
+	var text := Label3D.new()
+	text.text = "%s\n%s" % [Items.ore_name(key), Items.RARITY[rarity]]
+	text.modulate = Items.COLOR[rarity]
+	text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	text.no_depth_test = true
+	text.pixel_size = 0.009 / size
+	text.font_size = 52
+	text.outline_size = 14
+	text.position.y = 1.75
+	node.add_child(text)
+	n.add_child(node)
+
+static func hide_reveal(n: Node3D) -> void:
+	var old := n.get_node_or_null("isi")
+	if old:
+		old.name = "lama_isi"
+		old.queue_free()
 
 # segitiga sisi datar; urutan titik dibalik bila perlu supaya menghadap keluar
 static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, inside: Vector3, color: Color) -> void:
@@ -107,7 +135,7 @@ static func _strip(color: Color, order: int) -> Sprite3D:
 	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	s.no_depth_test = true
 	s.render_priority = order
-	s.pixel_size = 0.018
+	s.pixel_size = 0.026
 	s.modulate = color
 	s.centered = false
 	s.offset = Vector2(-BAR_W / 2.0, -6)
@@ -116,9 +144,10 @@ static func _strip(color: Color, order: int) -> Sprite3D:
 	return s
 
 # bar HP + nama, disembunyikan sampai batunya dipukul
-static func bar(parent: Node3D, kind: int, color: Color) -> Node3D:
+static func bar(parent: Node3D, label: String, color: Color, height: float) -> Node3D:
 	var node := Node3D.new()
-	node.position.y = 3.0 if kind == 2 else 2.3
+	node.position.y = height
+	node.set_meta("label", label)
 	node.add_child(_strip(Color(0.05, 0.05, 0.08, 0.85), 1))
 	var fill := _strip(color, 2)
 	node.add_child(fill)
@@ -127,10 +156,10 @@ static func bar(parent: Node3D, kind: int, color: Color) -> Node3D:
 	text.no_depth_test = true
 	text.render_priority = 3
 	text.outline_render_priority = 2
-	text.pixel_size = 0.004
+	text.pixel_size = 0.0065
 	text.font_size = 64
 	text.outline_size = 12
-	text.position.y = 0.4
+	text.position.y = 0.55
 	node.add_child(text)
 	node.set_meta("fill", fill)
 	node.set_meta("text", text)
@@ -138,31 +167,11 @@ static func bar(parent: Node3D, kind: int, color: Color) -> Node3D:
 	parent.add_child(node)
 	return node
 
-static func set_bar(node: Node3D, kind: int, hp: float, full: float) -> void:
+static func set_bar(node: Node3D, hp: float, full: float) -> void:
 	node.visible = hp > 0 and hp < full
 	var fill: Sprite3D = node.get_meta("fill")
 	fill.region_rect = Rect2(0, 0, maxf(BAR_W * hp / full, 1.0), 12)
-	(node.get_meta("text") as Label3D).text = "%s  %d/%d" % [NAMES[kind], ceili(hp), int(full)]
-
-# retakan bertambah seiring HP turun
-static func crack(n: Node3D, stage: int) -> void:
-	var old := n.get_node_or_null("retak")
-	if old:
-		old.name = "lama"
-		old.queue_free()
-	if stage <= 0:
-		return
-	var node := Node3D.new()
-	node.name = "retak"
-	n.add_child(node)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	for i in stage * 5:
-		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.1, 1), rng.randf_range(-1, 1)).normalized()
-		var at := Vector3(0, 0.62, 0) + dir * Vector3(1.04, 0.95, 1.0)
-		for k in 2:
-			var line := Tex.box(node, "plain", Vector3(0.07, 0.5 - k * 0.2, 0.05), at + Vector3(0, -k * 0.28, 0), Color(0.04, 0.03, 0.03))
-			line.basis = Basis.looking_at(dir) * Basis(Vector3.BACK, rng.randf_range(-1.2, 1.2))
+	(node.get_meta("text") as Label3D).text = "%s  %d/%d" % [node.get_meta("label"), ceili(hp), int(full)]
 
 # teks melayang (angka damage, nama ore)
 static func float_text(root: Node3D, pos: Vector3, text: String, color: Color, size := 56) -> void:

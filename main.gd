@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.8: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.9: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -58,6 +58,7 @@ var dialog_time := 0.0
 var enemy_time := 0.0
 var last_enemy := {}
 var cave_mix := 0.0
+var save_version := 4
 var action_button: Button
 var forge: Forge
 var camera: Camera3D
@@ -101,7 +102,7 @@ var fingers := {}  # jari kamera: index -> {pos, moved}
 func _ready() -> void:
 	# 3D dirender lebih kecil supaya ringan di HP; HUD tetap tajam
 	get_viewport().scaling_3d_scale = 0.7
-	for k in Items.BIOMES.size() * 2:
+	for k in Items.ORE_COUNT:
 		ores[k] = 0
 	_environment()
 	world = World.new(self)
@@ -365,17 +366,42 @@ func _add_target(parent: Node3D, n: Node3D, biome: int, pos: Vector3, data: Dict
 
 func _spawn_ore(parent: Node3D, b: int, rock: int, pos: Vector3) -> void:
 	var n := Node3D.new()
-	var key := Items.ore_key(b, 0 if rock == 0 else 1)
-	var c := Items.ore_color(key)
+	var vein: Color = Items.BIOMES[b][4 + int(absf(pos.z)) % 2][1]
+	var stone: Color = Items.BIOMES[b][1].lightened(0.1)
+	var size: float = Items.ROCKS[rock][4]
+	var shell := Node3D.new()
+	shell.scale = Vector3.ONE * size
+	shell.rotation.y = fposmod(pos.x * 1.7 + pos.z, TAU)
 	var body := MeshInstance3D.new()
-	body.mesh = Rock.mesh(Items.BIOMES[b][1].lightened(0.1), c, rock)
-	body.rotation.y = fposmod(pos.x * 1.7 + pos.z, TAU)
-	n.add_child(body)
-	if rock == 2:
-		n.scale = Vector3.ONE * 1.25
-	_add_target(parent, n, b, pos, {"ore": key, "rock": rock, "enemy": false, "hp": roundf((3.0 + 2.0 * b) * Items.ROCKS[rock][3])})
+	body.mesh = Rock.mesh(stone, vein, rock, 0)
+	shell.add_child(body)
+	n.add_child(shell)
+	_add_target(parent, n, b, pos, {"enemy": false, "rock": rock, "radius": 1.05 * size, "hp": roundf((3.0 + 2.0 * b) * Items.ROCKS[rock][3])})
 	var t: Dictionary = targets.back()
-	t.bar = Rock.bar(n, rock, c)
+	t.merge({"shell": shell, "body": body, "mesh": [stone, vein], "stage": 0, "drop": [], "idle": 0.0})
+	t.bar = Rock.bar(n, Items.rock_name(b, rock), vein, 1.9 * size + 1.2)
+
+# 75% / 50% / 25% HP: batu makin terkikis; di 50% isinya kelihatan
+func _erode(t: Dictionary) -> void:
+	var left: float = maxf(t.hp, 0.0) / t.max
+	var stage := 3 if left <= 0.25 else (2 if left <= 0.5 else (1 if left <= 0.75 else 0))
+	Rock.set_bar(t.bar, maxf(t.hp, 0.0), t.max)
+	if stage == t.stage:
+		return
+	t.stage = stage
+	t.body.mesh = Rock.mesh(t.mesh[0], t.mesh[1], t.rock, stage)
+	if stage >= 2 and t.hp > 0 and t.drop.is_empty():
+		t.drop = Items.roll_drop(t.biome, t.rock, bonus("luck"), rng)
+		Rock.reveal(t.shell, t.drop[0], Items.ROCKS[t.rock][4])
+
+# batu pulih utuh, isinya diacak lagi nanti
+func _restore(t: Dictionary) -> void:
+	t.hp = t.max
+	t.drop = []
+	t.stage = 0
+	t.body.mesh = Rock.mesh(t.mesh[0], t.mesh[1], t.rock, 0)
+	Rock.hide_reveal(t.shell)
+	Rock.set_bar(t.bar, t.hp, t.max)
 
 func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool) -> void:
 	var n := Node3D.new()
@@ -754,7 +780,7 @@ func _forged(used: Array, w: Dictionary) -> void:
 func _save() -> void:
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": 3, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava}))
+		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava}))
 		f.flush()
 	if not f or f.get_error() != OK:
 		_say("GAGAL MENYIMPAN! Cek memori HP.")
@@ -792,7 +818,10 @@ func _item(v: Variant, key: String, top: int) -> Dictionary:
 	if _num(v.get("f"), 1) == 2:
 		it["f"] = 2
 	for o in _list(v.get("ores")).slice(0, Items.MAX_ORE):
-		it.ores.append(_num(o, 0, 0, Items.BIOMES.size() * 2 - 1))
+		if save_version < 4:
+			it.ores.append(Items.migrate_ore(_num(o, 0, 0, 19)))
+		else:
+			it.ores.append(_num(o, 0, 0, Items.ORE_COUNT - 1))
 	if it.ores.is_empty():
 		it.erase("f")
 	return it
@@ -808,6 +837,7 @@ func _load() -> void:
 	if data == null:
 		return
 	var d: Dictionary = data
+	save_version = _num(d.get("v"), 1)
 	outfit = _num(d.get("outfit"), 0, 0, Character.OUTFITS.size() - 1)
 	player_level = _num(d.get("level"), 1, 1, 10000)
 	player_xp = _num(d.get("xp"))
@@ -820,8 +850,12 @@ func _load() -> void:
 	if _num(d.get("v"), 1) < 2:
 		return  # bahan, senjata, dan quest save lama beda isi
 	if d.get("ores") is Dictionary:
-		for k in ores:
-			ores[k] = _num(d.ores.get(str(k)))
+		if save_version < 4:  # 20 ore lama dipetakan ke daftar 90
+			for old in 20:
+				ores[Items.migrate_ore(old)] = _num(d.ores.get(str(old)))
+		else:
+			for k in ores:
+				ores[k] = _num(d.ores.get(str(k)))
 	pick = _num(d.get("pick"), 0, 0, Items.PICK_PRICE.size() - 1)
 	quest = _num(d.get("quest"), 0, 0, Items.quests().size())
 	progress = _num(d.get("progress"))
@@ -966,7 +1000,8 @@ func _nearest() -> Dictionary:
 	var best := {}
 	var best_d := INF
 	for t in targets:
-		var d: float = player.position.distance_to(t.node.position)
+		# batu besar diukur dari permukaannya
+		var d: float = player.position.distance_to(t.node.position) - (0.0 if t.enemy else t.radius - 0.8)
 		if t.dead <= 0 and d < best_d and d < (3.6 if t.enemy and t.boss else REACH):
 			best = t
 			best_d = d
@@ -1010,8 +1045,8 @@ func act() -> void:
 				_start_forge()
 		"Serang", "Tambang":
 			var best := _nearest()
-			if not best.enemy and pick < Items.ore_tier(best.ore):
-				_say("Butuh %s. Beli di toko." % Items.pick_name(Items.ore_tier(best.ore)))
+			if not best.enemy and pick < best.biome:
+				_say("Butuh %s. Beli di toko." % Items.pick_name(best.biome))
 				return
 			var to: Vector3 = best.node.position - player.position
 			player.rotation.y = atan2(to.x, to.z)
@@ -1041,7 +1076,7 @@ func _end_forge() -> void:
 func _impact() -> void:
 	var best := pending
 	pending = {}
-	if best.is_empty() or best.dead > 0 or player.position.distance_to(best.node.position) > 4.0:
+	if best.is_empty() or best.dead > 0 or player.position.distance_to(best.node.position) > 4.0 + best.get("radius", 0.0):
 		return
 	var armed: bool = best.enemy and tool == "senjata" and equipped >= 0
 	var power: float = Items.weapon_damage(weapons[equipped]) if armed else Items.pick_power(pick)
@@ -1055,17 +1090,17 @@ func _impact() -> void:
 		power *= 1.0 + bonus("mine") / 100.0
 	best.hp -= power
 	shake = 0.25
-	Rock.float_text(self, best.node.position + Vector3(randf_range(-0.5, 0.5), 1.8, 0), "-%d" % maxi(roundi(power), 1), Color(1.0, 0.95, 0.6))
+	Rock.float_text(self, best.node.position.lerp(player.position, 0.5) + Vector3(randf_range(-0.5, 0.5), 2.2, 0), "-%d" % maxi(roundi(power), 1), Color(1.0, 0.95, 0.6))
 	var n: Node3D = best.node
-	var color: Color = Color(1.0, 0.8, 0.4) if best.enemy else Items.ore_color(best.ore)
+	var color: Color = Color(1.0, 0.8, 0.4) if best.enemy else best.mesh[0]
 	_debris(n.position.lerp(player.position, 0.35) + Vector3(0, 0.8, 0), color)
 	n.scale = best.size * Vector3(1.15, 0.8, 1.15)
 	create_tween().tween_property(n, "scale", best.size, 0.25).set_trans(Tween.TRANS_BACK)
 	if best.enemy:
 		_enemy_tag(best)
 	else:
-		Rock.set_bar(best.bar, best.rock, maxf(best.hp, 0.0), best.max)
-		Rock.crack(n, 0 if best.hp <= 0 else int((1.0 - best.hp / best.max) * 3.0))
+		best.idle = 0.0
+		_erode(best)
 	if best.hp > 0:
 		if best.enemy:
 			last_enemy = best
@@ -1086,14 +1121,15 @@ func _impact() -> void:
 		if not _gain_xp(100 if best.boss else 10 * (best.biome + 1)) or found:
 			_say(note)
 	else:
-		var drop := Items.roll_drop(best.biome, best.rock, bonus("luck"), rng)
+		var drop: Array = best.drop if not best.drop.is_empty() else Items.roll_drop(best.biome, best.rock, bonus("luck"), rng)
 		ores[drop[0]] += drop[1]
 		var at: Vector3 = best.node.position
 		Rock.pop(self, at, Items.ore_color(drop[0]), drop[1], player)
-		Rock.float_text(self, at + Vector3(0, 2.6, 0), "+%d %s" % [drop[1], Items.ore_name(drop[0])], Items.ore_color(drop[0]), 64)
-		var rare: bool = Items.ore_tier(drop[0]) > best.biome
-		if not _gain_xp(8 + Items.ore_tier(best.ore) * 4) or rare:
-			_say("%s+%d %s" % ["ORE LANGKA! " if rare else "", drop[1], Items.ore_name(drop[0])])
+		Rock.float_text(self, at + Vector3(0, 3.0, 0), "+%d %s" % [drop[1], Items.ore_name(drop[0])], Items.ore_color(drop[0]), 64)
+		var tier := Items.ore_rarity(drop[0])
+		var rare: bool = Items.ore_tier(drop[0]) > best.biome or tier >= 6
+		if not _gain_xp(8 + best.biome * 4) or rare:
+			_say("%s+%d %s (%s)" % ["ORE LANGKA! " if rare else "", drop[1], Items.ore_name(drop[0]), Items.RARITY[tier]])
 	_save()
 
 # ---------- quest ----------
@@ -1153,7 +1189,7 @@ func _blocked(pos: Vector3) -> bool:
 		if pos.distance_to(c[0]) < c[1]:
 			return true
 	for t in targets:
-		if t.dead <= 0 and not t.enemy and pos.distance_to(t.node.position) < 1.1:
+		if t.dead <= 0 and not t.enemy and pos.distance_to(t.node.position) < t.radius:
 			return true
 	return false
 
@@ -1183,10 +1219,13 @@ func _process(delta: float) -> void:
 				n.position = t.home
 				n.show()
 				if not t.enemy:
-					Rock.set_bar(t.bar, t.rock, t.hp, t.max)
-					Rock.crack(n, 0)
+					_restore(t)
 			continue
 		if not t.enemy:
+			if t.hp < t.max:
+				t.idle += delta
+				if t.idle > 6.0:
+					_restore(t)
 			continue
 		var boss: bool = t.boss
 		var to: Vector3 = player.position - n.position
@@ -1254,7 +1293,7 @@ func goal() -> Vector3:
 	var best := Vector3(World.biome_x(b) + 4.0, 0, 0)
 	var best_d := INF
 	for t in targets:
-		var match_it: bool = t.enemy if q.type == "kill" else (not t.enemy and t.ore == q.ore)
+		var match_it: bool = t.enemy if q.type == "kill" else (not t.enemy and t.biome == b)
 		var d: float = player.position.distance_to(t.node.position)
 		if match_it and t.dead <= 0 and d < best_d:
 			best = t.node.position

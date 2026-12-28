@@ -208,7 +208,7 @@ func _ores(rows: Node, side: Node) -> void:
 		_slot(grid, i, "bahan", Items.ore_color(k), "%s x%d" % [Items.ore_name(k), main.ores[k]])
 	var k: int = keys[selected]
 	_text(side, Items.ore_name(k), 30, Items.ore_color(k))
-	_text(side, "Jumlah: %d\nMultiplier: x%.2f\nHarga jual: %d koin/biji\nAsal: %s" % [main.ores[k], Items.ore_mult(k), Items.ore_price(k), Items.BIOMES[k / 2][0]])
+	_text(side, Items.RARITY[Items.ore_rarity(k)] + "\nJumlah: %d\nMultiplier: x%.2f\nHarga jual: %d koin/biji\nAsal: %s" % [main.ores[k], Items.ore_mult(k), Items.ore_price(k), Items.BIOMES[Items.ore_tier(k)][0]])
 	if Items.TRAITS.has(k):
 		var t: Array = Items.TRAITS[k]
 		_text(side, "Trait %s\nSenjata: %s\nArmor: %s" % [t[0], Items.bonus_text(t[1]), Items.bonus_text(t[2])], 22, CYAN)

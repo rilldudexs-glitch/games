@@ -90,7 +90,7 @@ func _init() -> void:
 	_check(game.player.position.x > 42, "bisa jalan kaki masuk gua (x=%.1f)" % game.player.position.x)
 	_check(game.biomes.has(0) and not game.biomes.has(3), "hanya biome dekat yang dimuat")
 
-	var rock := _ore(game, 0)
+	var rock := _rock(game, 0)
 	_go(game, rock.node.position)
 	_check(rock.hp == 3 and game.player.tool.get_meta("kind") == "pickaxe", "angkat beliung dulu")
 	_wait(game)
@@ -105,7 +105,7 @@ func _init() -> void:
 
 	# ore biome 2 butuh pickaxe yang lebih baik
 	_enter(game, 2)
-	var hard := _ore(game, 4)
+	var hard := _rock(game, 2)
 	_go(game, hard.node.position)
 	_check(game.player.swing < 0, "ore keras ditolak tanpa pickaxe")
 
@@ -130,8 +130,8 @@ func _init() -> void:
 				_enter(game, Items.ore_tier(q.ore) if q.type == "mine" else 0)
 				var done := 0
 				for t in game.targets.duplicate():
-					var fits: bool = t.enemy if q.type == "kill" else (not t.enemy and t.ore == q.ore)
-					if fits and done < q.n:
+					var fits: bool = t.enemy if q.type == "kill" else (not t.enemy and t.biome == Items.ore_tier(q.ore))
+					if fits and (done < q.n if q.type == "kill" else game.have(q) < q.n):
 						var tries := 0
 						while t.dead <= 0 and tries < 60:
 							game.hp = game.hp_max()
@@ -196,6 +196,7 @@ func _init() -> void:
 	_check(odd.money == 500 and odd.player_level == 1 and odd.worn == [-1, -1, -1], "nilai salah tipe tidak bikin gagal muat (%d %d %s)" % [odd.money, odd.player_level, str(odd.worn)])
 	odd.queue_free()
 	_wipe()
+	await _check_rocks()
 	print("TEST GAGAL" if failed else "TEST OK")
 	quit(1 if failed else 0)
 
@@ -207,8 +208,8 @@ func _check_gear(game: Node3D) -> void:
 	var before: int = game.hp_max()
 	var mix := []
 	mix.resize(18)
-	mix.fill(13)
-	game.ores[13] = 18
+	mix.fill(57)
+	game.ores[57] = 18
 	var seeded := RandomNumberGenerator.new()
 	var plate := Items.forge_item(true, mix, 1.0, seeded)
 	plate.slot = 1
@@ -246,19 +247,38 @@ func _check_forge_rules() -> void:
 				sum += e[1]
 			_check(absf(sum - 1.0) < 0.001, "peluang n=%d tidak 100%%" % n)
 	_check(Items.odds(false, 3)[0][0] == 0 and Items.odds(false, 30)[0][0] == 7, "3 ore = belati, 30 ore = palu godam")
-	var mix := [13, 0, 0, 0, 0, 0, 0, 0, 0, 0]  # obsidian 10%
-	_check(Items.trait_share(mix, 13, true) > 0.3 and Items.trait_share(mix, 13, true) < 0.4, "trait 10% aktif sebagian")
-	_check(Items.trait_share(mix + [0], 13, true) == 0.0, "trait di bawah 10% mati")
-	_check(Items.trait_share([13, 13, 13, 0, 0, 0, 0, 0, 0, 0], 13, true) == 1.0, "trait 30% penuh")
+	var mix := [57, 0, 0, 0, 0, 0, 0, 0, 0, 0]  # obsidian 10%
+	_check(Items.trait_share(mix, 57, true) > 0.3 and Items.trait_share(mix, 57, true) < 0.4, "trait 10% aktif sebagian")
+	_check(Items.trait_share(mix + [0], 57, true) == 0.0, "trait di bawah 10% mati")
+	_check(Items.trait_share([57, 57, 57, 0, 0, 0, 0, 0, 0, 0], 57, true) == 1.0, "trait 30% penuh")
 	_check(Items.weapon_damage({"model": 1, "variant": 3, "quality": 1}) == int(round(3 + 3 * 2.2)) + 2, "senjata lama tidak berubah")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var rare := 0
 	for i in 2000:
 		var d := Items.roll_drop(0, 2, 0.0, rng)
-		_check(d[1] >= 1 and d[1] <= 3, "jumlah drop")
-		rare += 1 if d[0] == 2 else 0
-	_check(rare > 450 and rare < 750, "peluang ore langka ~30%% (%d)" % rare)
+		_check(d[1] >= 2 and d[1] <= 4, "jumlah drop")
+		rare += 1 if Items.ore_tier(d[0]) == 1 else 0
+	_check(rare > 130 and rare < 270, "peluang ore gua berikutnya ~10%% (%d)" % rare)
+	_check(Items.ORES.size() == Items.ORE_COUNT and Items.BIOMES.size() * Items.PER_CAVE == Items.ORE_COUNT, "daftar ore 90")
+
+# batu terkikis, isi muncul di 50%, pulih kalau ditinggal; save v3 pindah ke kunci ore baru
+func _check_rocks() -> void:
+	_wipe()
+	FileAccess.open(SAVE, FileAccess.WRITE).store_string('{"v":3,"ores":{"0":5,"13":7},"weapons":[{"model":1,"variant":2,"quality":1,"f":2,"ores":[13,13,0]}]}')
+	var game := _new_game()
+	await process_frame
+	_check(game.ores[0] == 5 and game.ores[Items.migrate_ore(13)] == 7 and game.weapons[0].ores == [57, 57, 0], "ore save lama dipindah")
+	_enter(game, 0)
+	var t: Dictionary = game.targets.filter(func(x: Dictionary) -> bool: return not x.enemy and x.rock == 2)[0]
+	t.hp = t.max * 0.5
+	game._erode(t)
+	_check(t.stage == 2 and t.drop.size() == 2 and t.shell.has_node("isi"), "isi batu muncul di 50%")
+	t.idle = 5.9
+	game._process(0.2)
+	_check(t.hp == t.max and t.drop.is_empty() and t.stage == 0, "batu pulih")
+	game.queue_free()
+	_wipe()
 
 func _smith(game: Node3D) -> void:
 	game.ores[0] += 3
@@ -303,9 +323,10 @@ func _enter(game: Node3D, b: int) -> void:
 	game.player.position = Vector3(World.biome_x(b) + 2.0, 0, 0)
 	game._process(0.01)
 
-func _ore(game: Node3D, key: int) -> Dictionary:
+# batu paling kecil di gua b
+func _rock(game: Node3D, b: int) -> Dictionary:
 	for t in game.targets:
-		if not t.enemy and t.ore == key and t.dead <= 0:
+		if not t.enemy and t.biome == b and t.rock == 0 and t.dead <= 0:
 			return t
 	return {}
 
