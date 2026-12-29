@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.20: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.21: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -12,6 +12,7 @@ const Bag := preload("res://bag.gd")
 const Quests := preload("res://quests.gd")
 const Combat := preload("res://combat.gd")
 const Caves := preload("res://caves.gd")
+const Gacha := preload("res://gacha.gd")
 const SPEED := 6.0
 const REACH := 2.4
 const STICK_RADIUS := 110.0
@@ -84,6 +85,7 @@ var enemy_time := 0.0
 var last_enemy := {}
 var rest_heal := 0.0
 var combat: Combat
+var gacha: Gacha
 var cave_mix := 0.0
 var save_version := 4
 var action_button: Button
@@ -807,6 +809,8 @@ func _hud() -> void:
 	bag.add_child(bag_list)
 	bag_ui = Bag.new(self)
 	combat.build(hud)
+	gacha = Gacha.new()
+	add_child(gacha)
 	forge = Forge.new()
 	hud.add_child(forge)
 	forge.setup(self, solid_style)
@@ -1005,8 +1009,8 @@ func reroll_race() -> void:
 	race = Items.roll_race(rng)
 	redress()
 	_save()
-	_say("Ras kamu sekarang: %s" % Items.RACES[race][0])
 	open_bag("Status")
+	gacha.play(race, rng)
 
 func _forged(used: Array, w: Dictionary) -> void:
 	# Validasi seluruh payload sebelum menyentuh inventory atau senjata.
@@ -1171,7 +1175,7 @@ func _dialog(text: String, who := "Master Brom") -> void:
 
 # Kiri = stik jalan. Jari lain: geser = putar kamera, cubit = zoom. Aksi lewat tombol.
 func _input(event: InputEvent) -> void:
-	if bag.visible or forge.visible or journal != null:
+	if bag.visible or forge.visible or journal != null or gacha.visible:
 		_release_stick()
 		fingers.clear()
 		return

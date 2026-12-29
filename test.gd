@@ -259,6 +259,11 @@ func _check_gear(game: Node3D) -> void:
 	_check(game.runes.size() == 1 and game.bonus("dmg") >= 8, "rune terpasang")
 	game.money += Items.REROLL_PRICE
 	game.reroll_race()
+	_check(game.gacha.visible and game.gacha.reel[game.gacha.STOP] == game.race, "animasi berhenti di ras hasil")
+	game.gacha.skip()
+	game.gacha._process(0.1)
+	_check(game.gacha.done() and game.gacha.close_button.visible, "animasi bisa dilewati")
+	game.gacha.hide()
 	game.set_ava("hair", 3)
 	for i in Items.RACES.size():
 		game.race = i
