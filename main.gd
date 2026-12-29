@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.10: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.11: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -62,6 +62,16 @@ var track := "brom"  # misi yang tampil di panel dan ditunjuk penanda
 var people := {}  # id -> node NPC
 var journal: PanelContainer
 var quest_panel: PanelContainer
+var odds_box: HBoxContainer  # peluang isi batu yang sedang didekati
+var odds_shown := ""
+var icons := {}  # kunci ore -> gambar 3D untuk panel peluang
+const EXCL_PRICE := 2500
+const STANDS := {"pick": Vector3(56, 0, 3), "excl": Vector3(62, 0, -3)}  # berseberangan supaya tulisannya tidak bertumpuk
+const EXCL_BONUS := {"mine": 25.0, "luck": 25.0}
+var excl := false  # Ember Pickaxe sudah dibeli
+var stands := {}  # "pick"/"excl" -> pajangan di mulut Stone Cave
+var confirm := ""  # tekan dua kali supaya tidak terbeli tak sengaja
+var confirm_time := 0.0
 var enemy_time := 0.0
 var last_enemy := {}
 var cave_mix := 0.0
@@ -122,6 +132,7 @@ func _ready() -> void:
 	_master()
 	_keeper()
 	_spawn_npcs()
+	_spawn_stands()
 	camera = Camera3D.new()
 	camera.far = 160.0
 	add_child(camera)
@@ -154,7 +165,7 @@ func bonus(kind: String) -> float:
 	for it in gear:
 		total += Items.trait_bonus(it).get(kind, 0.0)
 		total += Items.rune_bonus(it.get("rune", {})).get(kind, 0.0)
-	return total + Items.rune_bonus(pick_rune).get(kind, 0.0)
+	return total + Items.rune_bonus(pick_rune).get(kind, 0.0) + (EXCL_BONUS.get(kind, 0.0) if excl else 0.0)
 
 func defense() -> int:
 	var d := 0
@@ -343,7 +354,7 @@ func _load_biome(b: int) -> void:
 	biomes[b] = node
 	var r := RandomNumberGenerator.new()
 	r.seed = 300 + b
-	var free: Array = World.cells(b).keys().filter(func(c: Vector2i) -> bool: return c.x >= 3 and (c.y < -1 or c.y > 0) and not (b == 0 and World.landmark(c) >= 0))
+	var free: Array = World.cells(b).keys().filter(func(c: Vector2i) -> bool: return c.x >= 3 and (c.y < -1 or c.y > 0) and not (b == 0 and (World.landmark(c) >= 0 or STANDS.values().any(func(p: Vector3) -> bool: return p.distance_to(World.cell_center(0, c)) < 6.5))))
 	var used: Array[Vector2i] = []
 	for i in 92:
 		var c: Vector2i = free[r.randi() % free.size()]
@@ -565,6 +576,14 @@ func _hud() -> void:
 	quest_text = _text(rows, 22, Color(0.85, 0.85, 0.85))
 
 	# HP musuh yang sedang dilawan
+	odds_box = HBoxContainer.new()
+	odds_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	odds_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	odds_box.add_theme_constant_override("separation", 8)
+	hud.add_child(odds_box)
+	_place(odds_box, Vector2(0.5, 0), Vector2(-240, 12), Vector2(480, 130))
+	odds_box.hide()
+
 	enemy_box = VBoxContainer.new()
 	enemy_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(enemy_box)
@@ -645,7 +664,7 @@ func _hold_tool() -> void:
 	if tool == "senjata":
 		player.hold("senjata", weapons[equipped].model, weapons[equipped].variant)
 	else:
-		player.hold(tool, 0, pick)
+		player.hold(tool, 1 if excl and tool == "pickaxe" else 0, pick)
 
 func _slot_styles() -> void:
 	for i in slots.size():
@@ -670,12 +689,83 @@ func buy(i: int) -> void:
 		return
 	money -= Items.PICK_PRICE[i]
 	pick = i
+	_got_pickaxe()
+	open_bag("Toko")
+
+func _got_pickaxe() -> void:
 	hp = hp_max()
 	tool = "pickaxe"
 	_hold_tool()
 	_slot_styles()
 	_save()
-	open_bag("Toko")
+
+# ---------- pajangan pickaxe di dunia ----------
+
+func _spawn_stands() -> void:
+	for id in ["pick", "excl"]:
+		var n := Node3D.new()
+		n.position = STANDS[id]
+		add_child(n)
+		var color := Color(0.5, 0.45, 0.42) if id == "pick" else Color(0.25, 0.12, 0.1)
+		_box(n, Vector3(1.4, 0.5, 1.4), Vector3(0, 0.25, 0), color)
+		_box(n, Vector3(1.0, 0.25, 1.0), Vector3(0, 0.62, 0), color.lightened(0.2) if id == "pick" else Color(1.0, 0.45, 0.05))
+		_tag(n, "", 3.6, Color(1.0, 0.85, 0.3) if id == "pick" else Color(1.0, 0.5, 0.2), 44)
+		var tag: Label3D = n.get_child(n.get_child_count() - 1)
+		tag.name = "harga"
+		tag.pixel_size = 0.007
+		stands[id] = n
+
+func _stand_pick() -> int:
+	return mini(pick + 1, Items.PICK_PRICE.size() - 1)
+
+func _update_stands(delta: float) -> void:
+	confirm_time -= delta
+	for id in stands:
+		var n: Node3D = stands[id]
+		n.visible = player.position.distance_to(n.position) < 60.0
+		var v := _stand_pick() if id == "pick" else 9
+		if n.get_meta("v", -1) != v:
+			n.set_meta("v", v)
+			var old := n.get_node_or_null("model")
+			if old:
+				old.free()
+			var model: Node3D = load("res://weapons.gd").pickaxe(v)
+			model.name = "model"
+			model.position.y = 1.8
+			model.rotation.x = -PI / 2
+			model.scale = Vector3.ONE * 2.2
+			n.add_child(model)
+		n.get_node("model").rotation.y += delta * 1.2
+		var owned: bool = excl if id == "excl" else pick >= v
+		var title: String = "EKSKLUSIF\nEmber Pickaxe\n+25% tambang, +25% hoki" if id == "excl" else Items.pick_name(v)
+		n.get_node("harga").text = "%s\n%s" % [title, "Dimiliki" if owned else "%d koin" % (EXCL_PRICE if id == "excl" else Items.PICK_PRICE[v])]
+
+func _near_stand() -> String:
+	for id in stands:
+		if _near(stands[id].position) and not (excl if id == "excl" else pick >= _stand_pick()):
+			return id
+	return ""
+
+func _buy_stand(id: String) -> void:
+	var v := _stand_pick()
+	var price: int = EXCL_PRICE if id == "excl" else Items.PICK_PRICE[v]
+	var title: String = "Ember Pickaxe" if id == "excl" else Items.pick_name(v)
+	if money < price:
+		_say("Koin kurang: %s harganya %d." % [title, price])
+		return
+	if confirm != id or confirm_time <= 0:
+		confirm = id
+		confirm_time = 3.0
+		_say("Tekan lagi untuk beli %s (%d koin)." % [title, price])
+		return
+	confirm = ""
+	money -= price
+	if id == "excl":
+		excl = true
+	else:
+		pick = v
+	_got_pickaxe()
+	_say("%s didapat!" % title)
 
 func equip(i: int) -> void:
 	equipped = i
@@ -789,7 +879,7 @@ func _forged(used: Array, w: Dictionary) -> void:
 func _save() -> void:
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava}))
+		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "excl": excl, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava}))
 		f.flush()
 	if not f or f.get_error() != OK:
 		_say("GAGAL MENYIMPAN! Cek memori HP.")
@@ -874,6 +964,7 @@ func _load() -> void:
 			var e: Variant = d.side.get(id)
 			if e is Dictionary:
 				side[id] = {"i": _num(e.get("i")), "n": _num(e.get("n")), "on": e.get("on") is bool and e.on, "day": str(e.get("day", ""))}
+	excl = d.get("excl") is bool and d.excl
 	if d.get("track") is String and Quests.NPCS.has(d.track):
 		track = d.track
 	for w in _list(d.get("weapons")):
@@ -1031,6 +1122,8 @@ func _nearest() -> Dictionary:
 
 # Apa yang akan dilakukan tombol aksi sekarang.
 func context() -> String:
+	if _near_stand() != "":
+		return "Beli"
 	if _near_npc() != "":
 		return "Bicara"
 	# landasan dekat dengan Master Brom: yang lebih dekat yang menang
@@ -1056,6 +1149,8 @@ func act() -> void:
 		return
 	cooldown = 0.3
 	match context():
+		"Beli":
+			_buy_stand(_near_stand())
 		"Bicara":
 			var who := _near_npc()
 			if who != "":
@@ -1153,7 +1248,7 @@ func _impact() -> void:
 		ores[drop[0]] += drop[1]
 		_count("break", best.rock, best.biome)
 		var at: Vector3 = best.node.position
-		Rock.pop(self, at, Items.ore_color(drop[0]), drop[1], player)
+		Rock.pop(self, at, drop[0], drop[1], player, _bag_pulse)
 		Rock.float_text(self, at + Vector3(0, 3.0, 0), "+%d %s" % [drop[1], Items.ore_name(drop[0])], Items.ore_color(drop[0]), 64)
 		var tier := Items.ore_rarity(drop[0])
 		var rare: bool = Items.ore_tier(drop[0]) > best.biome or tier >= 6
@@ -1177,6 +1272,80 @@ func _count(type: String, rock := -1, biome := -1) -> void:
 			side[id].n += 1
 
 # ---------- misi NPC lain ----------
+
+func _bag_pulse() -> void:
+	bag_button.pivot_offset = bag_button.size / 2
+	var tw := bag_button.create_tween()
+	tw.tween_property(bag_button, "scale", Vector2(1.25, 1.25), 0.08)
+	tw.tween_property(bag_button, "scale", Vector2.ONE, 0.12)
+
+# tiga isi paling langka dari batu terdekat; false kalau tidak ada batu di jangkauan
+func _update_odds() -> bool:
+	var t := _nearest()
+	if t.is_empty() or t.enemy or _near_stand() != "":
+		return false
+	var luck := bonus("luck")
+	var key := "%d %d %.1f" % [t.biome, t.rock, luck]
+	if key == odds_shown:
+		return true
+	odds_shown = key
+	for c in odds_box.get_children():
+		c.queue_free()
+	var odds := Items.rock_odds(t.biome, t.rock, luck)
+	var keys := odds.keys()
+	keys.sort_custom(func(a: int, b: int) -> bool: return odds[a] < odds[b])
+	for k in keys.slice(0, 3):
+		var color: Color = Items.COLOR[Items.ore_rarity(k)]
+		var card := PanelContainer.new()
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.custom_minimum_size = Vector2(150, 104)
+		card.add_theme_stylebox_override("panel", _style(Color(0.08, 0.06, 0.07, 0.85), 10, color, 4))
+		odds_box.add_child(card)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 0)
+		card.add_child(col)
+		var title := _text(col, 17, color)
+		title.text = Items.ore_name(k)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.clip_text = true
+		var art := TextureRect.new()
+		art.texture = _ore_icon(k)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.custom_minimum_size = Vector2(0, 50)
+		col.add_child(art)
+		var pct := _text(col, 21)
+		var v: float = odds[k] * 100.0
+		pct.text = ("%.2f%%" if v < 1.0 else "%.1f%%") % v
+		pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return true
+
+# gambar kecil model ore, dirender sekali lalu dipakai ulang
+func _ore_icon(k: int) -> Texture2D:
+	if icons.has(k):
+		return icons[k]
+	var view := SubViewport.new()
+	view.size = Vector2i(160, 120)
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var we := WorldEnvironment.new()
+	we.environment = Environment.new()
+	we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	we.environment.ambient_light_color = Color(0.75, 0.78, 0.88)
+	view.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, -40, 0)
+	view.add_child(sun)
+	view.add_child(load("res://ores.gd").node(k))
+	var cam := Camera3D.new()
+	cam.fov = 40.0
+	view.add_child(cam)
+	add_child(view)
+	cam.position = Vector3(0.9, 0.8, 1.6)
+	cam.look_at(Vector3.ZERO)
+	icons[k] = view.get_texture()
+	return icons[k]
 
 func _side_quest(id: String) -> Dictionary:
 	if id == "papan":
@@ -1378,6 +1547,9 @@ func _blocked(pos: Vector3) -> bool:
 	for n in people.values():
 		if pos.distance_to(n.position) < 0.9:
 			return true
+	for n in stands.values():
+		if pos.distance_to(n.position) < 0.9:
+			return true
 	for c in solids:
 		if pos.distance_to(c[0]) < c[1]:
 			return true
@@ -1526,9 +1698,11 @@ func _update_hud(delta: float) -> void:
 		if c == dialog:
 			dialog_time -= delta
 			c.visible = dialog_time > 0 and not busy
+		elif c == odds_box:
+			c.visible = not busy and _update_odds()
 		elif c == enemy_box:
 			enemy_time -= delta
-			c.visible = enemy_time > 0 and not busy
+			c.visible = enemy_time > 0 and not busy and not odds_box.visible
 		else:
 			c.visible = not busy
 	hp_bar.max_value = hp_max()
@@ -1564,13 +1738,14 @@ func _update_hud(delta: float) -> void:
 	quest_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	quest_name.custom_minimum_size.x = 340
 	_npc_marks()
+	_update_stands(delta)
 	_marker(busy)
 	toast_time -= delta
 	toast.modulate.a = 0.0 if dialog.visible else clampf(toast_time, 0.0, 1.0)
 	var what := context()
 	action_button.visible = what != "" and not busy
 	if what != "":
-		var icons := {"Bicara": "bicara", "Toko": "toko", "Tempa": "palu", "Tambang": "beliung", "Serang": "pedang"}
+		var icons := {"Beli": "toko", "Bicara": "bicara", "Toko": "toko", "Tempa": "palu", "Tambang": "beliung", "Serang": "pedang"}
 		action_icon.set_icon(icons[what])
 
 # Menempa di landasan; berbalik menghadap pemain kalau didekati.

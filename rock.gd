@@ -59,9 +59,13 @@ static func reveal(n: Node3D, key: int, size: float) -> void:
 	node.name = "isi"
 	var body: Node3D = load("res://ores.gd").node(key)
 	# ukuran dunia tetap sekitar 1.15 m, tidak ikut membesar bersama batunya
-	body.scale = Vector3.ONE * (1.15 / size)
+	body.scale = Vector3.ONE * (0.55 / size)  # kecil dulu, melayang di atas batu
 	body.position.y = 1.15 + 0.45 / size
 	node.add_child(body)
+	var y := body.position.y
+	var bob := node.create_tween().set_loops()  # ikut hilang bersama node
+	bob.tween_property(body, "position:y", y + 0.22 / size, 0.7).set_trans(Tween.TRANS_SINE)
+	bob.tween_property(body, "position:y", y, 0.7).set_trans(Tween.TRANS_SINE)
 	var rarity := Items.ore_rarity(key)
 	var text := Label3D.new()
 	text.text = "%s\n%s" % [Items.ore_name(key), Items.RARITY[rarity]]
@@ -195,21 +199,26 @@ static func float_text(root: Node3D, pos: Vector3, text: String, color: Color, s
 	tw.tween_property(t, "position", pos + Vector3(0, 1.2, 0), 0.8).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(t.queue_free)
 
-# ore mencelat keluar, diam sebentar, lalu tersedot ke pemain
-static func pop(root: Node3D, pos: Vector3, color: Color, amount: int, player: Node3D) -> void:
-	for i in mini(amount * 2 + 1, 7):
-		var bit := MeshInstance3D.new()
-		var prism := PrismMesh.new()
-		prism.size = Vector3(0.26, 0.4, 0.26)
-		prism.material = Tex.material("glow", color)
-		bit.mesh = prism
-		bit.position = pos + Vector3(0, 0.8, 0)
+# ore kecil keluar, melayang sebentar, lalu masuk ke tas (pemain)
+static func pop(root: Node3D, pos: Vector3, key: int, amount: int, player: Node3D, done := Callable()) -> void:
+	var model: Node3D = load("res://ores.gd").node(key)
+	var count := clampi(amount, 1, 5)
+	for i in count:
+		var bit: Node3D = model if i == 0 else model.duplicate()
+		bit.scale = Vector3.ONE * 0.6
+		bit.position = pos + Vector3(0, 0.9, 0)
 		root.add_child(bit)
-		var a := randf() * TAU
-		var land := pos + Vector3(sin(a) * randf_range(0.8, 1.8), 0.3, cos(a) * randf_range(0.8, 1.8))
+		var a := TAU * i / count + randf()
+		var air := pos + Vector3(sin(a) * 1.1, randf_range(1.7, 2.3), cos(a) * 1.1)
 		var tw := bit.create_tween()
-		tw.tween_property(bit, "position", land + Vector3(0, 1.3, 0), 0.22).set_ease(Tween.EASE_OUT)
-		tw.tween_property(bit, "position", land, 0.18).set_ease(Tween.EASE_IN)
-		tw.tween_interval(0.45 + i * 0.05)
-		tw.tween_method(func(k: float) -> void: bit.position = land.lerp(player.position + Vector3(0, 1.2, 0), k), 0.0, 1.0, 0.25)
+		tw.tween_property(bit, "position", air, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		for k in 2:  # melayang
+			tw.tween_property(bit, "position", air + Vector3(0, 0.22, 0), 0.22).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(bit, "position", air, 0.22).set_trans(Tween.TRANS_SINE)
+		tw.tween_interval(i * 0.08)
+		tw.tween_method(func(k: float) -> void:
+			bit.position = air.lerp(player.position + Vector3(0, 1.2, 0), k)
+			bit.scale = Vector3.ONE * lerpf(0.6, 0.15, k), 0.0, 1.0, 0.3)
+		if i == count - 1 and done.is_valid():
+			tw.tween_callback(done)
 		tw.tween_callback(bit.queue_free)

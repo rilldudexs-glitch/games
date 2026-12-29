@@ -144,6 +144,22 @@ func _init() -> void:
 		_check(game.quest == i + 1 and game.money == before + q.reward, "quest %d selesai dan dibayar" % i)
 
 	_check_npcs(game)
+	var coins: int = game.money
+	game.money = 3000
+	game.player.position = game.stands.excl.position + Vector3(0, 0, 1.2)
+	game.cooldown = 0.0
+	game.act()
+	_check(not game.excl and game.money == 3000, "tekan sekali belum membeli")
+	game.cooldown = 0.0
+	game.act()
+	_check(game.excl and game.money == 500 and game.bonus("mine") >= 25.0, "Ember Pickaxe terbeli")
+	game.money = coins
+	var Items = load("res://items.gd")
+	for r in 3:
+		var sum := 0.0
+		for v in Items.rock_odds(0, r, 10.0).values():
+			sum += v
+		_check(absf(sum - 1.0) < 0.001, "peluang batu %d berjumlah 100%%" % r)
 	_check(game.player_level > 1 and game.stat_points > 0, "XP menaikkan level")
 	var pts: int = game.stat_points
 	var max_before: int = game.hp_max()

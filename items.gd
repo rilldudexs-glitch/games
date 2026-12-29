@@ -143,6 +143,22 @@ const ROCKS := [["Pebble", 1.0, 0.0, 1.0, 1.4, 1, 2], ["Rock", 1.6, 0.03, 1.6, 2
 static func rock_name(biome: int, rock: int) -> String:
 	return "%s %s" % [BIOMES[biome][6], ROCKS[rock][0]]
 
+# peluang tiap ore dari satu batu (kunci -> 0..1), sama dengan hitungan roll_drop
+static func rock_odds(biome: int, rock: int, luck: float) -> Dictionary:
+	var bonus := 1.0 + luck / 100.0
+	var next := minf(ROCKS[rock][2] * bonus, 1.0) if biome < BIOMES.size() - 1 else 0.0
+	var weights := []
+	var total := 0.0
+	for j in PER_CAVE:
+		weights.append(DROP_WEIGHT[j] * (ROCKS[rock][1] * bonus if j >= 4 else 1.0))
+		total += weights[j]
+	var out := {}
+	for j in PER_CAVE:
+		out[ore_key(biome, j)] = (1.0 - next) * weights[j] / total
+	if next > 0:
+		out[ore_key(biome + 1, 0)] = next
+	return out
+
 # isi satu batu: [kunci ore, jumlah]
 static func roll_drop(biome: int, rock: int, luck: float, rng: RandomNumberGenerator) -> Array:
 	var bonus := 1.0 + luck / 100.0
