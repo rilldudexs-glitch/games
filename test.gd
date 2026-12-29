@@ -144,6 +144,16 @@ func _init() -> void:
 		_check(game.quest == i + 1 and game.money == before + q.reward, "quest %d selesai dan dibayar" % i)
 
 	_check_npcs(game)
+	var W = load("res://world.gd")
+	for i in game.keepers.size():
+		var spot: Vector3 = game.keepers[i].position + Vector3(0, 0, 2.4 if W.STALLS[i][1] < 0 else -2.4)
+		game.player.position = spot
+		_check(W.walkable(spot) and not game._blocked(spot) and game.context() == "Toko", "toko %d bisa didatangi" % i)
+		game.cooldown = 0.0
+		game.act()
+		_check(game.bag.visible, "toko %d terbuka" % i)
+		game.bag.hide()
+	_check(W.walkable(Vector3(-50, 0, 21)) and not W.walkable(Vector3(-40, 0, 21)), "jembatan kedua")
 	var coins: int = game.money
 	game.money = 3000
 	game.player.position = game.stands.excl.position + Vector3(0, 0, 1.2)

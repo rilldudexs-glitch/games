@@ -11,10 +11,13 @@ const SPAN := 200.0  # panjang satu biome termasuk lorong
 const COLS := 50  # SPAN / CELL
 const CHUNK := 8  # sel per potongan gambar
 const CAVE_X := 36.0
-const LOBBY := Rect2(-27, -27, 61, 54)
+const LOBBY := Rect2(-96, -48, 130, 96)
+# [x, z] toko di jalan pertokoan; rumahnya dibangun di sini, penjualnya di main.gd
+const STALLS := [[-38, -10], [-38, 10], [-64, -10], [-64, 10], [-80, -10], [-80, 10]]
+const BRIDGES := [0.0, -50.0]
 const ENTRY := Rect2(32, -4, 10, 8)
 const SNOW := Color(0.93, 0.95, 1.0)
-const RIVER := Rect2(-28, 19.5, 62, 4.0)
+const RIVER := Rect2(-97, 19.5, 131, 4.0)
 
 const WOOD := Color(0.6, 0.4, 0.22)
 const DARKWOOD := Color(0.38, 0.24, 0.13)
@@ -33,8 +36,9 @@ func _init(parent: Node3D) -> void:
 func build_lobby() -> Node3D:
 	_batch = {}
 	var node := _flush(func() -> void:
-		put("dirt", Vector3(78, 1, 66), Vector3(3, -0.5, 0), SNOW)
+		put("dirt", Vector3(140, 1, 108), Vector3(-30, -0.5, 0), SNOW)
 		_village()
+		_district()
 		_forge()
 		_river()
 		_forge_grand()
@@ -275,17 +279,23 @@ func _forge() -> void:
 
 func _lobby_border() -> void:
 	# tebing batu bersalju mengelilingi lobby, terbuka di timur ke gua
-	for i in range(-30, 31, 6):
-		for spot in [Vector3(i, 0, -31), Vector3(i, 0, 31), Vector3(-31, 0, i), Vector3(37, 0, i)]:
-			if spot.x == 37 and absf(spot.z) < 8:
-				continue
+	var spots: Array = []  # [titik, arah keluar]
+	for x in range(-96, 35, 7):
+		spots.append([Vector3(x, 0, -52), Vector3(0, 0, -1)])
+		spots.append([Vector3(x, 0, 52), Vector3(0, 0, 1)])
+	for z in range(-48, 49, 7):
+		spots.append([Vector3(-100, 0, z), Vector3(-1, 0, 0)])
+		if absi(z) >= 8:
+			spots.append([Vector3(37, 0, z), Vector3(1, 0, 0)])
+	for e in spots:
+			var spot: Vector3 = e[0]
 			var h := rng.randf_range(7, 15)
-			var back: Vector3 = spot + Vector3(signf(spot.x) * 6.0 if absf(spot.x) >= 31 else 0.0, 0, signf(spot.z) * 6.0 if absf(spot.z) >= 31 else 0.0)
+			var back: Vector3 = spot + e[1] * 6.0
 			var tall := h + rng.randf_range(6, 12)
 			put("rock", Vector3(8, tall, 8), back + Vector3(0, tall / 2 - 1, 0), _shade(Color(0.5, 0.55, 0.68), 0.2), rng.randf_range(-0.3, 0.3))
 			put("dirt", Vector3(8.3, 0.9, 8.3), back + Vector3(0, tall - 0.8, 0), SNOW)
 			for k in 3:
-				put("rock", Vector3(2.5, rng.randf_range(2, 5), 2.5), spot + Vector3(rng.randf_range(-3, 3), 1.2, rng.randf_range(-3, 3)) - Vector3(signf(spot.x), 0, signf(spot.z)) * 1.5, _shade(Color(0.55, 0.58, 0.66), 0.3), rng.randf() * 3, "box", rng.randf_range(-0.3, 0.3))
+				put("rock", Vector3(2.5, rng.randf_range(2, 5), 2.5), spot + Vector3(rng.randf_range(-3, 3), 1.2, rng.randf_range(-3, 3)) - e[1] * 1.5, _shade(Color(0.55, 0.58, 0.66), 0.3), rng.randf() * 3, "box", rng.randf_range(-0.3, 0.3))
 			put("rock", Vector3(7, h, 7), spot + Vector3(0, h / 2 - 1, 0), _shade(Color(0.6, 0.64, 0.72), 0.25), rng.randf_range(-0.2, 0.2))
 			put("dirt", Vector3(7.3, 0.8, 7.3), spot + Vector3(0, h - 0.8, 0), SNOW)
 	for z in [-6.5, 6.5]:
@@ -303,21 +313,60 @@ func _lobby_border() -> void:
 
 func _river() -> void:
 	var z := RIVER.position.y + RIVER.size.y / 2
-	put("glow", Vector3(RIVER.size.x, 0.05, RIVER.size.y), Vector3(3, 0.04, z), Color(0.22, 0.5, 0.78))
-	for i in 90:  # batu tepi dan kilau air
-		var x := rng.randf_range(-27, 33)
-		if absf(x) < 2.6:
+	put("glow", Vector3(RIVER.size.x, 0.05, RIVER.size.y), Vector3(RIVER.get_center().x, 0.04, z), Color(0.22, 0.5, 0.78))
+	for i in 190:  # batu tepi dan kilau air
+		var x := rng.randf_range(RIVER.position.x + 1, RIVER.end.x - 1)
+		if BRIDGES.any(func(bx: float) -> bool: return absf(x - bx) < 2.6):
 			continue
 		var side := -1.0 if i % 2 == 0 else 1.0
 		put("rock", Vector3(1.1, 0.55, 0.8) * rng.randf_range(0.6, 1.3), Vector3(x, 0.15, z + side * 2.15), _shade(STONE, 0.3), rng.randf() * 3)
 		if i % 3 == 0:
 			put("glow", Vector3(0.9, 0.02, 0.1), Vector3(x, 0.08, z + rng.randf_range(-1.4, 1.4)), Color(0.75, 0.9, 1.0))
-	for k in 12:
-		put("plank", Vector3(3.8, 0.14, 0.42), Vector3(0, 0.08, RIVER.position.y - 0.4 + k * 0.44), _shade(WOOD, 0.2))
-	for x in [-1.9, 1.9]:
-		put("plank", Vector3(0.16, 0.16, 5.2), Vector3(x, 1.05, z), DARKWOOD)
-		for dz in [-2.5, 0.0, 2.5]:
-			put("plank", Vector3(0.24, 1.2, 0.24), Vector3(x, 0.6, z + dz), DARKWOOD)
+	for bx in BRIDGES:
+		for k in 12:
+			put("plank", Vector3(3.8, 0.14, 0.42), Vector3(bx, 0.08, RIVER.position.y - 0.4 + k * 0.44), _shade(WOOD, 0.2))
+		for x in [-1.9, 1.9]:
+			put("plank", Vector3(0.16, 0.16, 5.2), Vector3(bx + x, 1.05, z), DARKWOOD)
+			for dz in [-2.5, 0.0, 2.5]:
+				put("plank", Vector3(0.24, 1.2, 0.24), Vector3(bx + x, 0.6, z + dz), DARKWOOD)
+
+# jalan pertokoan ke barat dan perumahan
+func _district() -> void:
+	_road(Vector2(-28, 0), Vector2(-92, 0), 4.4)
+	_road(Vector2(-50, -46), Vector2(-50, 46), 3.2)
+	_road(Vector2(-92, -35), Vector2(-4, -35), 2.6)
+	_road(Vector2(-92, 38), Vector2(30, 38), 2.6)
+	put("cobble", Vector3(14, 0.08, 10), Vector3(-50, 0.04, 0), Color(0.7, 0.66, 0.6))
+	var walls := [Color(0.93, 0.83, 0.66), Color(0.8, 0.84, 0.9), Color(0.92, 0.72, 0.6), Color(0.86, 0.86, 0.78), Color(0.85, 0.7, 0.55)]
+	var roofs := [Color(0.75, 0.28, 0.22), Color(0.25, 0.42, 0.7), Color(0.3, 0.55, 0.32), Color(0.55, 0.35, 0.62), Color(0.8, 0.5, 0.2), Color(0.3, 0.5, 0.55)]
+	for i in STALLS.size():
+		var x: float = STALLS[i][0]
+		var z: float = STALLS[i][1]
+		_house(x, z, walls[i % 5], roofs[i])
+		var f := 1.0 if z < 0 else -1.0
+		for dx in [-2.2, 2.2]:  # tiang kanopi
+			put("plank", Vector3(0.18, 2.8, 0.18), Vector3(x + dx, 1.4, z + f * 4.6), DARKWOOD)
+			solid(x + dx, z + f * 4.6, 0.3)
+		for k in 8:
+			put("plain", Vector3(0.62, 0.12, 2.5), Vector3(x - 2.17 + k * 0.62, 2.95, z + f * 3.55), roofs[i] if k % 2 == 0 else Color.WHITE, 0.0, "box", f * 0.14)
+		put("plank", Vector3(3.0, 0.95, 0.7), Vector3(x, 0.48, z + f * 4.3), WOOD)
+		solid(x - 0.9, z + f * 4.3, 0.7)
+		solid(x + 0.9, z + f * 4.3, 0.7)
+		_barrel(x + 3.6, z + f * 2.6)
+	var n := 0
+	for z in [-26.0, -43.0, 31.0, 44.5]:
+		for x in [-88.0, -74.0, -62.0, -38.0, -26.0, -15.0, 14.0, 26.0]:
+			if z == -26.0 and x > 0:  # sudah ada rumah dan pohon di sini
+				continue
+			_house(x, z, walls[n % 5], roofs[(n * 5 + 2) % 6])
+			n += 1
+	for x in [-90, -71, -57, -44, -32]:
+		_lamp(x, 3.4)
+		_lamp(x + 4, -3.4)
+	for p in [[-93, 14], [-93, -16], [-57, 15], [-43, -18], [-20, -19], [-33, 28], [-81, 28], [8, 30], [20, -45], [3, -44], [-69, -19], [-21, 13]]:
+		_tree(p[0], p[1], rng.randf_range(0.9, 1.3), [Color(0.85, 0.35, 0.65), LEAF, Color(0.2, 0.45, 0.35)][rng.randi() % 3])
+		solid(p[0], p[1], 0.8)
+	_sign(-30, 3.6, "< PERTOKOAN")
 
 # bengkel sebagai pusat desa: menara cerobong, anak tangga, panji, obor
 func _forge_grand() -> void:
@@ -437,7 +486,7 @@ static func cell_of(p: Vector3) -> Vector2i:
 static func walkable(p: Vector3) -> bool:
 	var at := Vector2(p.x, p.z)
 	if p.x < FIRST:
-		if RIVER.has_point(at) and absf(p.x) > 1.8:
+		if RIVER.has_point(at) and BRIDGES.all(func(x: float) -> bool: return absf(p.x - x) > 1.8):
 			return false
 		return LOBBY.has_point(at) or ENTRY.has_point(at)
 	return cells(biome_at(p.x)).has(cell_of(p))

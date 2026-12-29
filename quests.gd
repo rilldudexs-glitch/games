@@ -8,7 +8,7 @@ const Items := preload("res://items.gd")
 const NPCS := {
 	"tetua": ["Tetua Wira", "Misi Cerita", Vector3(-4.5, 0, -2.5), Color(0.3, 0.2, 0.45), Color(0.8, 0.65, 1.0)],
 	"pemburu": ["Raka", "Pemburu (misi ulang)", Vector3(-12, 0, 3), Color(0.25, 0.35, 0.2), Color(0.6, 0.95, 0.5)],
-	"pedagang": ["Sari", "Pedagang (misi ulang)", Vector3(13, 0, 2.8), Color(0.15, 0.4, 0.5), Color(0.55, 0.85, 1.0)],
+	"pedagang": ["Dimas", "Pedagang (misi ulang)", Vector3(13, 0, 2.8), Color(0.15, 0.4, 0.5), Color(0.55, 0.85, 1.0)],
 	"papan": ["Papan Harian", "3 misi tiap hari", Vector3(-3, 0, 4.5), Color(0.4, 0.25, 0.13), Color(1.0, 0.85, 0.3)],
 	"dodo": ["Dodo", "Penambang tersesat", Vector3(50, 0, -6), Color(0.55, 0.4, 0.15), Color(1.0, 0.7, 0.4)],
 }

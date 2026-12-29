@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.11: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.12: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -18,6 +18,8 @@ const ANVIL := Vector3(2.4, 0, -9)
 const BROM := Vector3(0, 0, -9)
 const SPAWN := Vector3(0, 0, 3)
 const SHOP := Vector3(7, 0, 6)
+# urutan sama dengan World.STALLS: [nama toko, penjual, tab tas yang dibuka]
+const STALLS := [["Toko Pickaxe", "Bu Ratna", "Toko"], ["Gudang Senjata", "Pak Jaka", "Senjata"], ["Toko Armor", "Bima", "Armor"], ["Rumah Rune", "Nyai Sekar", "Rune"], ["Penjahit", "Lala", "Ava"], ["Peramal Ras", "Mbah Darmo", "Status"]]
 const TOOLS := ["pickaxe", "senjata"]
 const TOOL_ICON := ["beliung", "pedang"]
 
@@ -69,6 +71,7 @@ const EXCL_PRICE := 2500
 const STANDS := {"pick": Vector3(56, 0, 3), "excl": Vector3(62, 0, -3)}  # berseberangan supaya tulisannya tidak bertumpuk
 const EXCL_BONUS := {"mine": 25.0, "luck": 25.0}
 var excl := false  # Ember Pickaxe sudah dibeli
+var keepers: Array[Node3D] = []  # penjual di jalan pertokoan
 var stands := {}  # "pick"/"excl" -> pajangan di mulut Stone Cave
 var confirm := ""  # tekan dua kali supaya tidak terbeli tak sengaja
 var confirm_time := 0.0
@@ -132,6 +135,7 @@ func _ready() -> void:
 	_master()
 	_keeper()
 	_spawn_npcs()
+	_spawn_keepers()
 	_spawn_stands()
 	camera = Camera3D.new()
 	camera.far = 160.0
@@ -1077,7 +1081,7 @@ func _clear(head: Vector3, back: Vector3) -> float:
 			# jarak 1.3 m dari dinding supaya bongkahan yang menjorok tidak menutupi layar
 			if p.y < 9.0 and [Vector3(1.3, 0, 0), Vector3(-1.3, 0, 0), Vector3(0, 0, 1.3), Vector3(0, 0, -1.3)].any(func(o: Vector3) -> bool: return World.wall_at(p + o)):
 				return d - 0.5
-		elif p.y < 12.0 and (p.x < -28.0 or absf(p.z) > 28.0):
+		elif p.y < 12.0 and (p.x < World.LOBBY.position.x - 1.0 or absf(p.z) > World.LOBBY.end.y + 1.0):
 			return d - 0.5
 		d += 0.5
 	return zoom
@@ -1122,6 +1126,8 @@ func _nearest() -> Dictionary:
 
 # Apa yang akan dilakukan tombol aksi sekarang.
 func context() -> String:
+	if _near_stall() >= 0:
+		return "Toko"
 	if _near_stand() != "":
 		return "Beli"
 	if _near_npc() != "":
@@ -1160,7 +1166,8 @@ func act() -> void:
 		"Toko":
 			_release_stick()
 			fingers.clear()
-			open_bag("Toko")
+			var i := _near_stall()
+			open_bag(STALLS[i][2] if i >= 0 else "Toko")
 		"Tempa":
 			if ore_total() < 3:
 				_say("Butuh minimal 3 ore.")
@@ -1346,6 +1353,29 @@ func _ore_icon(k: int) -> Texture2D:
 	cam.look_at(Vector3.ZERO)
 	icons[k] = view.get_texture()
 	return icons[k]
+
+# ---------- jalan pertokoan ----------
+
+func _spawn_keepers() -> void:
+	var colors := [Color(0.6, 0.3, 0.2), Color(0.3, 0.3, 0.35), Color(0.25, 0.35, 0.55), Color(0.4, 0.2, 0.5), Color(0.8, 0.4, 0.55), Color(0.15, 0.4, 0.35)]
+	for i in STALLS.size():
+		var x: float = World.STALLS[i][0]
+		var z: float = World.STALLS[i][1]
+		var f := 1.0 if z < 0 else -1.0
+		var who := Character.new()
+		add_child(who)
+		who.dress({"shirt": colors[i], "pants": colors[i].darkened(0.5), "trim": colors[i].lightened(0.4), "hat": "", "cape": false, "aura": 0}, Color(0.85, 0.65, 0.48))
+		who.position = Vector3(x, 0, z + f * 3.3)
+		who.rotation.y = 0.0 if f > 0 else PI
+		_tag(who, "%s\n%s" % [STALLS[i][0], STALLS[i][1]], 4.6, Color(1.0, 0.85, 0.45), 80)
+		keepers.append(who)
+
+# toko yang mejanya ada di depan pemain; -1 kalau tidak ada
+func _near_stall() -> int:
+	for i in keepers.size():
+		if _near(keepers[i].position, 2.8):
+			return i
+	return -1
 
 func _side_quest(id: String) -> Dictionary:
 	if id == "papan":
@@ -1738,6 +1768,8 @@ func _update_hud(delta: float) -> void:
 	quest_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	quest_name.custom_minimum_size.x = 340
 	_npc_marks()
+	for k in keepers:
+		k.visible = player.position.distance_to(k.position) < 45.0
 	_update_stands(delta)
 	_marker(busy)
 	toast_time -= delta
