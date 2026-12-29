@@ -13,7 +13,7 @@ const CHUNK := 8  # sel per potongan gambar
 const CAVE_X := 36.0
 const LOBBY := Rect2(-96, -48, 130, 96)
 # [x, z] toko di jalan pertokoan; rumahnya dibangun di sini, penjualnya di main.gd
-const STALLS := [[-38, -10], [-38, 10], [-64, -10], [-64, 10], [-80, -10], [-80, 10]]
+const STALLS := [[-34, -9.6], [-34, 9.4], [-43, -9.0], [-43, 10.0], [-57, -10.2], [-57, 9.2]]
 const BRIDGES := [0.0, -50.0]
 const ENTRY := Rect2(32, -4, 10, 8)
 const SNOW := Color(0.93, 0.95, 1.0)
@@ -27,6 +27,7 @@ const LEAF := Color(0.24, 0.55, 0.22)
 var root: Node3D
 var solids: Array = []
 var buildings: Array[AABB] = []  # rumah dan menara, supaya kamera tidak masuk ke dalamnya
+var _xf := Transform3D()  # memutar satu rumah utuh
 var _batch := {}  # "tex|bentuk" -> [[transform, warna]]
 var rng := RandomNumberGenerator.new()
 
@@ -90,10 +91,10 @@ func put(tex: String, size: Vector3, pos: Vector3, color: Color, yrot := 0.0, sh
 	if not _batch.has(key):
 		_batch[key] = []
 	var b := Basis.from_euler(Vector3(tilt, yrot, 0)) * Basis.from_scale(size)
-	_batch[key].append([Transform3D(b, pos), color])
+	_batch[key].append([_xf * Transform3D(b, pos), color])
 
 func solid(x: float, z: float, r: float) -> void:
-	solids.append([Vector3(x, 0, z), r])
+	solids.append([_xf * Vector3(x, 0, z), r])
 
 func _shade(c: Color, amount := 0.12) -> Color:
 	return c.darkened(rng.randf() * amount)
@@ -109,6 +110,22 @@ func _road(a: Vector2, b: Vector2, w: float, tex := "cobble", color := Color(0.7
 		for s in [-1.0, 1.0]:
 			var p: Vector2 = a + d * ((i + 0.5) * 1.4 / d.length()) + side * s
 			put("rock", Vector3(0.35, 0.22, 0.55) * rng.randf_range(0.7, 1.2), Vector3(p.x, 0.08, p.y), _shade(STONE, 0.25), yr + rng.randf_range(-0.4, 0.4))
+
+# jalan berkelok: kurva halus lewat semua titik
+func _curve(points: Array, w: float) -> void:
+	var last: Vector2 = points[0]
+	for i in points.size() - 1:
+		var a: Vector2 = points[maxi(i - 1, 0)]
+		var d: Vector2 = points[mini(i + 2, points.size() - 1)]
+		var n := maxi(1, int(points[i].distance_to(points[i + 1]) / 3.5))
+		for k in range(1, n + 1):
+			var p: Vector2 = points[i].cubic_interpolate(points[i + 1], a, d, float(k) / n)
+			var over := (p - last).normalized() * 0.25  # tutup celah di tikungan
+			_road(last - over, p + over, w)
+			last = p
+
+func _free_spot(x: float, z: float) -> bool:
+	return not buildings.any(func(b: AABB) -> bool: return b.grow(1.5).has_point(Vector3(x, 1, z)))
 
 # pohon besar: akar, batang bersegi, dahan, tajuk bergerombol, salju di puncak, lampion
 func _tree(x: float, z: float, s := 1.0, leaf := LEAF) -> void:
@@ -170,7 +187,9 @@ func _window(at: Vector3, f: float, flowers := true) -> void:
 
 # rumah dua lantai: batu di bawah, rangka kayu menjorok di atas, atap curam, jendela loteng, cerobong.
 # tower = menara sudut berbendera (untuk toko)
-func _house(x: float, z: float, wall: Color, roof: Color, tower := false) -> void:
+func _house(x: float, z: float, wall: Color, roof: Color, tower := false, yaw := 0.0) -> void:
+	var mid := Vector3(x, 0, z)
+	_xf = Transform3D(Basis(Vector3.UP, yaw), mid) * Transform3D(Basis(), -mid)
 	var f := 1.0 if z < 0 else -1.0  # sisi depan menghadap alun-alun
 	put("rock", Vector3(5.8, 0.6, 5.2), Vector3(x, 0.3, z), STONE)
 	put("brick", Vector3(5.2, 3.0, 4.6), Vector3(x, 2.0, z), STONE.lightened(0.35).lerp(wall, 0.35))
@@ -215,7 +234,7 @@ func _house(x: float, z: float, wall: Color, roof: Color, tower := false) -> voi
 		put("glow", Vector3(0.26, 0.36, 0.26), Vector3(x + dx * 0.68, 2.8, front + f * 0.3), Color(1.0, 0.75, 0.3))
 	solid(x - 1.3, z, 2.6)
 	solid(x + 1.3, z, 2.6)
-	buildings.append(AABB(Vector3(x - 3.7, 0, z - 3.3), Vector3(7.4, 10.8, 6.6)))
+	buildings.append(_xf * AABB(Vector3(x - 3.7, 0, z - 3.3), Vector3(7.4, 10.8, 6.6)))
 	if tower:
 		var t := Vector3(x - 3.2, 0, z - f * 1.2)
 		put("rock", Vector3(2.7, 0.7, 2.7), t + Vector3(0, 0.35, 0), STONE, 0.0, "drum")
@@ -227,7 +246,8 @@ func _house(x: float, z: float, wall: Color, roof: Color, tower := false) -> voi
 		for y in [3.0, 5.6, 7.8]:
 			put("glow", Vector3(0.45, 0.8, 0.16), t + Vector3(0, y, f * 1.14), Color(1.0, 0.82, 0.45))
 		solid(t.x, t.z, 1.3)
-		buildings.append(AABB(t + Vector3(-1.7, 0, -1.7), Vector3(3.4, 13.0, 3.4)))
+		buildings.append(_xf * AABB(t + Vector3(-1.7, 0, -1.7), Vector3(3.4, 13.0, 3.4)))
+	_xf = Transform3D()
 
 func _lamp(x: float, z: float) -> void:
 	put("rock", Vector3(0.5, 0.3, 0.5), Vector3(x, 0.15, z), STONE)
@@ -245,15 +265,15 @@ func _barrel(x: float, z: float) -> void:
 
 func _village() -> void:
 	put("cobble", Vector3(18, 0.08, 14), Vector3(0, 0.03, -1), Color(0.72, 0.68, 0.62))
-	_road(Vector2(-9, 0), Vector2(-28, 0), 3.2)
-	_road(Vector2(9, 0), Vector2(36, 0), 3.2)
-	_road(Vector2(0, 6), Vector2(0, 26), 3.2)
-	_house(-15, 9, Color(0.93, 0.83, 0.66), Color(0.75, 0.28, 0.22))
-	_house(-7, 15, Color(0.8, 0.84, 0.9), Color(0.25, 0.42, 0.7))
-	_house(8, 15, Color(0.92, 0.72, 0.6), Color(0.3, 0.55, 0.32))
-	_house(16, 9, Color(0.86, 0.86, 0.78), Color(0.55, 0.35, 0.62))
-	_house(-16, -10, Color(0.85, 0.7, 0.55), Color(0.3, 0.5, 0.55))
-	_house(16, -10, Color(0.95, 0.9, 0.75), Color(0.8, 0.5, 0.2))
+	_curve([Vector2(-9, 0), Vector2(-18, -1.2), Vector2(-28, 0)], 3.6)
+	_curve([Vector2(9, 0), Vector2(17, 1.4), Vector2(27, -0.8), Vector2(36, 0)], 3.2)
+	_curve([Vector2(0, 6), Vector2(1.5, 11), Vector2(0, 16), Vector2(0, 26), Vector2(4, 32), Vector2(0, 38)], 3.0)
+	_house(-15, 9, Color(0.93, 0.83, 0.66), Color(0.75, 0.28, 0.22), false, 0.3)
+	_house(-7.5, 14, Color(0.8, 0.84, 0.9), Color(0.25, 0.42, 0.7), false, -0.25)
+	_house(8.5, 14, Color(0.92, 0.72, 0.6), Color(0.3, 0.55, 0.32), false, 0.2)
+	_house(16.5, 10, Color(0.86, 0.86, 0.78), Color(0.55, 0.35, 0.62), false, -0.35)
+	_house(-16, -10, Color(0.85, 0.7, 0.55), Color(0.3, 0.5, 0.55), false, -0.3)
+	_house(16, -10, Color(0.95, 0.9, 0.75), Color(0.8, 0.5, 0.2), false, 0.3)
 	# sumur
 	for i in 8:
 		var a := TAU * i / 8
@@ -280,9 +300,10 @@ func _village() -> void:
 		_barrel(p[0], p[1])
 	_sign(9, 2.6, "GUA >")
 	_sign(2.6, 9, "DESA BARA")
-	for p in [[-24, 17], [-12, 26], [13, 26], [25, 17], [-24, -4], [-23, -21], [23, -21], [-26, 8], [27, -4], [-10, -21], [10, -22], [-6, 26], [21, 26], [-21, 26], [28, 10], [-27, -14]]:
-		_tree(p[0], p[1], rng.randf_range(0.9, 1.3), [Color(0.85, 0.35, 0.65), LEAF, Color(0.2, 0.45, 0.35)][rng.randi() % 3])
-		solid(p[0], p[1], 0.8)
+	for p in [[-24, 17], [-12, 26], [13, 26], [25, 17], [-24, -9], [-23, -21], [23, -21], [-26, 17], [27, -4], [-10, -21], [10, -22], [-6, 26], [21, 26], [-21, 26], [28, 10], [-27, -14]]:
+		if _free_spot(p[0], p[1]):
+			_tree(p[0], p[1], rng.randf_range(0.9, 1.3), [Color(0.85, 0.35, 0.65), LEAF, Color(0.2, 0.45, 0.35)][rng.randi() % 3])
+			solid(p[0], p[1], 0.8)
 	# pohon natal
 	for i in 5:
 		var w := 3.2 - i * 0.6
@@ -400,10 +421,12 @@ func _river() -> void:
 
 # jalan pertokoan ke barat dan perumahan
 func _district() -> void:
-	_road(Vector2(-28, 0), Vector2(-92, 0), 4.4)
-	_road(Vector2(-50, -46), Vector2(-50, 46), 3.2)
-	_road(Vector2(-92, -35), Vector2(-4, -35), 2.6)
-	_road(Vector2(-92, 38), Vector2(30, 38), 2.6)
+	_curve([Vector2(-28, 0), Vector2(-38, 1.2), Vector2(-50, -0.6), Vector2(-63, 1.5), Vector2(-76, -2), Vector2(-92, 2.5)], 4.4)
+	_curve([Vector2(-44, -46), Vector2(-54, -31), Vector2(-48, -15), Vector2(-50, 0), Vector2(-50, 16), Vector2(-50, 27), Vector2(-45, 36), Vector2(-53, 46)], 3.0)
+	_curve([Vector2(-92, -20), Vector2(-80, -22), Vector2(-70, -19), Vector2(-58, -22), Vector2(-48, -16), Vector2(-32, -17.5), Vector2(-21, -17), Vector2(-10, -23), Vector2(-4, -31)], 2.4)
+	_curve([Vector2(-92, -36), Vector2(-76, -36), Vector2(-62, -33.5), Vector2(-51, -35), Vector2(-33, -34), Vector2(-20, -37), Vector2(-10, -23)], 2.2)
+	_curve([Vector2(-92, 40), Vector2(-78, 39.5), Vector2(-62, 37.5), Vector2(-45, 36), Vector2(-30, 39.5), Vector2(-14, 36.5), Vector2(0, 38), Vector2(16, 39.5), Vector2(30, 36)], 2.4)
+	_curve([Vector2(-63, 1.5), Vector2(-68, 9), Vector2(-66, 16), Vector2(-50, 16)], 2.0)
 	put("cobble", Vector3(14, 0.08, 10), Vector3(-50, 0.04, 0), Color(0.7, 0.66, 0.6))
 	var walls := [Color(0.93, 0.83, 0.66), Color(0.8, 0.84, 0.9), Color(0.92, 0.72, 0.6), Color(0.86, 0.86, 0.78), Color(0.85, 0.7, 0.55)]
 	var roofs := [Color(0.75, 0.28, 0.22), Color(0.25, 0.42, 0.7), Color(0.3, 0.55, 0.32), Color(0.55, 0.35, 0.62), Color(0.8, 0.5, 0.2), Color(0.3, 0.5, 0.55)]
@@ -424,19 +447,21 @@ func _district() -> void:
 		for dx in [-2.2, 2.2]:  # panji di tiang kanopi
 			put("plain", Vector3(0.55, 1.3, 0.06), Vector3(x + dx, 2.0, z + f * 4.75), roofs[i])
 			put("glow", Vector3(0.24, 0.24, 0.08), Vector3(x + dx, 2.2, z + f * 4.78), Color(1.0, 0.82, 0.3), 0.0, "box", 0.0)
-	var n := 0
-	for z in [-26.0, -43.0, 31.0, 44.5]:
-		for x in [-88.0, -74.0, -62.0, -38.0, -26.0, -15.0, 14.0, 26.0]:
-			if z == -26.0 and x > 0:  # sudah ada rumah dan pohon di sini
-				continue
-			_house(x, z, walls[n % 5], roofs[(n * 5 + 2) % 6])
-			n += 1
+	# [x, z, putaran]: bergerombol tiga-tiga, tidak segaris
+	var homes := [[-73, -11, 0.35], [-81.5, -14, -0.3], [-90, -9, 1.35], [-68, -27, -0.2], [-77, -29, 0.25], [-86, -27, -0.45],
+		[-37, -25, 0.25], [-28, -27, -0.35], [-19.5, -24, 0.15], [-63, -43, 0.3], [-38, -42, -0.25], [-29, -43.5, 0.4],
+		[-73, 11, -0.3], [-81.5, 14, 0.4], [-90, 10, -1.3], [-66, 30, 0.2], [-75, 33, -0.35], [-84, 30, 0.3],
+		[-38, 30, -0.25], [-29, 32, 0.3], [-20, 29.5, -0.15], [15, 31, 0.3], [23.5, 33, -0.3], [-61, 45, 0.15], [-34, 45, -0.2]]
+	for i in homes.size():
+		var h: Array = homes[i]
+		_house(h[0], h[1], walls[i % 5], roofs[(i * 5 + 2) % 6], false, h[2])
 	for x in [-90, -71, -57, -44, -32]:
-		_lamp(x, 3.4)
-		_lamp(x + 4, -3.4)
+		_lamp(x, 4.8)
+		_lamp(x + 4, -4.8)
 	for p in [[-93, 14], [-93, -16], [-57, 15], [-43, -18], [-20, -19], [-33, 28], [-81, 28], [8, 30], [20, -45], [3, -44], [-69, -19], [-21, 13]]:
-		_tree(p[0], p[1], rng.randf_range(0.9, 1.3), [Color(0.85, 0.35, 0.65), LEAF, Color(0.2, 0.45, 0.35)][rng.randi() % 3])
-		solid(p[0], p[1], 0.8)
+		if _free_spot(p[0], p[1]):
+			_tree(p[0], p[1], rng.randf_range(0.9, 1.3), [Color(0.85, 0.35, 0.65), LEAF, Color(0.2, 0.45, 0.35)][rng.randi() % 3])
+			solid(p[0], p[1], 0.8)
 	_sign(-30, 3.6, "< PERTOKOAN")
 
 # bengkel sebagai pusat desa: menara cerobong, anak tangga, panji, obor

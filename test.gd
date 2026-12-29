@@ -153,7 +153,7 @@ func _init() -> void:
 		game.act()
 		_check(game.bag.visible, "toko %d terbuka" % i)
 		game.bag.hide()
-	var head := Vector3(-38, 2, 1)
+	var head := Vector3(-34, 2, 1)
 	_check(game._clear(head, Vector3(0, 0.2, 1).normalized()) < 9.0, "kamera berhenti sebelum masuk rumah")
 	_check(W.walkable(Vector3(-50, 0, 21)) and not W.walkable(Vector3(-40, 0, 21)), "jembatan kedua")
 	var coins: int = game.money
