@@ -143,6 +143,7 @@ func _init() -> void:
 		_talk(game)
 		_check(game.quest == i + 1 and game.money == before + q.reward, "quest %d selesai dan dibayar" % i)
 
+	_check_npcs(game)
 	_check(game.player_level > 1 and game.stat_points > 0, "XP menaikkan level")
 	var pts: int = game.stat_points
 	var max_before: int = game.hp_max()
@@ -352,3 +353,36 @@ func _touch(game: Node3D, pos: Vector2) -> void:
 		e.pressed = down
 		e.position = pos
 		game._input(e)
+
+# semua NPC: ambil, penuhi, setor; misi ulang lanjut, papan habis setelah 3; tersimpan
+func _check_npcs(game: Node3D) -> void:
+	var Q = load("res://quests.gd")
+	for id in Q.NPCS:
+		for step in (Q.STORY.size() if id == "tetua" else (Q.DODO.size() if id == "dodo" else 3)):
+			_meet(game, id)
+			_check(game.side[id].on, "%s %d diterima" % [id, step])
+			var q: Dictionary = game._side_quest(id)
+			match q.type:
+				"mine": game.ores[q.ore] += q.n
+				"talk": _meet(game, q.target)
+				_:
+					for i in q.n:
+						game._count(q.type, q.get("rock", -1), q.get("biome", -1))
+			var before: int = game.money
+			_meet(game, id)
+			_check(game.side[id].i == step + 1 and game.money >= before + q.reward, "%s %d selesai" % [id, step])
+	_check(game._side_quest("papan").is_empty() and not game._side_quest("pemburu").is_empty(), "harian habis, misi ulang lanjut")
+	game.open_journal()
+	_check(game.journal != null, "jurnal terbuka")
+	game.close_journal()
+	game.side.papan.day = "2000-01-01"
+	_check(not game._side_quest("papan").is_empty(), "harian direset hari baru")
+	game._save()
+	var again := _new_game()
+	_check(again.side.tetua.i == Q.STORY.size() and again.side.pemburu.i == 3, "misi NPC tersimpan")
+	again.queue_free()
+
+func _meet(game: Node3D, id: String) -> void:
+	game.player.position = game.people[id].position + Vector3(0, 0, 1.2)
+	game.cooldown = 0.0
+	game.act()

@@ -6,7 +6,7 @@ const COLOR := [Color(0.78, 0.78, 0.78), Color(0.35, 0.85, 0.35), Color(0.3, 0.6
 
 # nama, warna dinding, warna langit, musuh, [aksen 1], [aksen 2], julukan batu
 const BIOMES := [
-	["Stone Cave", Color(0.55, 0.52, 0.5), Color(0.13, 0.13, 0.17), "Kerangka", ["", Color("75757f")], ["", Color("f28c4e")], "Stone"],
+	["Stone Cave", Color(0.55, 0.52, 0.5), Color(0.21, 0.13, 0.14), "Kerangka", ["", Color("3fe6dc")], ["", Color("f28c4e")], "Stone"],
 	["Abandoned Mine", Color(0.48, 0.44, 0.46), Color(0.1, 0.1, 0.16), "Kerangka Hangus", ["", Color("d9a98c")], ["", Color("9eb8cc")], "Mine"],
 	["Spore Wilds", Color(0.34, 0.46, 0.36), Color(0.07, 0.13, 0.1), "Slime", ["", Color("eef3ff")], ["", Color("33f273")], "Spore"],
 	["Frozen Abyss", Color(0.66, 0.78, 0.9), Color(0.14, 0.22, 0.34), "Golem Es", ["", Color("3373ff")], ["", Color("99f2ff")], "Frost"],

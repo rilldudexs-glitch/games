@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.9: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.10: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -9,6 +9,7 @@ const Forge := preload("res://forge.gd")
 const Tex := preload("res://tex.gd")
 const UI := preload("res://ui.gd")
 const Bag := preload("res://bag.gd")
+const Quests := preload("res://quests.gd")
 const SPEED := 6.0
 const REACH := 2.4
 const STICK_RADIUS := 110.0
@@ -55,6 +56,12 @@ var dialog: PanelContainer
 var dialog_text: Label
 var toast_time := 0.0
 var dialog_time := 0.0
+var dialog_name: Label
+var side := {}  # id NPC -> {"i", "n", "on", "day"}
+var track := "brom"  # misi yang tampil di panel dan ditunjuk penanda
+var people := {}  # id -> node NPC
+var journal: PanelContainer
+var quest_panel: PanelContainer
 var enemy_time := 0.0
 var last_enemy := {}
 var cave_mix := 0.0
@@ -114,6 +121,7 @@ func _ready() -> void:
 	player.rotation.y = PI
 	_master()
 	_keeper()
+	_spawn_npcs()
 	camera = Camera3D.new()
 	camera.far = 160.0
 	add_child(camera)
@@ -272,7 +280,8 @@ func _sky(mix: float) -> void:
 	var cave: Color = Items.BIOMES[World.biome_at(player.position.x) if player else 0][2]
 	env.background_color = Color(0.68, 0.8, 0.94).lerp(cave, mix)
 	env.fog_light_color = env.background_color
-	env.ambient_light_color = Color(0.64, 0.64, 0.68).lerp(Color(0.58, 0.55, 0.66), mix)
+	var tint := Color(0.78, 0.66, 0.6) if player and World.biome_at(player.position.x) == 0 else Color(0.58, 0.55, 0.66)
+	env.ambient_light_color = Color(0.64, 0.64, 0.68).lerp(tint, mix)
 
 # Master Brom: pandai besi berjanggut putih, sibuk menempa saat tidak diajak bicara.
 func _master() -> void:
@@ -334,7 +343,7 @@ func _load_biome(b: int) -> void:
 	biomes[b] = node
 	var r := RandomNumberGenerator.new()
 	r.seed = 300 + b
-	var free: Array = World.cells(b).keys().filter(func(c: Vector2i) -> bool: return c.x >= 3 and (c.y < -1 or c.y > 0))
+	var free: Array = World.cells(b).keys().filter(func(c: Vector2i) -> bool: return c.x >= 3 and (c.y < -1 or c.y > 0) and not (b == 0 and World.landmark(c) >= 0))
 	var used: Array[Vector2i] = []
 	for i in 92:
 		var c: Vector2i = free[r.randi() % free.size()]
@@ -542,7 +551,7 @@ func _hud() -> void:
 	marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	# panel misi
-	var quest_panel := PanelContainer.new()
+	quest_panel = PanelContainer.new()
 	quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	quest_panel.add_theme_stylebox_override("panel", _style(Color(0.1, 0.08, 0.08, 0.72), 14, Color(0.9, 0.62, 0.2), 14))
 	hud.add_child(quest_panel)
@@ -550,7 +559,7 @@ func _hud() -> void:
 	quest_panel.custom_minimum_size.x = 368
 	var rows := VBoxContainer.new()
 	quest_panel.add_child(rows)
-	_text(rows, 22, Color(1.0, 0.78, 0.3)).text = "MISI"
+	_text(rows, 22, Color(1.0, 0.78, 0.3)).text = "MISI  (ketuk: jurnal)"
 	quest_name = _text(rows, 28)
 	quest_bar = _bar(rows, Vector2(0, 20), Color(0.3, 0.8, 0.35))
 	quest_text = _text(rows, 22, Color(0.85, 0.85, 0.85))
@@ -577,7 +586,7 @@ func _hud() -> void:
 	_place(dialog, Vector2(0.5, 1), Vector2(-360, -320), Vector2(720, 150))
 	var talk := VBoxContainer.new()
 	dialog.add_child(talk)
-	_text(talk, 24, Color(1.0, 0.72, 0.3)).text = "Master Brom"
+	dialog_name = _text(talk, 24, Color(1.0, 0.72, 0.3))
 	dialog_text = _text(talk, 28)
 	dialog_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog_text.custom_minimum_size.x = 680
@@ -780,7 +789,7 @@ func _forged(used: Array, w: Dictionary) -> void:
 func _save() -> void:
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava}))
+		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava}))
 		f.flush()
 	if not f or f.get_error() != OK:
 		_say("GAGAL MENYIMPAN! Cek memori HP.")
@@ -860,6 +869,13 @@ func _load() -> void:
 	quest = _num(d.get("quest"), 0, 0, Items.quests().size())
 	progress = _num(d.get("progress"))
 	accepted = d.get("accepted") is bool and d.accepted
+	if d.get("side") is Dictionary:
+		for id in Quests.NPCS:
+			var e: Variant = d.side.get(id)
+			if e is Dictionary:
+				side[id] = {"i": _num(e.get("i")), "n": _num(e.get("n")), "on": e.get("on") is bool and e.on, "day": str(e.get("day", ""))}
+	if d.get("track") is String and Quests.NPCS.has(d.track):
+		track = d.track
 	for w in _list(d.get("weapons")):
 		var it := _item(w, "model", Items.MODELS.size() - 1)
 		if not it.is_empty():
@@ -887,19 +903,25 @@ func _say(text: String) -> void:
 	toast.text = text
 	toast_time = 3.0
 
-func _dialog(text: String) -> void:
+func _dialog(text: String, who := "Master Brom") -> void:
+	dialog_name.text = who
 	dialog_text.text = text
 	dialog.show()
 	dialog_time = 4.5
 
 # Kiri = stik jalan. Jari lain: geser = putar kamera, cubit = zoom. Aksi lewat tombol.
 func _input(event: InputEvent) -> void:
-	if bag.visible or forge.visible:
+	if bag.visible or forge.visible or journal != null:
 		_release_stick()
 		fingers.clear()
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
+			if quest_panel.visible and quest_panel.get_global_rect().has_point(event.position):
+				_release_stick()
+				fingers.clear()
+				open_journal()
+				return
 			if bag_button.get_global_rect().has_point(event.position):
 				_release_stick()
 				open_bag(bag_tab)
@@ -1009,6 +1031,8 @@ func _nearest() -> Dictionary:
 
 # Apa yang akan dilakukan tombol aksi sekarang.
 func context() -> String:
+	if _near_npc() != "":
+		return "Bicara"
 	# landasan dekat dengan Master Brom: yang lebih dekat yang menang
 	if _near(npc.position) and player.position.distance_to(npc.position) <= player.position.distance_to(ANVIL):
 		return "Bicara"
@@ -1033,7 +1057,11 @@ func act() -> void:
 	cooldown = 0.3
 	match context():
 		"Bicara":
-			_talk()
+			var who := _near_npc()
+			if who != "":
+				_talk_npc(who)
+			else:
+				_talk()
 		"Toko":
 			_release_stick()
 			fingers.clear()
@@ -1123,6 +1151,7 @@ func _impact() -> void:
 	else:
 		var drop: Array = best.drop if not best.drop.is_empty() else Items.roll_drop(best.biome, best.rock, bonus("luck"), rng)
 		ores[drop[0]] += drop[1]
+		_count("break", best.rock, best.biome)
 		var at: Vector3 = best.node.position
 		Rock.pop(self, at, Items.ore_color(drop[0]), drop[1], player)
 		Rock.float_text(self, at + Vector3(0, 3.0, 0), "+%d %s" % [drop[1], Items.ore_name(drop[0])], Items.ore_color(drop[0]), 64)
@@ -1139,9 +1168,170 @@ func current_quest() -> Dictionary:
 	return list[quest] if quest < list.size() else {}
 
 # kill dan forge hanya dihitung selama quest-nya aktif
-func _count(type: String) -> void:
+func _count(type: String, rock := -1, biome := -1) -> void:
 	if accepted and current_quest().get("type", "") == type:
 		progress += 1
+	for id in side:
+		var q := _side_quest(id)
+		if side[id].on and q.get("type", "") == type and (type != "break" or (q.rock == rock and q.biome == biome)):
+			side[id].n += 1
+
+# ---------- misi NPC lain ----------
+
+func _side_quest(id: String) -> Dictionary:
+	if id == "papan":
+		var today := Time.get_date_string_from_system()
+		if _side(id).day != today:
+			side[id] = {"i": 0, "n": 0, "on": false, "day": today}
+	return Quests.get_quest(id, _side(id))
+
+func _side(id: String) -> Dictionary:
+	if not side.has(id):
+		side[id] = {"i": 0, "n": 0, "on": false, "day": ""}
+	return side[id]
+
+func _side_have(id: String) -> int:
+	var q := _side_quest(id)
+	if q.is_empty():
+		return 0
+	return ores[q.ore] if q.type == "mine" else _side(id).n
+
+func _near_npc() -> String:
+	for id in people:
+		if _near(people[id].position):
+			return id
+	return ""
+
+func _talk_npc(id: String) -> void:
+	var title: String = Quests.NPCS[id][0]
+	# misi "temui orang ini" selesai dulu
+	for other in side:
+		var want := _side_quest(other)
+		if side[other].on and want.get("type", "") == "talk" and want.target == id and side[other].n < 1:
+			side[other].n = 1
+			_dialog("Jadi kau yang dikirim %s... Lihat kakiku. Sudah mulai keras. Sampaikan padanya." % Quests.NPCS[other][0], title)
+			_save()
+			return
+	var q := _side_quest(id)
+	if q.is_empty():
+		_dialog("Besok ada misi baru." if id == "papan" else "Belum ada lagi untukmu. Kembali nanti.", title)
+		return
+	var s := _side(id)
+	if not s.on:
+		s.on = true
+		s.n = 0
+		track = id
+		_dialog(q.talk, title)
+	elif _side_have(id) >= q.n:
+		if q.type == "mine":
+			ores[q.ore] -= q.n
+		money += q.reward
+		s.i += 1
+		s.on = false
+		_gain_xp(20 + q.n * 2)
+		if track == id:
+			track = "brom"
+		_dialog(("%s\n" % q.answer if q.has("answer") else "Selesai. ") + "+%d koin" % q.reward, title)
+	else:
+		track = id
+		_dialog("Belum beres: %s (%d/%d)" % [q.text, _side_have(id), q.n], title)
+	_save()
+
+func _spawn_npcs() -> void:
+	for id in Quests.NPCS:
+		var info: Array = Quests.NPCS[id]
+		var n: Node3D
+		if id == "papan":
+			n = Node3D.new()
+			add_child(n)
+			for x in [-0.9, 0.9]:
+				_box(n, Vector3(0.18, 2.2, 0.18), Vector3(x, 1.1, 0), info[3])
+			_box(n, Vector3(2.2, 1.3, 0.14), Vector3(0, 1.6, 0), info[3].lightened(0.2))
+			for k in 3:
+				_box(n, Vector3(0.45, 0.6, 0.05), Vector3(-0.65 + k * 0.65, 1.6, 0.1), Color(0.95, 0.9, 0.75))
+		else:
+			var who := Character.new()
+			add_child(who)
+			who.dress({"shirt": info[3], "pants": info[3].darkened(0.5), "trim": info[4], "hat": "", "cape": id == "tetua", "aura": 0}, Color(0.85, 0.65, 0.48))
+			n = who
+		n.position = info[2]
+		_tag(n, "%s\n%s" % [info[0], info[1]], 2.9, info[4], 40)
+		var mark := _tag(n, "!", 4.0, Color(1.0, 0.85, 0.2), 130)
+		mark.name = "tanda"
+		people[id] = n
+
+# "!" ada misi, "?" siap disetor
+func _npc_marks() -> void:
+	for id in people:
+		var n: Node3D = people[id]
+		n.visible = player.position.distance_to(n.position) < 60.0
+		if not n.visible:
+			continue
+		var q := _side_quest(id)
+		var mark: Label3D = n.get_node("tanda")
+		var on: bool = _side(id).on
+		mark.visible = not q.is_empty() and (not on or _side_have(id) >= q.n)
+		mark.text = "?" if on else "!"
+
+# ---------- jurnal ----------
+
+func open_journal() -> void:
+	close_journal()
+	journal = PanelContainer.new()
+	journal.add_theme_stylebox_override("panel", _style(Color(0.09, 0.07, 0.09, 0.97), 18, Color(0.9, 0.62, 0.2), 18))
+	hud.add_child(journal)
+	_place(journal, Vector2(0.5, 0.5), Vector2(-430, -320), Vector2(860, 640))
+	var col := VBoxContainer.new()
+	journal.add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	var title := _text(head, 34, Color(1.0, 0.75, 0.3))
+	title.text = "JURNAL"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_journal_button(head, "Tutup", close_journal)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
+	for id in ["brom"] + Quests.NPCS.keys():
+		var q: Dictionary = current_quest() if id == "brom" else _side_quest(id)
+		var on: bool = accepted if id == "brom" else _side(id).on
+		if q.is_empty():
+			continue
+		var row := HBoxContainer.new()
+		rows.add_child(row)
+		var text := _text(row, 24, Color.WHITE if on else Color(0.6, 0.6, 0.65))
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var who: String = "Master Brom" if id == "brom" else Quests.NPCS[id][0]
+		var got: int = have(q) if id == "brom" else _side_have(id)
+		text.text = "%s: %s  %d/%d" % [who, q.text, mini(got, q.n), q.n] if on else "%s: ada misi, temui dia" % who
+		if on:
+			_journal_button(row, "Dilacak" if track == id else "Lacak", func() -> void:
+				track = id
+				_save()
+				open_journal())
+	_text(rows, 30, Color(0.8, 0.65, 1.0)).text = "\nWABAH BATU"
+	for k in Quests.QUESTIONS.size():
+		var line := _text(rows, 24)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.text = "%s?  %s" % [Quests.QUESTIONS[k], Quests.STORY[k].answer if _side("tetua").i > k else "???"]
+
+func _journal_button(parent: Node, text: String, call: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(150, 56)
+	b.add_theme_font_size_override("font_size", 24)
+	b.pressed.connect(call, CONNECT_DEFERRED)
+	parent.add_child(b)
+
+func close_journal() -> void:
+	if journal:
+		journal.queue_free()
+		journal = null
 
 func have(q: Dictionary) -> int:
 	match q.type:
@@ -1185,6 +1375,9 @@ func _talk() -> void:
 func _blocked(pos: Vector3) -> bool:
 	if pos.distance_to(npc.position) < 0.9:
 		return true
+	for n in people.values():
+		if pos.distance_to(n.position) < 0.9:
+			return true
 	for c in solids:
 		if pos.distance_to(c[0]) < c[1]:
 			return true
@@ -1236,7 +1429,7 @@ func _process(delta: float) -> void:
 			n.position = step_to
 			n.rotation.y = atan2(goal.x - n.position.x, goal.z - n.position.z)
 		t.bite -= delta
-		if to.length() < gap + 0.3 and t.bite <= 0 and not bag.visible and not forge.visible:
+		if to.length() < gap + 0.3 and t.bite <= 0 and not bag.visible and not forge.visible and journal == null:
 			t.bite = 1.4
 			take_hit(t.dmg)
 			shake = 0.2
@@ -1281,19 +1474,30 @@ func _stream(delta: float) -> void:
 	_sky(cave_mix)
 
 # ke mana pemain harus pergi untuk misi sekarang
+# misi yang sedang dilacak: milik NPC lain atau Master Brom
+func _tracked() -> Dictionary:
+	if track != "brom" and _side(track).on:
+		return _side_quest(track)
+	return current_quest()
+
 func goal() -> Vector3:
-	var q := current_quest()
-	if q.is_empty() or not accepted or have(q) >= q.n:
+	var q := _tracked()
+	var mine: bool = track != "brom" and _side(track).on
+	if mine and _side_have(track) >= q.n:
+		return Quests.NPCS[track][2]
+	if not mine and (q.is_empty() or not accepted or have(q) >= q.n):
 		return BROM
+	if q.type == "talk":
+		return Quests.NPCS[q.target][2]
 	if q.type == "forge":
 		return ANVIL
 	if q.type == "buy":
 		return SHOP
-	var b: int = Items.ore_tier(q.ore) if q.type == "mine" else 0
+	var b: int = Items.ore_tier(q.ore) if q.type == "mine" else q.get("biome", 0)
 	var best := Vector3(World.biome_x(b) + 4.0, 0, 0)
 	var best_d := INF
 	for t in targets:
-		var match_it: bool = t.enemy if q.type == "kill" else (not t.enemy and t.biome == b)
+		var match_it: bool = t.enemy if q.type == "kill" else (not t.enemy and t.biome == b and (q.type != "break" or t.rock == q.rock))
 		var d: float = player.position.distance_to(t.node.position)
 		if match_it and t.dead <= 0 and d < best_d:
 			best = t.node.position
@@ -1303,7 +1507,7 @@ func goal() -> Vector3:
 func _marker(busy: bool) -> void:
 	var at := goal()
 	var dist := player.position.distance_to(at)
-	marker.visible = not busy and dist > 5.0 and not current_quest().is_empty()
+	marker.visible = not busy and dist > 5.0 and not _tracked().is_empty()
 	if not marker.visible:
 		return
 	var view := get_viewport().get_visible_rect().size
@@ -1315,9 +1519,9 @@ func _marker(busy: bool) -> void:
 	marker.text = "!\n%d m" % int(dist)
 
 func _update_hud(delta: float) -> void:
-	var busy: bool = forge.visible or bag.visible
+	var busy: bool = forge.visible or bag.visible or journal != null
 	for c in hud.get_children():
-		if c == forge or c is CenterContainer or c == base or c == knob or c == action_button or c == marker:
+		if c == forge or c == journal or c is CenterContainer or c == base or c == knob or c == action_button or c == marker:
 			continue
 		if c == dialog:
 			dialog_time -= delta
@@ -1338,17 +1542,28 @@ func _update_hud(delta: float) -> void:
 		enemy_name.text = last_enemy.name
 		enemy_bar.max_value = last_enemy.max
 		enemy_bar.value = last_enemy.hp
-	var q := current_quest()
-	if not q.is_empty():
-		var got := mini(have(q), q.n)
-		quest_name.text = q.text if accepted else "Temui Master Brom"
+	if track != "brom" and _side(track).on:
+		var q := _side_quest(track)
+		var got := mini(_side_have(track), q.n)
+		quest_name.text = q.text
 		quest_bar.max_value = q.n
-		quest_bar.value = got if accepted else 0
-		quest_text.text = "%d/%d   +%d koin" % [got, q.n, q.reward] if accepted else "%d/%d misi selesai" % [quest, Items.quests().size()]
+		quest_bar.value = got
+		quest_text.text = "%d/%d   +%d koin" % [got, q.n, q.reward]
 	else:
-		quest_name.text = "Semua misi selesai"
-		quest_bar.value = quest_bar.max_value
-		quest_text.text = ""
+		var q := current_quest()
+		if not q.is_empty():
+			var got := mini(have(q), q.n)
+			quest_name.text = q.text if accepted else "Temui Master Brom"
+			quest_bar.max_value = q.n
+			quest_bar.value = got if accepted else 0
+			quest_text.text = "%d/%d   +%d koin" % [got, q.n, q.reward] if accepted else "%d/%d misi selesai" % [quest, Items.quests().size()]
+		else:
+			quest_name.text = "Semua misi selesai"
+			quest_bar.value = quest_bar.max_value
+			quest_text.text = ""
+	quest_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quest_name.custom_minimum_size.x = 340
+	_npc_marks()
 	_marker(busy)
 	toast_time -= delta
 	toast.modulate.a = 0.0 if dialog.visible else clampf(toast_time, 0.0, 1.0)

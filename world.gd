@@ -345,6 +345,7 @@ static func biome_x(b: int) -> float:
 
 static var _cells := {}
 static var _pits := {}
+static var _path := {}  # sel garis tengah terowongan gua 1, dipasangi jalan batu
 
 # Denah biome dalam sel 4x4 m: aula bulat disambung terowongan berkelok,
 # cabang buntu, dan jurang berjembatan di tengah aula besar. Lorong di baris -1 dan 0.
@@ -359,19 +360,24 @@ static func cells(b: int) -> Dictionary:
 	var last := Vector2i(0, 0)
 	for i in 5:
 		var at := Vector2i(7 + i * 9 + r.randi_range(-1, 1), r.randi_range(-9, 9))
-		var rx := r.randi_range(6, 7)
-		var rz := r.randi_range(7, 10)
-		_tunnel(open, last, at)
+		var wide := 2 if b == 0 else 0  # gua 1: aula dan terowongan lebih lega
+		var rx := r.randi_range(6, 7) + wide / 2
+		var rz := r.randi_range(7, 10) + wide / 2
+		if b == 0:
+			_trace(last, at)
+		_tunnel(open, last, at, wide)
 		_disc(open, at, rx, rz)
 		halls.append([at, rx, rz])
 		last = at
 		# cabang buntu ke atas atau bawah
 		for side in [-1, 1]:
 			var end := Vector2i(at.x + r.randi_range(-4, 4), clampi(at.y + side * r.randi_range(15, 20), -24, 24))
-			_tunnel(open, at, end)
-			_disc(open, end, r.randi_range(4, 6), r.randi_range(4, 6))
+			_tunnel(open, at, end, wide)
+			_disc(open, end, r.randi_range(4, 6) + wide / 2, r.randi_range(4, 6) + wide / 2)
 	if b < 9:
-		_tunnel(open, last, Vector2i(COLS - 1, 0))
+		_tunnel(open, last, Vector2i(COLS - 1, 0), 2 if b == 0 else 0)
+		if b == 0:
+			_trace(last, Vector2i(COLS - 1, 0))
 	for h in halls:
 		if h[1] >= 5 and h[2] >= 5:
 			var c: Vector2i = h[0]
@@ -400,12 +406,21 @@ static func _disc(open: Dictionary, at: Vector2i, rx: int, rz: int) -> void:
 				_mark(open, at + Vector2i(x, z))
 
 # terowongan selebar 2 sel: datar dulu setengah jalan, lalu miring, lalu datar lagi
-static func _tunnel(open: Dictionary, a: Vector2i, b: Vector2i) -> void:
+static func _trace(a: Vector2i, b: Vector2i) -> void:
+	var p := a
+	while p != b:
+		_path[p] = true
+		if p.x != b.x and (p.x < (a.x + b.x) / 2 or p.y == b.y):
+			p.x += signi(b.x - p.x)
+		else:
+			p.y += signi(b.y - p.y)
+
+static func _tunnel(open: Dictionary, a: Vector2i, b: Vector2i, wide := 0) -> void:
 	var p := a
 	var mid := (a.x + b.x) / 2
 	var dig := func(c: Vector2i) -> void:
-		for ox in 3:
-			for oz in range(-2, 1):
+		for ox in 3 + wide:
+			for oz in range(-2 - wide / 2, 1 + wide / 2):
 				_mark(open, c + Vector2i(ox, oz))
 	dig.call(p)
 	while p != b:
@@ -468,6 +483,8 @@ func build_biome(b: int) -> Node3D:
 		chunks.append([chunk, mid])
 	root = keep
 	node.set_meta("chunks", chunks)
+	if b == 0:
+		_gate(node, x0)
 	var label := Label3D.new()
 	label.text = info[0]
 	label.position = Vector3(x0 + 3, 4.6, 0)
@@ -479,6 +496,9 @@ func build_biome(b: int) -> Node3D:
 	return node
 
 func _cell(b: int, cell: Vector2i, open: Dictionary, holes: Dictionary, wall: Color, info: Array) -> void:
+	if b == 0:
+		_stone_cave(cell, open, holes, wall)
+		return
 	var p := cell_center(b, cell)
 	var col: Color = info[4 + rng.randi() % 2][1]
 	if holes.has(cell):
@@ -543,3 +563,182 @@ func _cell(b: int, cell: Vector2i, open: Dictionary, holes: Dictionary, wall: Co
 			for k in 4:
 				var len := rng.randf_range(0.6, 1.8)
 				put("glow", Vector3(0.3, len, 0.3), base + side * (k - 1.5) * 0.35 + Vector3(0, len * 0.4, 0), col.darkened(rng.randf() * 0.2), rng.randf() * 3, "prism", rng.randf_range(-0.5, 0.5))
+
+# ---------- gua 1 (contoh desain): tebing berlapis, jalan batu, kolam lava, kayu tambang, kristal, jamur ----------
+
+const TEAL := Color(0.25, 0.95, 0.9)
+const AMBER := Color(1.0, 0.62, 0.16)
+const LAVA := Color(1.0, 0.36, 0.04)
+
+func _gate(node: Node3D, x0: float) -> void:
+	var keep := root
+	root = node
+	_flush(func() -> void:
+		for s in [-1.0, 1.0]:
+			var z: float = s * 6.2
+			for k in 5:
+				put("brick", Vector3(2.6 - k * 0.15, 1.8, 2.6 - k * 0.15), Vector3(x0 + 4, 0.9 + k * 1.8, z), _shade(Color(0.62, 0.52, 0.42), 0.2), rng.randf_range(-0.08, 0.08))
+			put("glow", Vector3(0.5, 1.6, 0.5), Vector3(x0 + 2.6, 4.2, z), AMBER)
+			solid(x0 + 4, z, 1.5)
+		for k in 9:  # lengkungan
+			var a := PI * k / 8.0
+			put("brick", Vector3(2.0, 1.5, 2.6), Vector3(x0 + 4, 8.6 + sin(a) * 3.0, cos(a) * 6.0), _shade(Color(0.55, 0.45, 0.36), 0.2), 0.0, "box", -cos(a) * 0.7)
+		put("glow", Vector3(2.2, 1.0, 1.0), Vector3(x0 + 4, 11.6, 0), TEAL, 0.0, "box", PI / 4))
+	root = keep
+
+# benda besar di tengah aula gua 1; -1 = sel biasa. Batu dan monster tidak muncul di sini.
+static func landmark(c: Vector2i) -> int:
+	var h := posmod(hash(c), 100)
+	if h >= 7 or _path.has(c):
+		return -1
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var o: Vector2i = c + Vector2i(dx, dz)
+			if not cells(0).has(o) or _path.has(o) or (o != c and posmod(hash(o), 100) < 7):
+				return -1
+	return 0 if h < 3 else (1 if h < 5 else 2)
+
+func _crystals(base: Vector3, side: Vector3, out: Vector3) -> void:
+	var tint := TEAL if rng.randf() < 0.7 else Color(0.75, 0.45, 1.0)
+	for k in 6:
+		var len := rng.randf_range(1.2, 4.6 if k == 0 else 2.6)
+		var lean := side * (k - 2.5) * 0.32 + out * rng.randf_range(0.0, 0.7)
+		put("glow", Vector3(len * 0.22, len, len * 0.22), base + lean + Vector3(0, len * 0.42, 0), tint.darkened(rng.randf() * 0.25), rng.randf() * 3, "prism", (k - 2.5) * 0.14)
+	put("glow", Vector3(2.8, 0.03, 2.8), base + Vector3(0, 0.04, 0), tint.darkened(0.55), PI / 4)
+
+func _mushrooms(base: Vector3, side: Vector3, out: Vector3) -> void:
+	for k in 3:
+		var h := rng.randf_range(0.6, 2.4)
+		var at := base + out * rng.randf_range(-0.2, 0.4) + side * (k - 1) * 1.0
+		put("plain", Vector3(0.22, h, 0.22), at + Vector3(0, h / 2, 0), Color(0.88, 0.82, 0.68))
+		put("glow", Vector3(h * 0.9, h * 0.22, h * 0.9), at + Vector3(0, h, 0), Color(0.95, 0.4, 0.55), rng.randf())
+		put("glow", Vector3(h * 0.5, h * 0.2, h * 0.5), at + Vector3(0, h * 1.18, 0), Color(1.0, 0.62, 0.7), rng.randf())
+
+func _landmark(p: Vector3, kind: int, warm: Color) -> void:
+	for i in 7:  # reruntuhan di kakinya
+		var a := TAU * i / 7.0
+		var s := rng.randf_range(0.5, 1.1)
+		put("rock", Vector3(s, s * 0.7, s), p + Vector3(sin(a) * 1.7, s * 0.25, cos(a) * 1.7), _shade(warm, 0.35), rng.randf() * 3, "box", rng.randf_range(-0.3, 0.3))
+	if kind == 0:  # pilar batu bertingkat
+		var y := 0.0
+		for i in 4:
+			var w := 3.0 - i * 0.55
+			var h := rng.randf_range(1.6, 2.8)
+			put("rock", Vector3(w, h, w), p + Vector3(rng.randf_range(-0.25, 0.25), y + h / 2, rng.randf_range(-0.25, 0.25)), _shade(warm.darkened(0.1 * i), 0.2), rng.randf() * 3, "box", rng.randf_range(-0.1, 0.1))
+			put("rock", Vector3(w + 0.35, 0.3, w + 0.35), p + Vector3(0, y + h, 0), warm.lightened(0.14), rng.randf() * 3)
+			y += h
+		put("glow", Vector3(0.7, 1.8, 0.7), p + Vector3(0, y + 0.8, 0), TEAL, 0.6, "prism")
+	elif kind == 1:
+		_crystals(p, Vector3.RIGHT, Vector3.FORWARD)
+		_crystals(p + Vector3(0, 0, 0.6), Vector3.FORWARD, Vector3.BACK)
+	else:
+		_mushrooms(p, Vector3.RIGHT, Vector3.FORWARD)
+		_mushrooms(p + Vector3(0, 0, 1.1), Vector3.FORWARD, Vector3.BACK)
+	solid(p.x, p.z, 1.9)
+
+func _stone_cave(cell: Vector2i, open: Dictionary, holes: Dictionary, wall: Color) -> void:
+	var p := cell_center(0, cell)
+	var warm := wall.lerp(Color(0.56, 0.4, 0.28), 0.6)
+	if holes.has(cell):
+		put("glow", Vector3(CELL, 0.2, CELL), p + Vector3(0, -0.7, 0), LAVA)
+		for i in 2:  # gumpalan terang dan kerak gelap
+			var at := p + Vector3(rng.randf_range(-1.6, 1.6), -0.56, rng.randf_range(-1.6, 1.6))
+			put("glow", Vector3(rng.randf_range(0.6, 1.4), 0.05, rng.randf_range(0.6, 1.4)), at, Color(1.0, 0.82, 0.15), rng.randf() * 3)
+			put("rock", Vector3(0.9, 0.3, 0.7), at + Vector3(rng.randf_range(-1, 1), 0.05, 0.9), Color(0.14, 0.08, 0.07), rng.randf() * 3)
+		for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			if not holes.has(cell + d):
+				put("rock", Vector3(0.6, 1.6, CELL) if d.x != 0 else Vector3(CELL, 1.6, 0.6), p + Vector3(d.x * 2.1, -0.75, d.y * 2.1), warm.darkened(0.5))
+		return
+	if open.has(cell):
+		var tone := 0.5 + 0.5 * sin(cell.x * 0.55) * cos(cell.y * 0.4)  # bercak lantai lebar
+		put("dirt", Vector3(CELL, 1.0, CELL), p + Vector3(0, -0.5, 0), _shade(warm.darkened(0.28).lerp(warm, tone), 0.07))
+		if holes.has(cell + Vector2i.UP) and holes.has(cell + Vector2i.DOWN):
+			for k in 5:
+				put("plank", Vector3(0.7, 0.14, 4.0), p + Vector3(k * 0.8 - 1.6, 0.05, 0), _shade(WOOD, 0.25))
+			for z in [-2.0, 2.0]:
+				put("plank", Vector3(CELL, 0.14, 0.14), p + Vector3(0, 1.0, z), DARKWOOD)
+				put("plank", Vector3(0.22, 1.1, 0.22), p + Vector3(-1.8, 0.55, z), DARKWOOD)
+			return
+		var mark := landmark(cell)
+		if mark >= 0:
+			_landmark(p, mark, warm)
+			return
+		if tone > 0.78:  # hamparan lumut
+			for k in 3:
+				put("grass", Vector3(rng.randf_range(1.4, 2.8), 0.04, rng.randf_range(1.4, 2.8)), p + Vector3(rng.randf_range(-1, 1), 0.02 + k * 0.006, rng.randf_range(-1, 1)), _shade(Color(0.36, 0.45, 0.26), 0.2), rng.randf() * 3)
+		if _path.has(cell):
+			for k in 5:  # batu jalan
+				put("cobble", Vector3(rng.randf_range(1.0, 1.8), 0.07, rng.randf_range(1.0, 1.8)), p + Vector3(rng.randf_range(-1.4, 1.4), 0.03 + k * 0.004, rng.randf_range(-1.4, 1.4)), _shade(Color(0.8, 0.68, 0.52), 0.25), rng.randf() * 3)
+			if cell.x % 9 == 4 and cell.y == 0:  # penyangga kayu tambang
+				for z in [-5.2, 5.2]:
+					put("plank", Vector3(0.6, 5.4, 0.6), p + Vector3(0, 2.7, z), DARKWOOD)
+					solid(p.x, p.z + z, 0.5)
+				put("plank", Vector3(0.7, 0.6, 11.4), p + Vector3(0, 5.5, 0), WOOD)
+				for z in [-2.6, 2.6]:
+					put("plank", Vector3(0.1, 0.7, 0.1), p + Vector3(0, 4.9, z), DARKWOOD)
+					put("glow", Vector3(0.45, 0.55, 0.45), p + Vector3(0, 4.35, z), AMBER)
+		elif rng.randf() < 0.07:  # retakan lava
+			var at := p + Vector3(0, 0.03, 0)
+			var yr := rng.randf() * TAU
+			for k in 4:
+				yr += rng.randf_range(-0.9, 0.9)
+				var step := Vector3(sin(yr), 0, cos(yr)) * 0.8
+				put("glow", Vector3(0.13 - k * 0.022, 0.03, 0.9), at + step / 2, LAVA.lerp(AMBER, rng.randf()), yr)
+				at += step
+		if rng.randf() < 0.5:
+			for i in rng.randi_range(1, 4):
+				var s := rng.randf_range(0.15, 0.55)
+				put("rock", Vector3(s * 1.4, s * 0.7, s), p + Vector3(rng.randf_range(-1.8, 1.8), s * 0.25, rng.randf_range(-1.8, 1.8)), _shade(warm, 0.4), rng.randf() * 3, "box", rng.randf_range(-0.2, 0.2))
+		return
+	var near := false
+	var edge: Array[Vector2i] = []
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var o := cell + Vector2i(dx, dz)
+			near = near or open.has(o) or holes.has(o)
+			if absi(dx) + absi(dz) == 1 and open.has(o):
+				edge.append(Vector2i(dx, dz))
+	if not near:
+		return
+	# tebing: tiga lapis miring, puncak bergerigi
+	var y := -1.0
+	for layer in 3:
+		var h := rng.randf_range(3.5, 6.5)
+		var shade := warm.darkened([0.12, 0.34, 0.52][layer])
+		put("rock", Vector3(CELL + rng.randf_range(0.1, 0.9), h, CELL + rng.randf_range(0.1, 0.9)), p + Vector3(rng.randf_range(-0.3, 0.3), y + h / 2, rng.randf_range(-0.3, 0.3)), _shade(shade, 0.18), rng.randf_range(-0.2, 0.2), "box", rng.randf_range(-0.07, 0.07))
+		y += h - 0.3
+	put("rock", Vector3(3.2, rng.randf_range(2.0, 5.0), 3.2), p + Vector3(0, y + 1.0, 0), warm.darkened(0.55), rng.randf() * 3, "prism", rng.randf_range(-0.25, 0.25))
+	for d in edge:
+		var out := Vector3(-d.x, 0, -d.y)  # menjauhi dinding
+		var face := p + Vector3(d.x * 2.0, 0, d.y * 2.0)
+		var side := Vector3(absi(d.y), 0, absi(d.x))
+		put("rock", Vector3(CELL * 0.8 if d.y != 0 else 1.0, 0.7, CELL * 0.8 if d.x != 0 else 1.0), face + out * 0.25 + Vector3(0, rng.randf_range(2.6, 5.0), 0), _shade(warm.lightened(0.14), 0.15), rng.randf_range(-0.15, 0.15))  # birai batu
+		for i in 3:
+			var s := rng.randf_range(0.8, 2.0)
+			put("rock", Vector3(s, s * rng.randf_range(0.6, 1.3), s), face + out * 0.3 + side * rng.randf_range(-1.8, 1.8) + Vector3(0, s * 0.25, 0), _shade(warm, 0.4), rng.randf() * 3, "box", rng.randf_range(-0.45, 0.45))
+		var roll := rng.randf()
+		if roll < 0.12:  # kristal raksasa
+			_crystals(face + out * 0.5, side, out)
+		elif roll < 0.21:  # jamur menyala
+			_mushrooms(face + out * 0.6, side, out)
+		elif roll < 0.33:  # obor besar
+			var t := face + out * 0.45
+			put("plank", Vector3(0.22, 1.4, 0.22), t + Vector3(0, 2.2, 0), DARKWOOD)
+			put("glow", Vector3(0.6, 0.8, 0.6), t + Vector3(0, 3.2, 0), LAVA)
+			put("glow", Vector3(0.34, 0.6, 0.34), t + Vector3(0, 3.7, 0), Color(1.0, 0.88, 0.3), PI / 4)
+		elif roll < 0.39:  # peti dan tong tambang
+			var t := face + out * 0.9
+			for k in [Vector3(-0.6, 0.5, 0), Vector3(0.5, 0.45, 0.1), Vector3(-0.1, 1.4, 0)]:
+				put("plank", Vector3(0.95, 0.95, 0.95), t + side * k.x + Vector3(0, k.y, 0), _shade(WOOD, 0.3), rng.randf())
+			solid(t.x, t.z, 1.1)
+		elif roll < 0.44:  # rel dan gerobak berisi ore
+			var t := face + out * 1.5
+			var yr := atan2(side.x, side.z)
+			for k in 6:
+				put("plank", Vector3(1.6, 0.08, 0.25), t + side * (k * 0.7 - 1.75) + Vector3(0, 0.05, 0), DARKWOOD, yr)
+			for w in [-0.55, 0.55]:
+				put("plain", Vector3(0.1, 0.1, 4.2), t + out * w + Vector3(0, 0.14, 0), Color(0.45, 0.45, 0.5), yr)
+			put("plank", Vector3(1.3, 0.8, 1.7), t + Vector3(0, 0.75, 0), Color(0.42, 0.3, 0.22), yr)
+			for k in 5:
+				put("glow" if k % 2 == 0 else "rock", Vector3(0.5, 0.45, 0.5), t + side * rng.randf_range(-0.6, 0.6) + Vector3(0, 1.25, 0), AMBER if k % 2 == 0 else warm, rng.randf() * 3, "box", 0.5)
+			solid(t.x, t.z, 1.2)

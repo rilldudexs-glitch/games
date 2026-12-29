@@ -31,13 +31,24 @@ static func mesh(stone: Color, vein: Color, kind: int, stage: int) -> ArrayMesh:
 		_boulder(rocks, rng, Vector3(sin(a), 0, cos(a)) * rng.randf_range(0.9, 1.4) + Vector3(0, 0.08, 0), Vector3.ONE * rng.randf_range(0.1, 0.22), base.darkened(0.15))
 	var out := rocks.commit()
 	out.surface_set_material(0, Tex.material("rock", Color.WHITE, true))
-	if kind > 0:  # urat menyala
-		var gems := SurfaceTool.new()
-		gems.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in (6 if kind == 1 else 9):
-			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.0, 1), rng.randf_range(-1, 1)).normalized()
-			_crystal(gems, Vector3(0, 0.62 * core, 0) + dir * Vector3(0.82, 0.74, 0.78) * core, dir, rng.randf_range(0.22, 0.34), 0.09, vein)
-		gems.commit(out)
+	if kind > 0:  # retakan menyala seperti inti vulkanik
+		var glow := SurfaceTool.new()
+		glow.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var center := Vector3(0, 0.62 * core, 0)
+		for i in (6 if kind == 1 else 10):
+			var yaw := TAU * i / (6.0 if kind == 1 else 10.0) + rng.randf_range(-0.3, 0.3)
+			var lat := rng.randf_range(0.0, 0.5)
+			var at := Vector3(cos(lat) * sin(yaw), sin(lat), cos(lat) * cos(yaw))
+			for k in 5:  # merambat ke atas sambil berkelok
+				var next := (at + Vector3(rng.randf_range(-0.32, 0.32), rng.randf_range(0.08, 0.34), rng.randf_range(-0.32, 0.32))).normalized()
+				var side := (next - at).cross(at).normalized() * (0.045 - k * 0.008) * (1.0 if kind == 1 else 1.3)
+				var p0 := center + at * Vector3(1.09, 0.99, 1.05) * core
+				var p1 := center + next * Vector3(1.09, 0.99, 1.05) * core
+				var c := vein.lightened(0.35 if k < 2 else 0.1)
+				_tri(glow, p0 - side, p0 + side, p1 - side, center, c)
+				_tri(glow, p0 + side, p1 + side, p1 - side, center, c)
+				at = next
+		glow.commit(out)
 		out.surface_set_material(1, Tex.material("glow", Color.WHITE, true))
 	_mesh[key] = out
 	return out
