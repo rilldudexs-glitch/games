@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.16: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.17: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -80,6 +80,7 @@ var confirm := ""  # tekan dua kali supaya tidak terbeli tak sengaja
 var confirm_time := 0.0
 var enemy_time := 0.0
 var last_enemy := {}
+var rest_heal := 0.0
 var cave_mix := 0.0
 var save_version := 4
 var action_button: Button
@@ -363,7 +364,11 @@ func _load_biome(b: int) -> void:
 	r.seed = 300 + b
 	var free: Array = World.cells(b).keys().filter(func(c: Vector2i) -> bool: return c.x >= 3 and (c.y < -1 or c.y > 0) and not (b == 0 and (World.landmark(c) >= 0 or STANDS.values().any(func(p: Vector3) -> bool: return p.distance_to(World.cell_center(0, c)) < 6.5))))
 	var used: Array[Vector2i] = []
-	for i in 92:
+	if b == 0:
+		# sisakan arena, api unggun, patung, dan rel
+		var z := World.halls0
+		free = free.filter(func(c: Vector2i) -> bool: return (c - z[4]).length() > 5.0 and (c - z[3]).length() > 2.0 and (c - z[1]).length() > 3.0 and not (absi(c.x - z[2].x) <= 4 and c.y == z[2].y + 1))
+	for i in (70 if b == 0 else 92):  # musuh gua 1 ditaruh per zona di bawah
 		var c: Vector2i = free[r.randi() % free.size()]
 		while used.any(func(u: Vector2i) -> bool: return (u - c).length() < 2.0):
 			c = free[r.randi() % free.size()]
@@ -371,9 +376,29 @@ func _load_biome(b: int) -> void:
 		if i < 70:  # 42 batu biasa, 21 urat, 7 kristal
 			_spawn_ore(node, b, 0 if i < 42 else (1 if i < 63 else 2), World.cell_center(b, c))
 		else:
-			_spawn_enemy(node, b, World.cell_center(b, c), false)
+			_spawn_enemy(node, b, World.cell_center(b, c), false, "gerobak" if b == 1 and i % 3 == 0 else "")
+	if b == 0:
+		_stone_zones(node, free, used)
 	if b == 9:
 		_spawn_enemy(node, b, World.cell_center(b, free.reduce(func(m: Vector2i, c: Vector2i) -> Vector2i: return c if c.x > m.x else m)), true)
+
+# mulut gua aman; musuh sesuai zona; boss di ruang lonceng
+func _stone_zones(node: Node3D, free: Array, used: Array[Vector2i]) -> void:
+	var z := World.halls0
+	var plan := [["ronda", (z[0] + z[1]) / 2, 2], ["batu", z[1], 3], ["ronda", z[2], 3], ["", z[2], 4], ["batu", z[2], 2], ["", z[3], 3], ["batu", z[3], 1]]
+	for row in plan:
+		var near: Array = free.filter(func(c: Vector2i) -> bool: return not used.has(c))
+		near.sort_custom(func(m: Vector2i, n: Vector2i) -> bool: return (m - row[1]).length_squared() < (n - row[1]).length_squared())
+		for k in row[2]:
+			var c: Vector2i = near[mini(k * 4 + 3, near.size() - 1)]
+			used.append(c)
+			_spawn_enemy(node, 0, World.cell_center(0, c), false, row[0])
+	_spawn_ore(node, 0, 2, World.cell_center(0, World.secret0))
+	for dx in [-2, 2]:
+		_spawn_ore(node, 0, 2, World.cell_center(0, World.secret0 + Vector2i(dx, 0)))
+	for k in 4:  # pasukan arena
+		_spawn_enemy(node, 0, World.cell_center(0, z[4] + [Vector2i(-2, -2), Vector2i(-2, 2), Vector2i(2, -2), Vector2i(2, 2)][k]), false)
+	_spawn_enemy(node, 0, World.cell_center(0, z[4] + Vector2i(1, 0)), true, "mandor")
 
 func _unload_biome(b: int) -> void:
 	targets = targets.filter(func(t: Dictionary) -> bool: return t.biome != b)
@@ -430,9 +455,11 @@ func _restore(t: Dictionary) -> void:
 	Rock.hide_reveal(t.shell)
 	Rock.set_bar(t.bar, t.hp, t.max)
 
-func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool) -> void:
+func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool, kind := "") -> void:
 	var n := Node3D.new()
 	var name: String = "Raja Bara" if boss else Items.BIOMES[b][3]
+	if kind != "":
+		name = {"ronda": "Kerangka Ronda", "batu": "Si Setengah Batu", "gerobak": "Penarik Gerobak", "mandor": "Mandor Lonceng"}[kind]
 	var eye: Color = Items.BIOMES[b][4][1]
 	var body: Color = Items.BIOMES[b][1].lightened(0.15)
 	var speed := 2.8
@@ -448,8 +475,9 @@ func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool) -> void:
 		_box(rig, Vector3(1.2, 0.9, 1.2), Vector3(0, 0.45, 0), Color(0.3, 0.9, 0.5))
 		for x in [-0.25, 0.25]:
 			_box(rig, Vector3(0.16, 0.2, 0.04), Vector3(x, 0.55, 0.62), Color.BLACK)
-	elif name in ["Kerangka", "Kerangka Hangus", "Mumi", "Hantu"]:
-		var bone: Color = {"Kerangka": Color(0.92, 0.9, 0.8), "Kerangka Hangus": Color(0.35, 0.3, 0.28), "Mumi": Color(0.85, 0.75, 0.52), "Hantu": Color(0.55, 0.5, 0.8)}[name]
+	elif kind != "batu" and (kind != "" or name in ["Kerangka", "Kerangka Hangus", "Mumi", "Hantu"]):
+		var bone: Color = {"Kerangka": Color(0.92, 0.9, 0.8), "Kerangka Hangus": Color(0.35, 0.3, 0.28), "Mumi": Color(0.85, 0.75, 0.52), "Hantu": Color(0.55, 0.5, 0.8),
+			"Kerangka Ronda": Color(0.92, 0.9, 0.8), "Penarik Gerobak": Color(0.35, 0.3, 0.28), "Mandor Lonceng": Color(0.6, 0.58, 0.52)}[name]
 		head = Character.joint(rig, Vector3(0, 1.62, 0))
 		_box(head, Vector3(0.6, 0.6, 0.55), Vector3(0, 0.28, 0), bone)
 		for y in [1.35, 1.1, 0.85]:
@@ -472,11 +500,43 @@ func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool) -> void:
 			legs.append(_limb(rig, Vector3(x, 0.8, 0), Vector3(0.45, 0.8, 0.5), body))
 			Character.box(head, Vector3(0.14, 0.1, 0.04), Vector3(x * 0.5, 0.32, 0.32), eye, true)
 		Character.box(rig, Vector3(0.35, 0.35, 0.05), Vector3(0, 1.4, 0.42), eye, true)
+	var prop: Node3D = null
+	if kind == "batu":  # warga separuh membatu: kulit di kanan, batu di kiri
+		speed = 1.3
+		top = 2.5
+		var skin := Color(0.9, 0.7, 0.55)
+		var rock := Color(0.52, 0.52, 0.56)
+		_box(rig, Vector3(0.55, 1.0, 0.55), Vector3(-0.27, 1.3, 0), Color(0.45, 0.3, 0.22))
+		_box(rig, Vector3(0.6, 1.1, 0.65), Vector3(0.29, 1.32, 0), rock)
+		head = Character.joint(rig, Vector3(0, 1.85, 0))
+		_box(head, Vector3(0.65, 0.6, 0.6), Vector3(0, 0.3, 0), skin)
+		_box(head, Vector3(0.34, 0.66, 0.64), Vector3(0.19, 0.31, 0), rock)
+		for x in [-0.15, 0.15]:
+			Character.box(head, Vector3(0.11, 0.07, 0.04), Vector3(x, 0.34, 0.34), Color.BLACK)
+		arms = [_limb(rig, Vector3(-0.68, 1.75, 0), Vector3(0.24, 1.0, 0.26), skin), _limb(rig, Vector3(0.75, 1.75, 0), Vector3(0.45, 1.25, 0.5), rock)]
+		legs = [_limb(rig, Vector3(-0.27, 0.8, 0), Vector3(0.28, 0.8, 0.3), Color(0.25, 0.22, 0.3)), _limb(rig, Vector3(0.29, 0.8, 0), Vector3(0.5, 0.8, 0.55), rock)]
+	elif kind == "ronda":
+		prop = Character.joint(arms[1][1], Vector3(0, -0.55, 0))
+		_box(prop, Vector3(0.36, 0.36, 0.36), Vector3.ZERO, World.GOLD)
+		_box(prop, Vector3(0.48, 0.1, 0.48), Vector3(0, -0.22, 0), World.GOLD.darkened(0.2))
+	elif kind == "gerobak":
+		top = 2.5
+		prop = Character.joint(n, Vector3(0, 0, 1.0))
+		_box(prop, Vector3(1.3, 0.7, 1.0), Vector3(0, 0.75, 0), World.WOOD)
+		_box(prop, Vector3(1.0, 0.3, 0.7), Vector3(0, 1.2, 0), Color(0.16, 0.14, 0.16))
+		for x in [-0.72, 0.72]:
+			_box(prop, Vector3(0.14, 0.55, 0.55), Vector3(x, 0.28, 0), Color(0.2, 0.2, 0.22))
+	elif kind == "mandor":
+		speed = 2.0
+		_box(head, Vector3(0.8, 0.22, 0.75), Vector3(0, 0.66, 0), Color(0.8, 0.55, 0.15))  # helm mandor
+		prop = Character.joint(arms[1][1], Vector3(0, -0.75, 0))
+		_box(prop, Vector3(0.75, 0.7, 0.75), Vector3.ZERO, World.GOLD)
+		_box(prop, Vector3(1.0, 0.22, 1.0), Vector3(0, -0.42, 0), World.GOLD.darkened(0.2))
 	var hp_full := roundf(3.0 * pow(1.0 + b, 1.4)) * (6.0 if boss else 1.0)
 	if boss:
 		n.scale = Vector3.ONE * 1.8
 	var tag := _tag(n, "", top + 0.5, Color(1.0, 0.55, 0.45), 40)
-	_add_target(parent, n, b, pos, {"enemy": true, "boss": boss, "name": name, "hp": hp_full, "speed": speed, "tag": tag,
+	_add_target(parent, n, b, pos, {"enemy": true, "kind": kind, "state": "", "clock": 0.0, "rest": 1.0, "alert": 0.0, "phase": 1, "line": 0, "prop": prop, "boss": boss, "name": name, "hp": hp_full, "speed": speed, "tag": tag,
 		"rig": rig, "head": head, "arms": arms, "legs": legs, "walk": 0.0, "blend": 0.0, "idle_t": randf() * TAU, "flinch": 0.0,
 		"dmg": (1 + b / 3) * (2 if boss else 1), "money": int(5 * pow(b + 1.0, 1.5)) * (10 if boss else 1)})
 	_enemy_tag(targets.back())
@@ -1265,6 +1325,179 @@ func _end_forge() -> void:
 	_hold_tool()
 	yaw = 0.0
 
+func b0_fire(p: Vector3) -> bool:
+	return biomes.has(0) and p.distance_to(World.cell_center(0, World.halls0[3])) < 4.5
+
+func _calm(t: Dictionary) -> void:
+	t.merge({"state": "", "clock": 0.0, "rest": 1.0, "alert": 0.0, "phase": 1, "line": 0}, true)
+	if t.kind in ["mandor", "ronda"]:
+		t.prop.show()
+
+func _hurt_player(dmg: int) -> void:
+	take_hit(dmg)
+	shake = 0.3
+	if hp <= 0:
+		hp = hp_max()
+		player.position = SPAWN
+		player.swing = -1.0
+		pending = {}
+		yaw = 0.0
+		_say("Kamu pingsan. Kembali ke lobby.")
+
+func _shout(n: Node3D, text: String, color := Color(1.0, 0.85, 0.3)) -> void:
+	Rock.float_text(self, n.position + Vector3(0, 3.4 * n.scale.y, 0), text, color, 64)
+
+# lonceng: semua musuh di sekitar mengejar; di arena, pasukan yang tumbang bangkit
+func _ring(t: Dictionary) -> void:
+	_shout(t.node, "TENG!")
+	for o in targets:
+		if o.enemy and o != t and o.biome == t.biome and o.node.position.distance_to(t.node.position) < 24.0:
+			o.alert = 7.0
+			if t.kind == "mandor" and o.dead > 0:
+				o.dead = 0.05
+
+const LINES := [
+	"Loncengku... pecah.",
+	"Aku membunyikannya untuk membangunkan warga...",
+	"...tapi yang bangun malah mayat.",
+	"Lonceng itu bukan buatanku.",
+	"Brom... dia yang menempanya.",
+]
+
+func _enemy_step(t: Dictionary, delta: float) -> void:
+	var n: Node3D = t.node
+	if bag.visible or forge.visible or journal != null:
+		return
+	var to: Vector3 = player.position - n.position
+	t.alert = maxf(t.alert - delta, 0.0)
+	t.rest = maxf(t.rest - delta, 0.0)
+	var gap := 2.0 if t.boss else 1.2
+	var near: bool = to.length() < gap + 0.3
+	var walking := false
+	var face := Vector3.INF
+	if t.state == "":
+		var goal: Vector3 = player.position if to.length() < (14.0 if t.boss else 7.0) or t.alert > 0 else t.home
+		var step_to := n.position.move_toward(goal, t.speed * delta)
+		walking = n.position.distance_to(goal) > gap and World.walkable(step_to)
+		if walking:
+			n.position = step_to
+		if walking or near:
+			face = player.position if near else goal
+		match t.kind:
+			"ronda":
+				if to.length() < 7.0 and t.rest <= 0:
+					_begin(t, "ring", 1.0)
+			"batu":
+				if near and t.rest <= 0:
+					_begin(t, "slam", 0.8)
+			"gerobak":
+				if to.length() > 3.0 and to.length() < 11.0 and t.rest <= 0:
+					_begin(t, "aim", 0.7)
+					_shout(n, "!")
+			"mandor":
+				if t.rest <= 0 and to.length() < (16.0 if t.phase == 1 else 4.0):
+					_begin(t, "ring" if t.phase == 1 else "sweep", 1.0)
+		if t.kind in ["", "ronda", "gerobak", "mandor"]:
+			t.bite -= delta
+			if not near:
+				t.bite = maxf(t.bite, 0.35)  # sempat ancang-ancang sebelum gigitan pertama
+			elif t.bite <= 0 and t.state == "":
+				t.bite = 1.4
+				_hurt_player(t.dmg)
+	else:
+		t.clock -= delta
+		match t.state:
+			"ring":
+				if t.clock <= 0:
+					_ring(t)
+					_end(t, 9.0 if t.boss else 12.0)
+			"slam":
+				if t.clock <= 0:
+					if to.length() < 2.6:
+						_hurt_player(t.dmg * 3)
+					shake = 0.3
+					_begin(t, "stun", 2.0)
+			"aim":
+				face = player.position
+				if t.clock <= 0:
+					_begin(t, "charge", 1.2)
+					t.aim = Vector3(to.x, 0, to.z).normalized()
+					t.hit = false
+			"charge":
+				var next: Vector3 = n.position + t.aim * 10.0 * delta
+				if not World.walkable(next + t.aim * 1.2):
+					shake = 0.3
+					_shout(n, "BRAK!")
+					_begin(t, "stun", 2.5)
+				else:
+					n.position = next
+					walking = true
+					if not t.hit and player.position.distance_to(next + t.aim) < 1.6:
+						t.hit = true
+						_hurt_player(t.dmg * 2)
+					if t.clock <= 0:
+						_end(t, 3.0)
+			"sweep":
+				if t.clock <= 0:
+					_shout(n, "DUAR!")
+					shake = 0.4
+					if to.length() < 4.5:
+						_hurt_player(t.dmg * 2)
+					_begin(t, "stun", 1.2)
+			"talk":
+				face = player.position
+				if t.clock <= 0:
+					if t.line < LINES.size():
+						_say("Mandor Lonceng: " + LINES[t.line])
+						t.line += 1
+						t.clock = 2.6
+					else:
+						_defeat(t)
+						return
+			"stun":
+				if t.clock <= 0:
+					_end(t, 1.5 if t.kind == "batu" else 3.0)
+	if face != Vector3.INF and Vector2(face.x - n.position.x, face.z - n.position.z).length() > 0.1:
+		n.rotation.y = lerp_angle(n.rotation.y, atan2(face.x - n.position.x, face.z - n.position.z), minf(delta * 8.0, 1.0))
+	if n.visible:
+		_enemy_anim(t, delta, walking, near)
+		_special_pose(t)
+
+func _begin(t: Dictionary, state: String, time: float) -> void:
+	t.state = state
+	t.clock = time
+
+func _end(t: Dictionary, rest: float) -> void:
+	t.state = ""
+	t.rest = rest
+
+# pose ancang-ancang menimpa pose jalan
+func _special_pose(t: Dictionary) -> void:
+	var rig: Node3D = t.rig
+	match t.state:
+		"ring":
+			t.arms[1][0].rotation = Vector3(-2.8, 0, -0.2 + sin(t.clock * 30.0) * 0.3)
+		"slam":
+			var k: float = 1.0 - t.clock / 0.8
+			rig.rotation.x = -0.35 * k
+			for a in t.arms:
+				a[0].rotation.x = -2.8 * k
+		"aim":
+			rig.rotation.x = 0.35
+		"charge":
+			rig.rotation.x = 0.45
+		"sweep":
+			rig.rotation.y = -1.6 * (1.0 - t.clock)
+			t.arms[1][0].rotation = Vector3(-1.6, 0, 1.0)
+		"talk":
+			rig.rotation.x = 0.35
+			t.head.rotation = Vector3(0.45, 0, 0)
+		"stun":
+			if t.kind == "batu":
+				rig.rotation.x = 1.25
+			else:
+				t.head.rotation.z = sin(t.clock * 8.0) * 0.3
+
 # Kerusakan baru dihitung saat alat benar-benar menghantam.
 func _impact() -> void:
 	var best := pending
@@ -1281,7 +1514,27 @@ func _impact() -> void:
 			hp = mini(hp + 1, hp_max())
 	else:
 		power *= 1.0 + bonus("mine") / 100.0
+	if best.enemy:
+		if best.state == "talk":
+			return
+		if best.state == "stun":
+			power *= 2.0
+		elif best.state == "ring" and not best.boss:
+			_end(best, 6.0)  # dipukul saat mengangkat lonceng: batal
 	best.hp -= power
+	if best.enemy and best.kind == "mandor":
+		if best.phase == 1 and best.hp <= best.max * 0.66:
+			best.phase = 2
+			best.hp = maxf(best.hp, best.max * 0.5)
+			_end(best, 1.0)
+			_say("Loncengnya retak! Mandor mengayunnya seperti gada.")
+		if best.hp <= best.max * 0.33:
+			best.hp = maxf(roundf(best.max * 0.33), 1.0)
+			best.phase = 3
+			best.prop.hide()
+			_begin(best, "talk", 0.3)
+			_enemy_tag(best)
+			return
 	shake = 0.25
 	Rock.float_text(self, best.node.position.lerp(player.position, 0.5) + Vector3(randf_range(-0.5, 0.5), 2.2, 0), "-%d" % maxi(roundi(power), 1), Color(1.0, 0.95, 0.6))
 	var n: Node3D = best.node
@@ -1300,9 +1553,12 @@ func _impact() -> void:
 			last_enemy = best
 			enemy_time = 4.0
 		return
+	_defeat(best)
+
+func _defeat(best: Dictionary) -> void:
 	enemy_time = 0.0
 	best.dead = (60.0 if best.boss else 12.0) if best.enemy else 8.0
-	n.hide()
+	best.node.hide()
 	if best.enemy:
 		var coins := int(best.money * (1.0 + bonus("luck") / 100.0))
 		money += coins
@@ -1675,6 +1931,8 @@ func _process(delta: float) -> void:
 			t.dead -= delta
 			if t.dead <= 0:
 				t.hp = t.max
+				if t.enemy:
+					_calm(t)
 				n.position = t.home
 				n.show()
 				if not t.enemy:
@@ -1686,34 +1944,12 @@ func _process(delta: float) -> void:
 				if t.idle > 6.0:
 					_restore(t)
 			continue
-		var boss: bool = t.boss
-		var to: Vector3 = player.position - n.position
-		var goal: Vector3 = player.position if to.length() < 7.0 else t.home
-		var gap := 2.0 if boss else 1.2
-		var step_to := n.position.move_toward(goal, t.speed * delta)
-		var walking: bool = n.position.distance_to(goal) > gap and World.walkable(step_to)
-		if walking:
-			n.position = step_to
-		var near: bool = to.length() < gap + 0.3
-		var face := player.position if near else goal
-		if (walking or near) and Vector2(face.x - n.position.x, face.z - n.position.z).length() > 0.1:
-			n.rotation.y = lerp_angle(n.rotation.y, atan2(face.x - n.position.x, face.z - n.position.z), minf(delta * 8.0, 1.0))
-		t.bite -= delta
-		if not near:
-			t.bite = maxf(t.bite, 0.35)  # sempat ancang-ancang sebelum gigitan pertama
-		if n.visible:
-			_enemy_anim(t, delta, walking, near)
-		if to.length() < gap + 0.3 and t.bite <= 0 and not bag.visible and not forge.visible and journal == null:
-			t.bite = 1.4
-			take_hit(t.dmg)
-			shake = 0.2
-			if hp <= 0:
-				hp = hp_max()
-				player.position = SPAWN
-				player.swing = -1.0
-				pending = {}
-				yaw = 0.0
-				_say("Kamu pingsan. Kembali ke lobby.")
+		_enemy_step(t, delta)
+	if b0_fire(player.position):
+		rest_heal += delta
+		if rest_heal >= 1.0:
+			rest_heal = 0.0
+			hp = mini(hp + 1, hp_max())
 
 	if forge.visible:
 		_cinematic(delta)

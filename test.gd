@@ -144,6 +144,7 @@ func _init() -> void:
 		_check(game.quest == i + 1 and game.money == before + q.reward, "quest %d selesai dan dibayar" % i)
 
 	_check_npcs(game)
+	_check_zones(game)
 	var W = load("res://world.gd")
 	for i in game.keepers.size():
 		var spot: Vector3 = game.keepers[i].position + Vector3(0, 0, 2.4 if W.STALLS[i][1] < 0 else -2.4)
@@ -348,6 +349,38 @@ func _smith(game: Node3D) -> void:
 	game._process(0.05)
 	_check(game.weapons.size() == 1 and game.weapons[0].quality == 2 and game.weapons[0].model in [0, 1] and game.weapons[0].ores.size() == 3 and game.equipped == 0 and game.tool == "senjata", "senjata jadi, kualitas Sempurna")
 	_check(game.npc.position == game.BROM, "Brom kembali")
+
+# gua 1: zona, boss bicara lalu tumbang, gerobak nabrak dinding
+func _check_zones(game: Node3D) -> void:
+	_enter(game, 0)
+	var boss: Dictionary = game.targets.filter(func(t: Dictionary) -> bool: return t.enemy and t.kind == "mandor")[0]
+	for c in World.halls0:
+		_check(World.cells(0).has(c), "pusat zona bisa diinjak")
+	for i in 400:
+		if boss.state == "talk":
+			break
+		game.pending = boss
+		game.player.position = boss.node.position + Vector3(1.0, 0, 0)
+		game._impact()
+	_check(boss.state == "talk" and boss.dead <= 0, "boss berhenti dan bicara")
+	var coins: int = game.money
+	for i in 400:
+		game._enemy_step(boss, 0.1)
+		if boss.dead > 0:
+			break
+	_check(boss.dead > 0 and game.money > coins, "boss tumbang dan memberi hadiah")
+	_enter(game, 1)
+	var cart: Dictionary = game.targets.filter(func(t: Dictionary) -> bool: return t.enemy and t.kind == "gerobak")[0]
+	game.player.position = cart.node.position + Vector3(0, 0, 40.0)
+	cart.state = "charge"
+	cart.clock = 100.0
+	cart.aim = Vector3(0, 0, 1)
+	cart.hit = false
+	for i in 1000:
+		game._enemy_step(cart, 0.05)
+		if cart.state == "stun":
+			break
+	_check(cart.state == "stun", "gerobak nyangkut di dinding")
 
 func _enter(game: Node3D, b: int) -> void:
 	game.player.position = Vector3(World.biome_x(b) + 2.0, 0, 0)

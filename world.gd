@@ -491,6 +491,9 @@ static func biome_x(b: int) -> float:
 static var _cells := {}
 static var _pits := {}
 static var _path := {}  # sel garis tengah terowongan gua 1, dipasangi jalan batu
+# zona gua 1, urut: mulut, warga batu, tambang tua, api unggun, ruang lonceng
+static var halls0: Array[Vector2i] = []
+static var secret0 := Vector2i.ZERO  # cabang buntu rahasia di tambang tua
 
 # Denah biome dalam sel 4x4 m: aula bulat disambung terowongan berkelok,
 # cabang buntu, dan jurang berjembatan di tengah aula besar. Lorong di baris -1 dan 0.
@@ -510,7 +513,9 @@ static func cells(b: int) -> Dictionary:
 		var rz := r.randi_range(7, 10) + wide / 2
 		if b == 0:
 			_trace(last, at)
-		_tunnel(open, last, at, wide)
+		_tunnel(open, last, at, 0 if b == 0 and i == 1 else wide)  # lorong sempit menuju warga batu
+		if b == 0:
+			halls0.append(at)
 		_disc(open, at, rx, rz)
 		halls.append([at, rx, rz])
 		last = at
@@ -519,12 +524,14 @@ static func cells(b: int) -> Dictionary:
 			var end := Vector2i(at.x + r.randi_range(-4, 4), clampi(at.y + side * r.randi_range(15, 20), -24, 24))
 			_tunnel(open, at, end, wide)
 			_disc(open, end, r.randi_range(4, 6) + wide / 2, r.randi_range(4, 6) + wide / 2)
+			if b == 0 and i == 2 and side == -1:
+				secret0 = end
 	if b < 9:
 		_tunnel(open, last, Vector2i(COLS - 1, 0), 2 if b == 0 else 0)
 		if b == 0:
 			_trace(last, Vector2i(COLS - 1, 0))
 	for h in halls:
-		if h[1] >= 5 and h[2] >= 5:
+		if h[1] >= 5 and h[2] >= 5 and not (b == 0 and h[0] in [halls0[1], halls0[3], halls0[4]]):
 			var c: Vector2i = h[0]
 			for x in range(-2, 3):
 				for z in range(-2, 3):
@@ -630,6 +637,7 @@ func build_biome(b: int) -> Node3D:
 	node.set_meta("chunks", chunks)
 	if b == 0:
 		_gate(node, x0)
+		_zones(node)
 	var label := Label3D.new()
 	label.text = info[0]
 	label.position = Vector3(x0 + 3, 4.6, 0)
@@ -728,13 +736,14 @@ func _gate(node: Node3D, x0: float) -> void:
 		for k in 9:  # lengkungan
 			var a := PI * k / 8.0
 			put("brick", Vector3(2.0, 1.5, 2.6), Vector3(x0 + 4, 8.6 + sin(a) * 3.0, cos(a) * 6.0), _shade(Color(0.55, 0.45, 0.36), 0.2), 0.0, "box", -cos(a) * 0.7)
-		put("glow", Vector3(2.2, 1.0, 1.0), Vector3(x0 + 4, 11.6, 0), TEAL, 0.0, "box", PI / 4))
+		_bell(Vector3(x0 + 4, 8.8, 0), 1.0))
 	root = keep
 
 # benda besar di tengah aula gua 1; -1 = sel biasa. Batu dan monster tidak muncul di sini.
 static func landmark(c: Vector2i) -> int:
 	var h := posmod(hash(c), 100)
-	if h >= 7 or _path.has(c):
+	cells(0)
+	if h >= 7 or _path.has(c) or halls0.any(func(z: Vector2i) -> bool: return (z - c).length() < 5.0):
 		return -1
 	for dx in [-1, 0, 1]:
 		for dz in [-1, 0, 1]:
@@ -887,3 +896,74 @@ func _stone_cave(cell: Vector2i, open: Dictionary, holes: Dictionary, wall: Colo
 			for k in 5:
 				put("glow" if k % 2 == 0 else "rock", Vector3(0.5, 0.45, 0.5), t + side * rng.randf_range(-0.6, 0.6) + Vector3(0, 1.25, 0), AMBER if k % 2 == 0 else warm, rng.randf() * 3, "box", 0.5)
 			solid(t.x, t.z, 1.2)
+
+const GOLD := Color(0.86, 0.66, 0.2)
+
+func _bell(at: Vector3, s: float) -> void:
+	put("plain", Vector3(0.2, 1.0, 0.2) * s, at + Vector3(0, 1.5 * s, 0), DARKWOOD)
+	put("plain", Vector3(1.4, 1.5, 1.4) * s, at + Vector3(0, 0.25 * s, 0), GOLD, 0.0, "drum")
+	put("plain", Vector3(2.1, 0.5, 2.1) * s, at + Vector3(0, -0.7 * s, 0), GOLD.darkened(0.2), 0.0, "drum")
+	put("glow", Vector3(0.4, 0.4, 0.4) * s, at + Vector3(0, -1.2 * s, 0), AMBER)
+
+# hiasan per zona gua 1
+func _zones(node: Node3D) -> void:
+	var keep := root
+	root = node
+	_flush(func() -> void:
+		var stone := Color(0.55, 0.55, 0.58)
+		# warga yang membatu
+		var hall := cell_center(0, halls0[1])
+		for i in 7:
+			var a := TAU * i / 7.0 + 0.4
+			var p := hall + Vector3(sin(a) * 7.0, 0, cos(a) * 7.0)
+			var yr := a + PI + rng.randf_range(-0.6, 0.6)
+			put("rock", Vector3(1.6, 0.4, 1.6), p + Vector3(0, 0.2, 0), stone.darkened(0.3), yr)
+			for side in [-0.22, 0.22]:
+				put("rock", Vector3(0.3, 0.8, 0.3), p + Vector3(cos(yr) * side, 0.8, -sin(yr) * side), stone, yr)
+			put("rock", Vector3(0.8, 0.9, 0.45), p + Vector3(0, 1.65, 0), stone, yr, "box", rng.randf_range(-0.2, 0.3))
+			put("rock", Vector3(0.55, 0.5, 0.5), p + Vector3(0, 2.35, 0), stone.lightened(0.12), yr)
+			solid(p.x, p.z, 0.8)
+		# tambang tua: rel, bantalan, gerobak
+		var mine := cell_center(0, halls0[2])
+		for k in 24:
+			put("plank", Vector3(0.35, 0.1, 2.0), mine + Vector3(k * 1.4 - 16.0, 0.05, 6.0), DARKWOOD)
+		for z in [5.35, 6.65]:
+			put("plain", Vector3(33.0, 0.14, 0.14), mine + Vector3(0, 0.14, z), Color(0.45, 0.45, 0.5))
+		for x in [-8.0, 9.0]:
+			var c: Vector3 = mine + Vector3(x, 0, 6.0)
+			put("plank", Vector3(2.0, 0.9, 1.4), c + Vector3(0, 0.9, 0), WOOD)
+			put("rock", Vector3(1.5, 0.5, 1.0), c + Vector3(0, 1.5, 0), Color(0.16, 0.14, 0.16))
+			for dx in [-0.7, 0.7]:
+				put("plain", Vector3(0.6, 0.6, 1.6), c + Vector3(dx, 0.35, 0), Color(0.2, 0.2, 0.22))
+			solid(c.x, c.z, 1.2)
+		# cahaya biru menuntun ke cabang rahasia
+		var end := cell_center(0, secret0)
+		for k in range(1, 8):
+			put("glow", Vector3(0.35, 0.5, 0.35), mine.lerp(end, k / 8.0) + Vector3(1.6, 0.25, 0), TEAL, k, "prism")
+		for dx in [-6.0, 6.0]:
+			_crystals(end + Vector3(dx, 0, -4.0), Vector3.RIGHT, Vector3.BACK)
+		# api unggun
+		var fire := cell_center(0, halls0[3])
+		for k in 4:
+			put("plank", Vector3(0.3, 0.3, 1.8), fire + Vector3(0, 0.15 + k * 0.02, 0), DARKWOOD, k * PI / 4)
+		for k in 3:
+			put("glow", Vector3(0.7 - k * 0.18, 1.1 + k * 0.3, 0.7 - k * 0.18), fire + Vector3(0, 0.7 + k * 0.1, 0), [LAVA, AMBER, Color(1.0, 0.9, 0.4)][k], k * 0.7, "prism")
+		for x in [-2.6, 2.6]:
+			put("plank", Vector3(0.7, 0.45, 2.4), fire + Vector3(x, 0.25, 0), WOOD)
+		# ruang lonceng: lingkaran obor dan lonceng raksasa di belakang
+		var arena := cell_center(0, halls0[4])
+		for i in 12:
+			var a := TAU * i / 12.0
+			if i % 3 == 0:
+				continue  # empat jalan masuk
+			var p := arena + Vector3(sin(a) * 13.0, 0, cos(a) * 13.0)
+			put("brick", Vector3(1.1, 3.2, 1.1), p + Vector3(0, 1.6, 0), Color(0.5, 0.42, 0.36))
+			put("glow", Vector3(0.5, 0.8, 0.5), p + Vector3(0, 3.7, 0), AMBER, a, "prism")
+			solid(p.x, p.z, 0.8)
+		var back := arena + Vector3(15.0, 0, 0)
+		for z in [-3.5, 3.5]:
+			put("plank", Vector3(1.0, 11.0, 1.0), back + Vector3(0, 5.5, z), DARKWOOD)
+			solid(back.x, back.z + z, 0.8)
+		put("plank", Vector3(1.2, 1.0, 8.4), back + Vector3(0, 11.2, 0), WOOD)
+		_bell(back + Vector3(0, 8.0, 0), 2.4))
+	root = keep
