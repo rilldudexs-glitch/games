@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.17: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.18: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -10,6 +10,7 @@ const Tex := preload("res://tex.gd")
 const UI := preload("res://ui.gd")
 const Bag := preload("res://bag.gd")
 const Quests := preload("res://quests.gd")
+const Combat := preload("res://combat.gd")
 const SPEED := 6.0
 const REACH := 2.4
 const STICK_RADIUS := 110.0
@@ -81,6 +82,7 @@ var confirm_time := 0.0
 var enemy_time := 0.0
 var last_enemy := {}
 var rest_heal := 0.0
+var combat: Combat
 var cave_mix := 0.0
 var save_version := 4
 var action_button: Button
@@ -124,6 +126,7 @@ var zoom := 9.0
 var fingers := {}  # jari kamera: index -> {pos, moved}
 
 func _ready() -> void:
+	combat = Combat.new(self)
 	# 3D dirender lebih kecil supaya ringan di HP; HUD tetap tajam
 	get_viewport().scaling_3d_scale = 0.9
 	for k in Items.ORE_COUNT:
@@ -766,6 +769,7 @@ func _hud() -> void:
 	bag_list = VBoxContainer.new()
 	bag.add_child(bag_list)
 	bag_ui = Bag.new(self)
+	combat.build(hud)
 	forge = Forge.new()
 	hud.add_child(forge)
 	forge.setup(self, solid_style)
@@ -1004,7 +1008,7 @@ func _forged(used: Array, w: Dictionary) -> void:
 func _save() -> void:
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "excl": excl, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava}))
+		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "excl": excl, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava, "mastery": combat.mastery}))
 		f.flush()
 	if not f or f.get_error() != OK:
 		_say("GAGAL MENYIMPAN! Cek memori HP.")
@@ -1090,6 +1094,9 @@ func _load() -> void:
 			if e is Dictionary:
 				side[id] = {"i": _num(e.get("i")), "n": _num(e.get("n")), "on": e.get("on") is bool and e.on, "day": str(e.get("day", ""))}
 	excl = d.get("excl") is bool and d.excl
+	if d.get("mastery") is Dictionary:
+		for m in Items.MODELS.size():
+			combat.mastery[str(m)] = _num(d.mastery.get(str(m)))
 	if d.get("track") is String and Quests.NPCS.has(d.track):
 		track = d.track
 	for w in _list(d.get("weapons")):
@@ -1137,6 +1144,8 @@ func _input(event: InputEvent) -> void:
 				_release_stick()
 				fingers.clear()
 				open_journal()
+				return
+			if combat.touch(event.position):
 				return
 			if bag_button.get_global_rect().has_point(event.position):
 				_release_stick()
@@ -1276,7 +1285,7 @@ func ore_total() -> int:
 func act() -> void:
 	if cooldown > 0 or player.swing >= 0:
 		return
-	cooldown = 0.3
+	cooldown = 0.15
 	match context():
 		"Beli":
 			_buy_stand(_near_stand())
@@ -1306,7 +1315,10 @@ func act() -> void:
 			pending = best
 			# alat yang cocok otomatis terpilih
 			select("senjata" if best.enemy and equipped >= 0 else "pickaxe", false)
-			player.start_swing()
+			if best.enemy and equipped >= 0:
+				combat.swing()
+			else:
+				player.start_swing()
 
 func _start_forge() -> void:
 	_release_stick()
@@ -1334,6 +1346,8 @@ func _calm(t: Dictionary) -> void:
 		t.prop.show()
 
 func _hurt_player(dmg: int) -> void:
+	if combat.invuln > 0:
+		return
 	take_hit(dmg)
 	shake = 0.3
 	if hp <= 0:
@@ -1504,9 +1518,25 @@ func _impact() -> void:
 	pending = {}
 	if best.is_empty() or best.dead > 0 or player.position.distance_to(best.node.position) > 4.0 + best.get("radius", 0.0):
 		return
-	var armed: bool = best.enemy and tool == "senjata" and equipped >= 0
+	var armed: bool = best.enemy and combat.armed()
+	var power := _power(armed, best.enemy)
+	if not best.enemy:
+		_hit(best, power)
+		return
+	if armed:
+		power *= combat.hit_mult()
+	_hit(best, power)
+	if armed and combat.finisher and best.dead <= 0:
+		var push: Vector3 = best.node.position + (best.node.position - player.position).normalized() * (0.4 if best.boss else 1.6)
+		if World.walkable(push):
+			best.node.position = push
+		shake = 0.45
+		combat.freeze = 0.07
+		combat.ring(best.node.position, 1.8, Color(1.0, 0.9, 0.5))
+
+func _power(armed: bool, on_enemy := armed) -> float:
 	var power: float = Items.weapon_damage(weapons[equipped]) if armed else Items.pick_power(pick)
-	if best.enemy:
+	if on_enemy:
 		power = (power + int(stats.str)) * (1.0 + bonus("dmg") / 100.0)
 		if rng.randf() * 100.0 < bonus("crit"):
 			power *= 2.0
@@ -1514,6 +1544,9 @@ func _impact() -> void:
 			hp = mini(hp + 1, hp_max())
 	else:
 		power *= 1.0 + bonus("mine") / 100.0
+	return power
+
+func _hit(best: Dictionary, power: float) -> void:
 	if best.enemy:
 		if best.state == "talk":
 			return
@@ -1560,6 +1593,7 @@ func _defeat(best: Dictionary) -> void:
 	best.dead = (60.0 if best.boss else 12.0) if best.enemy else 8.0
 	best.node.hide()
 	if best.enemy:
+		combat.gain(best.boss)
 		var coins := int(best.money * (1.0 + bonus("luck") / 100.0))
 		money += coins
 		_count("kill")
@@ -1911,8 +1945,13 @@ func _blocked(pos: Vector3) -> bool:
 func _process(delta: float) -> void:
 	cooldown -= delta
 	var dir := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw)
-	# berhenti di tempat selama mengayun
-	var move := dir * _move_speed() * delta if player.swing < 0 else Vector3.ZERO
+	combat.update(delta)
+	if combat.freeze > 0:
+		combat.freeze -= delta
+		return
+	# nambang berhenti di tempat; combo masih bisa maju pelan
+	var pace := 1.0 if player.swing < 0 else (0.0 if player.style < 0 else 0.3)
+	var move := dir * _move_speed() * (1.6 if combat.run else 1.0) * pace * delta
 	# per sumbu supaya bisa meluncur di samping rintangan
 	for step in [Vector3(move.x, 0, 0), Vector3(0, 0, move.z)]:
 		var next: Vector3 = player.position + step
@@ -1921,7 +1960,7 @@ func _process(delta: float) -> void:
 	var moving: bool = move.length() > 0.01
 	if moving:
 		player.rotation.y = lerp_angle(player.rotation.y, atan2(dir.x, dir.z), minf(delta * 14.0, 1.0))
-	if player.animate(delta, moving):
+	if player.animate(delta * (1.35 if combat.run and moving else 1.0), moving):
 		_impact()
 	_master_idle(delta)
 

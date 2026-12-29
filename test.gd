@@ -145,6 +145,7 @@ func _init() -> void:
 
 	_check_npcs(game)
 	_check_zones(game)
+	_check_combat(game)
 	var W = load("res://world.gd")
 	for i in game.keepers.size():
 		var spot: Vector3 = game.keepers[i].position + Vector3(0, 0, 2.4 if W.STALLS[i][1] < 0 else -2.4)
@@ -381,6 +382,60 @@ func _check_zones(game: Node3D) -> void:
 		if cart.state == "stun":
 			break
 	_check(cart.state == "stun", "gerobak nyangkut di dinding")
+
+# combo, semua 24 skill, mastery, dash
+func _check_combat(game: Node3D) -> void:
+	var C = load("res://combat.gd")
+	var cb = game.combat
+	var had: Array = game.weapons.duplicate()
+	var eq: int = game.equipped
+	var tool: String = game.tool
+	_enter(game, 0)
+	for m in 8:
+		game.weapons = [{"model": m, "variant": 0, "quality": 0, "ores": [0, 0, 0], "f": 2, "rune": {}}]
+		game.equipped = 0
+		game.tool = "senjata"
+		cb.mastery[str(m)] = 40
+		for i in 3:
+			var t: Dictionary = game.targets.filter(func(x: Dictionary) -> bool: return x.enemy and x.kind == "")[0]
+			t.dead = 0.0
+			t.hp = t.max
+			game.player.position = t.node.position + Vector3(0, 0, 1.5)
+			game.player.swing = -1.0
+			cb.cool[i] = 0.0
+			cb.cast(i)
+			for k in 30:
+				cb.update(0.1)
+			_check(cb.cool[i] > 0 or C.SKILLS[m][i][1] == "", "skill %s terpakai" % C.SKILLS[m][i][0])
+		cb.window = 0.0
+		var finishers := 0
+		for k in cb.combo_length(m):
+			cb.swing()
+			finishers += int(cb.finisher)
+		_check(finishers == 1 and cb.finisher and cb.combo_length(m) in [3, 4, 5], "combo %d" % m)
+	var at: Vector3 = game.player.position
+	cb.dash_cool = 0.0
+	cb.dash()
+	for k in 5:
+		cb.update(0.05)
+	_check(game.player.position.distance_to(at) > 1.0 and cb.invuln >= 0.0, "dash bergerak")
+	cb.invuln = 1.0
+	var hp: int = game.hp
+	game._hurt_player(3)
+	_check(game.hp == hp, "dash kebal")
+	cb.invuln = 0.0
+	cb.mastery = {"0": 3}
+	game.weapons = [{"model": 0, "variant": 0, "quality": 0, "ores": [0, 0, 0], "f": 2, "rune": {}}]
+	cb.gain(false)
+	_check(cb.level(0) == 2 and cb.combo_length(0) == 3, "mastery naik")
+	game._save()
+	cb.mastery = {}
+	game._load()
+	_check(cb.level(0) == 2, "mastery tersimpan")
+	game.weapons = had
+	game.equipped = eq
+	game.tool = tool
+	game.player.swing = -1.0
 
 func _enter(game: Node3D, b: int) -> void:
 	game.player.position = Vector3(World.biome_x(b) + 2.0, 0, 0)

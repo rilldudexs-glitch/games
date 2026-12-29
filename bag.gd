@@ -100,7 +100,12 @@ func open(name: String) -> void:
 	split.add_child(side)
 	match name:
 		"Ore": _ores(rows, side)
-		"Senjata": _gear(rows, side, false)
+		"Senjata":
+			for m in Items.MODELS.size():
+				var points := int(main.combat.mastery.get(str(m), 0))
+				if points > 0:
+					_text(side, "%s: mastery %d (%d/4)" % [Items.MODELS[m], main.combat.level(m), points % 4], 20, Color(1.0, 0.82, 0.35))
+			_gear(rows, side, false)
 		"Armor": _gear(rows, side, true)
 		"Pickaxe", "Toko": _picks(rows, side, name == "Toko")
 		"Rune": _runes(rows, side)

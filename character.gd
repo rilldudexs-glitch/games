@@ -38,6 +38,9 @@ var walk := 0.0
 var blend := 0.0  # 0 = diam, 1 = jalan penuh
 var idle := 0.0
 var swing := -1.0  # detik sejak ayunan dimulai, -1 = tidak mengayun
+var style := -1  # -1 = ayunan nambang, 0..4 = gerakan combo
+var swing_time := SWING_TIME
+var hit_at := HIT_AT
 
 static func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, glow := false) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
@@ -298,8 +301,12 @@ func hold(kind: String, model := 0, variant := 0) -> void:
 			box(holder, Vector3(0.1, 0.1, 1.25), Vector3(0, 0, 0.42), Color(0.5, 0.32, 0.16))
 			box(holder, Vector3(0.3, 0.5, 0.3), Vector3(0, 0, 1.0), Color(0.3, 0.3, 0.33))
 
-func start_swing() -> void:
+func start_swing(kind := -1) -> void:
 	swing = 0.0
+	style = kind
+	swing_time = SWING_TIME if kind < 0 else (0.55 if kind == 4 else 0.38)
+	hit_at = HIT_AT if kind < 0 else swing_time * 0.5
+	body.rotation.y = 0.0
 
 # Dipanggil tiap frame. moving = sedang jalan. Mengembalikan true tepat saat hantaman.
 func animate(delta: float, moving: bool) -> bool:
@@ -336,10 +343,43 @@ func animate(delta: float, moving: bool) -> bool:
 		return false
 	var before := swing
 	swing += delta
-	_pose_swing()
-	if swing >= SWING_TIME:
+	if style < 0:
+		_pose_swing()
+	else:
+		_pose_combo()
+	if swing >= swing_time:
 		swing = -1.0
-	return before < HIT_AT and before + delta >= HIT_AT
+	return before < hit_at and before + delta >= hit_at
+
+# 0 tebas kanan, 1 tebas balik, 2 belah atas, 3 tusuk, 4 putaran penutup
+func _pose_combo() -> void:
+	var k := clampf(swing / swing_time, 0.0, 1.0)
+	var go := smoothstep(0.15, 0.6, k)
+	var arm := arms[1]
+	match style:
+		0, 1:
+			var dir := 1.0 if style == 0 else -1.0
+			arm.rotation = Vector3(-1.5, 0, lerpf(-1.4, 1.1, go) * dir)
+			body.rotation.y = lerpf(-0.7, 0.7, go) * dir
+		2:
+			arm.rotation = Vector3(lerpf(-2.9, -0.5, go), 0, 0)
+			body.rotation.x = lerpf(-0.2, 0.45, go)
+		3:
+			arm.rotation = Vector3(-1.55, 0, 0)
+			arm.position.z = sin(go * PI) * 0.5
+			body.rotation.x = 0.25 * go
+		4:
+			body.rotation.y = TAU * go
+			for i in 2:
+				arms[i].rotation = Vector3(-1.5, 0, (1.0 if i == 0 else -1.0) * 0.9)
+			body.position.y = 0.9 + sin(go * PI) * 0.35
+	elbows[1].rotation.x = -0.2
+	if tool:
+		tool.rotation.x = 1.3
+	if off_tool:
+		off_tool.rotation.x = 1.3
+		arms[0].rotation = Vector3(arm.rotation.x, 0, -arm.rotation.z)
+		elbows[0].rotation.x = -0.2
 
 # Angkat tinggi dua tangan, tahan, hantam sekuat tenaga, bangkit.
 func _pose_swing() -> void:
