@@ -319,7 +319,7 @@ func _smith(game: Node3D) -> void:
 	game.act()
 	var f: Control = game.forge
 	_check(f.visible, "minigame terbuka")
-	_check(f.size.x > 1000 and f.button.get_global_rect().position.x > 300, "tombol forging di tengah layar (%s)" % f.size)
+	_check(f.size.x > 1000, "layar tempa penuh (%s)" % f.size)
 	f.pick_model(0)
 	f.pick(0)
 	f.pick(0)
@@ -329,19 +329,28 @@ func _smith(game: Node3D) -> void:
 	f.unpick(0)
 	f.pick(0)
 	f.smelt()
-	f.held = true
 	for n in 400:
 		if f.step == "lebur":
-			f.held = f.value < 0.68
+			f.pump(1.0 if n % 2 == 0 else 0.0)
 			f._process(0.05)
-	f.press()
-	while f.step == "tuang" and f.value < 0.85:
-		f._process(0.02)
-	f.release()
+	_check(f.step == "tuang", "pompa memanaskan tungku")
+	for n in 600:
+		if f.step == "tuang":
+			f.held = f.marker < f.zone
+			f._process(0.02)
+	_check(f.step == "pecah", "tuang selesai")
+	for n in 3:
+		f.press()
+	_check(f.step == "tempa", "cetakan pecah")
+	var miss: int = f.hits
+	f.press(f.target() + Vector2(500, 0))
+	_check(f.hits == miss, "ketukan jauh dari lingkaran diabaikan")
 	for n in f.HITS:
 		f.value = f.IDEAL
 		f.press()
 		game._process(0.05)
+	f.dip_by(0.5)
+	f.dip_by(0.6)
 	for n in 30:
 		f._process(0.1)
 	_check(f.step == "hasil", "sampai layar hasil")
@@ -351,6 +360,7 @@ func _smith(game: Node3D) -> void:
 	game._process(0.05)
 	_check(game.weapons.size() == 1 and game.weapons[0].quality == 2 and game.weapons[0].model in [0, 1] and game.weapons[0].ores.size() == 3 and game.equipped == 0 and game.tool == "senjata", "senjata jadi, kualitas Sempurna")
 	_check(game.npc.position == game.BROM, "Brom kembali")
+	_check(game.player.visible and game.npc.visible, "badan tampil lagi setelah menempa")
 
 # gua 1: zona, boss bicara lalu tumbang, gerobak nabrak dinding
 func _check_zones(game: Node3D) -> void:

@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.19: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.20: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -1274,6 +1274,9 @@ func _camera() -> void:
 
 # selama menempa, kamera meluncur ke sudut yang diminta forge
 func _cinematic(delta: float) -> void:
+	# badan jangan menutupi landasan
+	player.visible = false
+	npc.visible = not forge.step in ["pecah", "tempa", "celup"]
 	var k := 1.0 if forge._camera_jump else minf(delta * 4.0, 1.0)
 	forge._camera_jump = false
 	var want := Transform3D(Basis.IDENTITY, forge.cam_pos).looking_at(forge.cam_look)
@@ -1370,6 +1373,8 @@ func _start_forge() -> void:
 	forge.open(ores)
 
 func _end_forge() -> void:
+	player.visible = true
+	npc.visible = true
 	npc.position = BROM
 	_hold_tool()
 	yaw = 0.0
