@@ -4,6 +4,7 @@ extends RefCounted
 
 const Tex := preload("res://tex.gd")
 const Items := preload("res://items.gd")
+const Caves := preload("res://caves.gd")
 
 const CELL := 4.0
 const FIRST := 40.0  # x awal biome pertama
@@ -493,6 +494,7 @@ static var _pits := {}
 static var _path := {}  # sel garis tengah terowongan gua 1, dipasangi jalan batu
 # zona gua 1, urut: mulut, warga batu, tambang tua, api unggun, ruang lonceng
 static var halls0: Array[Vector2i] = []
+static var zones := {}  # gua -> pusat 5 zona
 static var secret0 := Vector2i.ZERO  # cabang buntu rahasia di tambang tua
 
 # Denah biome dalam sel 4x4 m: aula bulat disambung terowongan berkelok,
@@ -514,6 +516,9 @@ static func cells(b: int) -> Dictionary:
 		if b == 0:
 			_trace(last, at)
 		_tunnel(open, last, at, 0 if b == 0 and i == 1 else wide)  # lorong sempit menuju warga batu
+		if not zones.has(b):
+			zones[b] = []
+		zones[b].append(at)
 		if b == 0:
 			halls0.append(at)
 		_disc(open, at, rx, rz)
@@ -531,7 +536,7 @@ static func cells(b: int) -> Dictionary:
 		if b == 0:
 			_trace(last, Vector2i(COLS - 1, 0))
 	for h in halls:
-		if h[1] >= 5 and h[2] >= 5 and not (b == 0 and h[0] in [halls0[1], halls0[3], halls0[4]]):
+		if h[1] >= 5 and h[2] >= 5 and not (h[0] in [zones[b][1], zones[b][3], zones[b][4]]):
 			var c: Vector2i = h[0]
 			for x in range(-2, 3):
 				for z in range(-2, 3):
@@ -638,6 +643,8 @@ func build_biome(b: int) -> Node3D:
 	if b == 0:
 		_gate(node, x0)
 		_zones(node)
+	else:
+		_theme(node, b)
 	var label := Label3D.new()
 	label.text = info[0]
 	label.position = Vector3(x0 + 3, 4.6, 0)
@@ -966,4 +973,17 @@ func _zones(node: Node3D) -> void:
 			solid(back.x, back.z + z, 0.8)
 		put("plank", Vector3(1.2, 1.0, 8.4), back + Vector3(0, 11.2, 0), WOOD)
 		_bell(back + Vector3(0, 8.0, 0), 2.4))
+	root = keep
+
+func _theme(node: Node3D, b: int) -> void:
+	var keep := root
+	root = node
+	_flush(func() -> void:
+		var centers: Array = zones[b].map(func(c: Vector2i) -> Vector3: return cell_center(b, c))
+		var spots: Array = []
+		for c: Vector2i in cells(b):
+			# tepi jalan saja, di luar aula khusus dan lorong tengah
+			if posmod(hash(c + Vector2i(b, 7)), 100) < 6 and c.x > 3 and c.x < COLS - 3 and not (cells(b).has(c + Vector2i.UP) and cells(b).has(c + Vector2i.DOWN)) and not zones[b].any(func(h: Vector2i) -> bool: return (h - c).length() < 5.0):
+				spots.append(cell_center(b, c))
+		Caves.decorate(self, b, centers, spots))
 	root = keep

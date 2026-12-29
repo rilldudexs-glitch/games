@@ -146,6 +146,7 @@ func _init() -> void:
 	_check_npcs(game)
 	_check_zones(game)
 	_check_combat(game)
+	_check_caves(game)
 	var W = load("res://world.gd")
 	for i in game.keepers.size():
 		var spot: Vector3 = game.keepers[i].position + Vector3(0, 0, 2.4 if W.STALLS[i][1] < 0 else -2.4)
@@ -436,6 +437,37 @@ func _check_combat(game: Node3D) -> void:
 	game.equipped = eq
 	game.tool = tool
 	game.player.swing = -1.0
+
+# gua 2-10: boss dan musuh khas ada, semua gerakan jalan, boss bisa dikalahkan
+func _check_caves(game: Node3D) -> void:
+	for b in range(1, 10):
+		_enter(game, b)
+		var bosses: Array = game.targets.filter(func(t: Dictionary) -> bool: return t.enemy and t.biome == b and t.boss)
+		var mobs: Array = game.targets.filter(func(t: Dictionary) -> bool: return t.enemy and t.biome == b and t.kind == "mob")
+		_check(bosses.size() == 1 and mobs.size() >= 8, "gua %d punya boss dan musuh khas" % b)
+		var boss: Dictionary = bosses[0]
+		for move in ["charge", "ring", "slam", "sweep", "rain"]:
+			game.combat.invuln = 1000.0
+			game.player.position = boss.node.position + Vector3(2, 0, 0)
+			game._attack(boss, move)
+			for i in 200:
+				if boss.state == "":
+					break
+				game._enemy_step(boss, 0.05)
+			_check(boss.state == "" or boss.state == "stun", "gua %d gerakan %s selesai (%s)" % [b, move, boss.state])
+			boss.state = ""
+			boss.node.position = boss.home
+		if mobs[0].move == "fuse":
+			game._attack(mobs[0], "fuse")
+			for i in 40:
+				game._enemy_step(mobs[0], 0.05)
+			_check(mobs[0].dead > 0, "gua %d peledak meledak" % b)
+		for i in 5000:
+			if boss.dead > 0:
+				break
+			game._hit(boss, boss.max * 0.1)
+		_check(boss.dead > 0 and boss.phase == 3, "gua %d boss lewat 3 fase lalu tumbang" % b)
+	game.combat.invuln = 0.0
 
 func _enter(game: Node3D, b: int) -> void:
 	game.player.position = Vector3(World.biome_x(b) + 2.0, 0, 0)
