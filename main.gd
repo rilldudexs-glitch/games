@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.14: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.15: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -47,6 +47,9 @@ var money_text: Label
 var marker: Label
 var hud: CanvasLayer
 var hp_bar: ProgressBar
+var side_bars: Control  # bar tegak di samping karakter: merah HP, biru XP
+var side_hp: ProgressBar
+var side_xp: ProgressBar
 var hp_text: Label
 var quest_name: Label
 var quest_bar: ProgressBar
@@ -554,6 +557,15 @@ func _hud() -> void:
 	level_text.position = Vector2(92, 66)
 	xp_bar = _bar(hud, Vector2(300, 12), Color(0.3, 0.72, 1.0))
 	xp_bar.position = Vector2(92, 98)
+	side_bars = Control.new()
+	side_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(side_bars)
+	side_hp = _bar(side_bars, Vector2(14, 150), Color(0.9, 0.22, 0.28))
+	side_xp = _bar(side_bars, Vector2(10, 120), Color(0.3, 0.6, 1.0))
+	side_xp.position = Vector2(20, 0)
+	for b in [side_hp, side_xp]:
+		b.fill_mode = ProgressBar.FILL_BOTTOM_TO_TOP
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var coin := UI.make("koin", 46)
 	hud.add_child(coin)
 	coin.position = Vector2(29, 116)
@@ -1730,6 +1742,9 @@ func _update_hud(delta: float) -> void:
 		if c == dialog:
 			dialog_time -= delta
 			c.visible = dialog_time > 0 and not busy
+		elif c == side_bars:
+			c.visible = not busy
+			side_bars.position = camera.unproject_position(player.position + Vector3(0, 1.5, 0)) + Vector2(-100, -75)
 		elif c == odds_box:
 			c.visible = not busy and _update_odds()
 		elif c == enemy_box:
@@ -1744,6 +1759,10 @@ func _update_hud(delta: float) -> void:
 	level_text.text = "LEVEL %d  ·  %d poin" % [player_level, stat_points]
 	xp_bar.max_value = _xp_needed()
 	xp_bar.value = player_xp
+	side_hp.max_value = hp_max()
+	side_hp.value = hp
+	side_xp.max_value = _xp_needed()
+	side_xp.value = player_xp
 	if not last_enemy.is_empty():
 		enemy_name.text = last_enemy.name
 		enemy_bar.max_value = last_enemy.max
