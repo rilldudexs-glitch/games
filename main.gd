@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.15: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.16: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -437,41 +437,90 @@ func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool) -> void:
 	var body: Color = Items.BIOMES[b][1].lightened(0.15)
 	var speed := 2.8
 	var top := 2.5
+	# rig = badan yang dianimasikan; n tetap untuk posisi, arah, dan skala
+	var rig := Character.joint(n, Vector3.ZERO)
+	var head: Node3D = null
+	var arms: Array = []
+	var legs: Array = []
 	if name == "Slime":
 		speed = 2.2
 		top = 1.5
-		_box(n, Vector3(1.2, 0.9, 1.2), Vector3(0, 0.45, 0), Color(0.3, 0.9, 0.5))
+		_box(rig, Vector3(1.2, 0.9, 1.2), Vector3(0, 0.45, 0), Color(0.3, 0.9, 0.5))
 		for x in [-0.25, 0.25]:
-			_box(n, Vector3(0.16, 0.2, 0.04), Vector3(x, 0.55, 0.62), Color.BLACK)
+			_box(rig, Vector3(0.16, 0.2, 0.04), Vector3(x, 0.55, 0.62), Color.BLACK)
 	elif name in ["Kerangka", "Kerangka Hangus", "Mumi", "Hantu"]:
 		var bone: Color = {"Kerangka": Color(0.92, 0.9, 0.8), "Kerangka Hangus": Color(0.35, 0.3, 0.28), "Mumi": Color(0.85, 0.75, 0.52), "Hantu": Color(0.55, 0.5, 0.8)}[name]
-		_box(n, Vector3(0.6, 0.6, 0.55), Vector3(0, 1.9, 0), bone)
+		head = Character.joint(rig, Vector3(0, 1.62, 0))
+		_box(head, Vector3(0.6, 0.6, 0.55), Vector3(0, 0.28, 0), bone)
 		for y in [1.35, 1.1, 0.85]:
-			_box(n, Vector3(0.7, 0.14, 0.4), Vector3(0, y, 0), bone)
-		_box(n, Vector3(0.16, 0.8, 0.16), Vector3(0, 1.15, 0), bone.darkened(0.2))
+			_box(rig, Vector3(0.7, 0.14, 0.4), Vector3(0, y, 0), bone)
+		_box(rig, Vector3(0.16, 0.8, 0.16), Vector3(0, 1.15, 0), bone.darkened(0.2))
 		for x in [-0.5, 0.5]:
-			_box(n, Vector3(0.18, 0.85, 0.18), Vector3(x, 1.1, 0), bone)
+			arms.append(_limb(rig, Vector3(x, 1.5, 0), Vector3(0.18, 0.85, 0.18), bone))
 		for x in [-0.22, 0.22]:
-			_box(n, Vector3(0.2, 0.75, 0.2), Vector3(x, 0.38, 0), bone)
-			Character.box(n, Vector3(0.12, 0.12, 0.04), Vector3(x * 0.7, 1.95, 0.29), eye, true)
+			legs.append(_limb(rig, Vector3(x, 0.76, 0), Vector3(0.2, 0.75, 0.2), bone))
+			Character.box(head, Vector3(0.12, 0.12, 0.04), Vector3(x * 0.7, 0.33, 0.29), eye, true)
 	else:
 		speed = 1.8
 		top = 2.9
-		_box(n, Vector3(1.3, 1.2, 0.8), Vector3(0, 1.35, 0), body)
-		_box(n, Vector3(0.7, 0.55, 0.6), Vector3(0, 2.23, 0), body.lightened(0.1))
+		_box(rig, Vector3(1.3, 1.2, 0.8), Vector3(0, 1.35, 0), body)
+		head = Character.joint(rig, Vector3(0, 1.96, 0))
+		_box(head, Vector3(0.7, 0.55, 0.6), Vector3(0, 0.27, 0), body.lightened(0.1))
 		for x in [-0.95, 0.95]:
-			_box(n, Vector3(0.45, 1.4, 0.5), Vector3(x, 1.15, 0), body.lightened(0.05))
+			arms.append(_limb(rig, Vector3(x, 1.8, 0), Vector3(0.45, 1.4, 0.5), body.lightened(0.05)))
 		for x in [-0.35, 0.35]:
-			_box(n, Vector3(0.45, 0.8, 0.5), Vector3(x, 0.4, 0), body)
-			Character.box(n, Vector3(0.14, 0.1, 0.04), Vector3(x * 0.5, 2.28, 0.32), eye, true)
-		Character.box(n, Vector3(0.35, 0.35, 0.05), Vector3(0, 1.4, 0.42), eye, true)
+			legs.append(_limb(rig, Vector3(x, 0.8, 0), Vector3(0.45, 0.8, 0.5), body))
+			Character.box(head, Vector3(0.14, 0.1, 0.04), Vector3(x * 0.5, 0.32, 0.32), eye, true)
+		Character.box(rig, Vector3(0.35, 0.35, 0.05), Vector3(0, 1.4, 0.42), eye, true)
 	var hp_full := roundf(3.0 * pow(1.0 + b, 1.4)) * (6.0 if boss else 1.0)
 	if boss:
 		n.scale = Vector3.ONE * 1.8
 	var tag := _tag(n, "", top + 0.5, Color(1.0, 0.55, 0.45), 40)
 	_add_target(parent, n, b, pos, {"enemy": true, "boss": boss, "name": name, "hp": hp_full, "speed": speed, "tag": tag,
+		"rig": rig, "head": head, "arms": arms, "legs": legs, "walk": 0.0, "blend": 0.0, "idle_t": randf() * TAU, "flinch": 0.0,
 		"dmg": (1 + b / 3) * (2 if boss else 1), "money": int(5 * pow(b + 1.0, 1.5)) * (10 if boss else 1)})
 	_enemy_tag(targets.back())
+
+# tungkai dua ruas: [pangkal (bahu/pinggul), sendi tengah (siku/lutut)]
+func _limb(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> Array:
+	var half := size.y * 0.5
+	var top := Character.joint(parent, pos)
+	_box(top, Vector3(size.x, half, size.z), Vector3(0, -half * 0.5, 0), color)
+	var mid := Character.joint(top, Vector3(0, -half, 0))
+	_box(mid, Vector3(size.x * 0.85, half, size.z * 0.85), Vector3(0, -half * 0.5, 0), color)
+	return [top, mid]
+
+func _enemy_anim(t: Dictionary, delta: float, moving: bool, near: bool) -> void:
+	t.idle_t += delta
+	t.blend = move_toward(t.blend, 1.0 if moving else 0.0, delta * 5.0)
+	if moving:
+		t.walk += delta * t.speed * 3.2
+	t.flinch = maxf(t.flinch - delta * 4.0, 0.0)
+	var rig: Node3D = t.rig
+	var s: float = sin(t.walk) * t.blend
+	var breath: float = sin(t.idle_t * 2.4)
+	# angkat sebelum gigit (0.35 dtk), hantam sesudahnya
+	var wind: float = 1.0 - t.bite / 0.35 if near and t.bite > 0.0 and t.bite < 0.35 else 0.0
+	var slam: float = clampf((t.bite - 1.05) / 0.35, 0.0, 1.0)
+	rig.position.z = 0.35 * slam - 0.12 * wind
+	if t.arms.is_empty():
+		var hop: float = absf(sin(t.walk * 0.8)) * t.blend
+		var squash: float = 0.05 * breath * (1.0 - t.blend) + 0.22 * hop - 0.12 * t.blend + 0.25 * wind - 0.2 * slam - 0.3 * t.flinch
+		rig.position.y = hop * 0.45
+		rig.scale = Vector3(1.0 - squash * 0.6, 1.0 + squash, 1.0 - squash * 0.6)
+		return
+	var ghost: bool = t.name == "Hantu"
+	rig.position.y = 0.2 + breath * 0.12 if ghost else absf(cos(t.walk)) * 0.09 * t.blend + breath * 0.015
+	rig.rotation = Vector3(0.12 * t.blend + 0.28 * slam - 0.18 * wind - 0.35 * t.flinch, s * 0.14, s * 0.06)
+	t.head.rotation = Vector3(breath * 0.05, sin(t.idle_t * 0.9) * 0.45 * (1.0 - t.blend) * (1.0 - wind), 0)
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		t.legs[i][0].rotation.x = 0.25 + breath * 0.15 * side if ghost else s * side * 0.7
+		t.legs[i][1].rotation.x = 0.4 if ghost else maxf(0.0, -cos(t.walk) * side) * 1.0 * t.blend
+		var reach := -s * side * 0.6 - breath * 0.05
+		reach = lerpf(lerpf(reach, -2.7, wind), -0.7, slam)
+		t.arms[i][0].rotation = Vector3(reach, 0, side * -(0.08 + 0.03 * breath))
+		t.arms[i][1].rotation.x = -0.25 - 0.35 * t.blend - 0.5 * wind
 
 func _enemy_tag(t: Dictionary) -> void:
 	var bars := clampi(ceili(10.0 * t.hp / t.max), 0, 10)
@@ -1241,6 +1290,7 @@ func _impact() -> void:
 	n.scale = best.size * Vector3(1.15, 0.8, 1.15)
 	create_tween().tween_property(n, "scale", best.size, 0.25).set_trans(Tween.TRANS_BACK)
 	if best.enemy:
+		best.flinch = 1.0
 		_enemy_tag(best)
 	else:
 		best.idle = 0.0
@@ -1641,10 +1691,18 @@ func _process(delta: float) -> void:
 		var goal: Vector3 = player.position if to.length() < 7.0 else t.home
 		var gap := 2.0 if boss else 1.2
 		var step_to := n.position.move_toward(goal, t.speed * delta)
-		if n.position.distance_to(goal) > gap and World.walkable(step_to):
+		var walking: bool = n.position.distance_to(goal) > gap and World.walkable(step_to)
+		if walking:
 			n.position = step_to
-			n.rotation.y = atan2(goal.x - n.position.x, goal.z - n.position.z)
+		var near: bool = to.length() < gap + 0.3
+		var face := player.position if near else goal
+		if (walking or near) and Vector2(face.x - n.position.x, face.z - n.position.z).length() > 0.1:
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(face.x - n.position.x, face.z - n.position.z), minf(delta * 8.0, 1.0))
 		t.bite -= delta
+		if not near:
+			t.bite = maxf(t.bite, 0.35)  # sempat ancang-ancang sebelum gigitan pertama
+		if n.visible:
+			_enemy_anim(t, delta, walking, near)
 		if to.length() < gap + 0.3 and t.bite <= 0 and not bag.visible and not forge.visible and journal == null:
 			t.bite = 1.4
 			take_hit(t.dmg)
