@@ -26,6 +26,7 @@ const LEAF := Color(0.24, 0.55, 0.22)
 
 var root: Node3D
 var solids: Array = []
+var buildings: Array[AABB] = []  # rumah dan menara, supaya kamera tidak masuk ke dalamnya
 var _batch := {}  # "tex|bentuk" -> [[transform, warna]]
 var rng := RandomNumberGenerator.new()
 
@@ -57,6 +58,14 @@ func _flush(fill: Callable) -> Node3D:
 		var mesh: PrimitiveMesh
 		if parts[1] == "prism":
 			mesh = PrismMesh.new()
+		elif parts[1] == "cone" or parts[1] == "drum":  # limas segi empat / silinder segi delapan
+			var round_mesh := CylinderMesh.new()
+			round_mesh.radial_segments = 4 if parts[1] == "cone" else 8
+			round_mesh.rings = 0
+			round_mesh.height = 1.0
+			round_mesh.bottom_radius = 0.707 if parts[1] == "cone" else 0.5
+			round_mesh.top_radius = 0.0 if parts[1] == "cone" else 0.5
+			mesh = round_mesh
 		else:
 			mesh = BoxMesh.new()
 		mesh.material = Tex.material(parts[0], Color.WHITE, true)
@@ -101,13 +110,27 @@ func _road(a: Vector2, b: Vector2, w: float, tex := "cobble", color := Color(0.7
 			var p: Vector2 = a + d * ((i + 0.5) * 1.4 / d.length()) + side * s
 			put("rock", Vector3(0.35, 0.22, 0.55) * rng.randf_range(0.7, 1.2), Vector3(p.x, 0.08, p.y), _shade(STONE, 0.25), yr + rng.randf_range(-0.4, 0.4))
 
+# pohon besar: akar, batang bersegi, dahan, tajuk bergerombol, salju di puncak, lampion
 func _tree(x: float, z: float, s := 1.0, leaf := LEAF) -> void:
-	put("plain", Vector3(2.0, 0.2, 2.0) * s, Vector3(x, 5.4 * s, z), SNOW, 0.5)
-	put("plank", Vector3(0.6, 2.6, 0.6) * s, Vector3(x, 1.3 * s, z), DARKWOOD, rng.randf())
-	var c := _shade(leaf, 0.25)
-	put("grass", Vector3(2.8, 1.3, 2.8) * s, Vector3(x, 3.0 * s, z), c, rng.randf())
-	put("grass", Vector3(2.0, 1.1, 2.0) * s, Vector3(x, 4.1 * s, z), c.lightened(0.1), rng.randf())
-	put("grass", Vector3(1.0, 0.8, 1.0) * s, Vector3(x, 4.95 * s, z), c.lightened(0.18), rng.randf())
+	s *= 1.15
+	var at := Vector3(x, 0, z)
+	for i in 5:
+		var a := TAU * i / 5 + rng.randf()
+		put("plank", Vector3(0.35, 0.3, 1.3) * s, at + Vector3(sin(a) * 0.7, 0.14, cos(a) * 0.7) * s, DARKWOOD, a, "box", 0.22)
+	put("plank", Vector3(1.0, 2.2, 1.0) * s, at + Vector3(0, 1.1 * s, 0), DARKWOOD, 0.0, "drum")
+	put("plank", Vector3(0.7, 2.4, 0.7) * s, at + Vector3(0, 3.2 * s, 0), DARKWOOD.lightened(0.08), 0.4, "drum")
+	for side in [-1.0, 1.0]:
+		put("plank", Vector3(0.28, 1.9, 0.28) * s, at + Vector3(side * 0.75, 3.2, 0) * s, DARKWOOD, 0.0, "box", 0.0)
+		put("plank", Vector3(1.7, 0.24, 0.24) * s, at + Vector3(side * 0.8, 2.5, 0) * s, DARKWOOD)
+	var c := _shade(leaf, 0.2)
+	for blob in [[0, 4.6, 0, 3.6, 1.6], [-1.6, 4.0, 0.5, 2.0, 1.3], [1.7, 4.2, -0.4, 2.2, 1.3], [0.5, 4.3, 1.5, 1.9, 1.1], [-0.5, 4.5, -1.5, 2.0, 1.2], [0, 5.9, 0, 2.5, 1.3], [0, 6.9, 0, 1.4, 0.9]]:
+		var p: Vector3 = at + Vector3(blob[0], blob[1], blob[2]) * s
+		put("grass", Vector3(blob[3], blob[4], blob[3]) * s, p, c.lightened((blob[1] - 4.0) * 0.07), rng.randf())
+		put("grass", Vector3(blob[3] * 0.72, blob[4] * 1.3, blob[3] * 0.72) * s, p, c.darkened(0.08), rng.randf() + PI / 4)
+	put("dirt", Vector3(1.1, 0.25, 1.1) * s, at + Vector3(0, 7.45 * s, 0), SNOW, 0.5)
+	for off in [Vector3(-1.9, 2.9, 0.6), Vector3(1.9, 3.1, -0.3)]:
+		put("plank", Vector3(0.05, 0.6, 0.05), at + off * s + Vector3(0, 0.35, 0), DARKWOOD)
+		put("glow", Vector3(0.3, 0.38, 0.3) * s, at + off * s, Color(1.0, 0.75, 0.3))
 
 func _tufts(area: Rect2, n: int) -> void:
 	for i in n:
@@ -132,34 +155,79 @@ func _sign(x: float, z: float, text: String) -> void:
 	_parent.add_child(label)
 	solid(x, z, 0.4)
 
-# rumah: pondasi batu, dinding bata, balok kayu, atap genteng, cerobong, pintu, jendela
-func _house(x: float, z: float, wall: Color, roof: Color) -> void:
-	var f := 1.0 if z < 0 else -1.0  # sisi depan menghadap alun-alun
-	put("rock", Vector3(5.6, 0.5, 5.0), Vector3(x, 0.25, z), STONE)
-	put("brick", Vector3(5.2, 3.0, 4.6), Vector3(x, 2.0, z), wall)
-	for dx in [-2.62, 2.62]:
-		for dz in [-2.32, 2.32]:
-			put("plank", Vector3(0.28, 3.1, 0.28), Vector3(x + dx, 2.05, z + dz), DARKWOOD)
-	put("plank", Vector3(5.5, 0.24, 4.9), Vector3(x, 3.55, z), DARKWOOD)
-	put("tile", Vector3(6.2, 2.4, 5.6), Vector3(x, 4.85, z), roof, 0.0, "prism")
-	put("plank", Vector3(0.25, 0.2, 5.8), Vector3(x, 6.08, z), DARKWOOD)
-	put("brick", Vector3(0.7, 2.2, 0.7), Vector3(x + 1.7, 5.2, z - 0.8), Color(0.7, 0.45, 0.38))
-	put("rock", Vector3(0.95, 0.2, 0.95), Vector3(x + 1.7, 6.35, z - 0.8), STONE)
-	var front := z + f * 2.34
-	put("plank", Vector3(1.4, 2.3, 0.12), Vector3(x, 1.65, front), DARKWOOD)
-	put("plank", Vector3(1.1, 2.1, 0.14), Vector3(x, 1.55, front + f * 0.02), WOOD)
-	put("glow", Vector3(0.12, 0.12, 0.08), Vector3(x + 0.35, 1.55, front + f * 0.1), Color(1, 0.8, 0.3))
-	put("rock", Vector3(1.8, 0.25, 0.8), Vector3(x, 0.12, front + f * 0.5), STONE)
-	for dx in [-1.65, 1.65]:
-		put("plank", Vector3(1.15, 1.15, 0.1), Vector3(x + dx, 2.1, front), DARKWOOD)
-		put("glow", Vector3(0.9, 0.9, 0.12), Vector3(x + dx, 2.1, front + f * 0.01), Color(0.62, 0.84, 0.95))
-		put("plank", Vector3(0.08, 0.95, 0.14), Vector3(x + dx, 2.1, front + f * 0.02), DARKWOOD)
-		put("plank", Vector3(0.95, 0.08, 0.14), Vector3(x + dx, 2.1, front + f * 0.02), DARKWOOD)
-		put("plank", Vector3(1.2, 0.3, 0.35), Vector3(x + dx, 1.35, front + f * 0.15), WOOD)
+func _window(at: Vector3, f: float, flowers := true) -> void:
+	put("plank", Vector3(1.15, 1.25, 0.1), at, DARKWOOD)
+	put("glow", Vector3(0.9, 1.0, 0.12), at + Vector3(0, 0, f * 0.01), Color(1.0, 0.82, 0.45))
+	put("plank", Vector3(0.08, 1.05, 0.14), at + Vector3(0, 0, f * 0.02), DARKWOOD)
+	put("plank", Vector3(0.95, 0.08, 0.14), at + Vector3(0, 0, f * 0.02), DARKWOOD)
+	put("rock", Vector3(1.35, 0.16, 0.2), at + Vector3(0, 0.72, f * 0.04), STONE.lightened(0.3))
+	for side in [-0.8, 0.8]:  # daun jendela
+		put("plank", Vector3(0.38, 1.2, 0.1), at + Vector3(side, 0, f * 0.04), WOOD)
+	if flowers:
+		put("plank", Vector3(1.2, 0.3, 0.35), at + Vector3(0, -0.76, f * 0.15), WOOD)
 		for k in 4:
-			put("plain", Vector3(0.18, 0.2, 0.18), Vector3(x + dx - 0.4 + k * 0.27, 1.58, front + f * 0.18), [Color(1, 0.4, 0.45), Color(1, 0.85, 0.25)][k % 2])
+			put("plain", Vector3(0.18, 0.2, 0.18), at + Vector3(-0.4 + k * 0.27, -0.53, f * 0.18), [Color(1, 0.4, 0.45), Color(1, 0.85, 0.25)][k % 2])
+
+# rumah dua lantai: batu di bawah, rangka kayu menjorok di atas, atap curam, jendela loteng, cerobong.
+# tower = menara sudut berbendera (untuk toko)
+func _house(x: float, z: float, wall: Color, roof: Color, tower := false) -> void:
+	var f := 1.0 if z < 0 else -1.0  # sisi depan menghadap alun-alun
+	put("rock", Vector3(5.8, 0.6, 5.2), Vector3(x, 0.3, z), STONE)
+	put("brick", Vector3(5.2, 3.0, 4.6), Vector3(x, 2.0, z), STONE.lightened(0.35).lerp(wall, 0.35))
+	for dx in [-2.62, 2.62]:  # batu sudut
+		for dz in [-2.32, 2.32]:
+			for k in 5:
+				put("rock", Vector3(0.6 if k % 2 == 0 else 0.45, 0.55, 0.6 if k % 2 == 0 else 0.45), Vector3(x + dx, 0.8 + k * 0.6, z + dz), STONE.lightened(0.15))
+	put("plank", Vector3(6.1, 0.35, 5.4), Vector3(x, 3.65, z), DARKWOOD)
+	for k in 7:  # ujung balok penyangga
+		put("plank", Vector3(0.24, 0.3, 0.45), Vector3(x - 2.7 + k * 0.9, 3.4, z + f * 2.5), DARKWOOD)
+	put("brick", Vector3(5.7, 2.6, 5.0), Vector3(x, 5.1, z), wall)
+	var up := z + f * 2.53
+	for dx in [-2.82, -0.95, 0.95, 2.82]:
+		put("plank", Vector3(0.22, 2.6, 0.12), Vector3(x + dx, 5.1, up), DARKWOOD)
+	for side in [-1.0, 1.0]:  # silang rangka di dinding samping
+		for k in [-1.0, 1.0]:
+			put("plank", Vector3(0.12, 3.1, 0.2), Vector3(x + side * 2.86, 5.1, z), DARKWOOD, 0.0, "box", k * 1.02)
+		put("plank", Vector3(0.14, 2.6, 0.24), Vector3(x + side * 2.86, 5.1, z + 2.4), DARKWOOD)
+		put("plank", Vector3(0.14, 2.6, 0.24), Vector3(x + side * 2.86, 5.1, z - 2.4), DARKWOOD)
+		_window(Vector3(x + side * 1.88, 5.15, up), f)
+	_window(Vector3(x, 5.15, up), f, false)
+	put("plank", Vector3(6.1, 0.28, 5.4), Vector3(x, 6.5, z), DARKWOOD)
+	put("tile", Vector3(7.0, 3.7, 6.0), Vector3(x, 8.45, z), roof, 0.0, "prism")
+	put("tile", Vector3(7.3, 0.3, 6.3), Vector3(x, 6.72, z), roof.darkened(0.25))
+	put("plank", Vector3(0.3, 0.3, 6.3), Vector3(x, 10.32, z), DARKWOOD)
+	for dz in [-3.05, 3.05]:  # hiasan ujung bubungan
+		put("glow", Vector3(0.3, 0.55, 0.3), Vector3(x, 10.7, z + dz), Color(1.0, 0.78, 0.25), PI / 4)
+	put("plank", Vector3(1.1, 1.1, 0.14), Vector3(x, 7.7, z + f * 3.02), DARKWOOD)
+	put("glow", Vector3(0.75, 0.75, 0.16), Vector3(x, 7.7, z + f * 3.03), Color(1.0, 0.82, 0.45))
+	put("brick", Vector3(0.8, 3.6, 0.8), Vector3(x + 2.0, 8.4, z - 0.9), Color(0.7, 0.45, 0.38))
+	put("rock", Vector3(1.1, 0.25, 1.1), Vector3(x + 2.0, 10.3, z - 0.9), STONE)
+	var front := z + f * 2.34
+	put("rock", Vector3(2.1, 2.7, 0.14), Vector3(x, 1.85, front), STONE.lightened(0.25))
+	put("plank", Vector3(1.5, 2.4, 0.16), Vector3(x, 1.7, front + f * 0.02), WOOD)
+	put("plank", Vector3(0.08, 2.4, 0.2), Vector3(x, 1.7, front + f * 0.03), DARKWOOD)
+	for dx in [-0.18, 0.18]:
+		put("glow", Vector3(0.12, 0.12, 0.08), Vector3(x + dx, 1.7, front + f * 0.13), Color(1, 0.8, 0.3))
+	for k in 2:  # tangga teras
+		put("rock", Vector3(2.4 + k * 0.6, 0.18, 0.5), Vector3(x, 0.3 - k * 0.2, front + f * (0.45 + k * 0.45)), STONE.lightened(0.1))
+	for dx in [-1.85, 1.85]:
+		_window(Vector3(x + dx, 2.15, front), f)
+		put("glow", Vector3(0.26, 0.36, 0.26), Vector3(x + dx * 0.68, 2.8, front + f * 0.3), Color(1.0, 0.75, 0.3))
 	solid(x - 1.3, z, 2.6)
 	solid(x + 1.3, z, 2.6)
+	buildings.append(AABB(Vector3(x - 3.7, 0, z - 3.3), Vector3(7.4, 10.8, 6.6)))
+	if tower:
+		var t := Vector3(x - 3.2, 0, z - f * 1.2)
+		put("rock", Vector3(2.7, 0.7, 2.7), t + Vector3(0, 0.35, 0), STONE, 0.0, "drum")
+		put("brick", Vector3(2.3, 8.6, 2.3), t + Vector3(0, 4.7, 0), STONE.lightened(0.4).lerp(wall, 0.3), 0.0, "drum")
+		put("plank", Vector3(2.6, 0.3, 2.6), t + Vector3(0, 9.1, 0), DARKWOOD, 0.0, "drum")
+		put("tile", Vector3(3.0, 3.8, 3.0), t + Vector3(0, 11.1, 0), roof, PI / 4, "cone")
+		put("plank", Vector3(0.12, 1.8, 0.12), t + Vector3(0, 13.6, 0), DARKWOOD)
+		put("plain", Vector3(1.3, 0.7, 0.08), t + Vector3(0.7, 14.1, 0), roof.lightened(0.15))
+		for y in [3.0, 5.6, 7.8]:
+			put("glow", Vector3(0.45, 0.8, 0.16), t + Vector3(0, y, f * 1.14), Color(1.0, 0.82, 0.45))
+		solid(t.x, t.z, 1.3)
+		buildings.append(AABB(t + Vector3(-1.7, 0, -1.7), Vector3(3.4, 13.0, 3.4)))
 
 func _lamp(x: float, z: float) -> void:
 	put("rock", Vector3(0.5, 0.3, 0.5), Vector3(x, 0.15, z), STONE)
@@ -342,7 +410,7 @@ func _district() -> void:
 	for i in STALLS.size():
 		var x: float = STALLS[i][0]
 		var z: float = STALLS[i][1]
-		_house(x, z, walls[i % 5], roofs[i])
+		_house(x, z, walls[i % 5], roofs[i], true)
 		var f := 1.0 if z < 0 else -1.0
 		for dx in [-2.2, 2.2]:  # tiang kanopi
 			put("plank", Vector3(0.18, 2.8, 0.18), Vector3(x + dx, 1.4, z + f * 4.6), DARKWOOD)
@@ -353,6 +421,9 @@ func _district() -> void:
 		solid(x - 0.9, z + f * 4.3, 0.7)
 		solid(x + 0.9, z + f * 4.3, 0.7)
 		_barrel(x + 3.6, z + f * 2.6)
+		for dx in [-2.2, 2.2]:  # panji di tiang kanopi
+			put("plain", Vector3(0.55, 1.3, 0.06), Vector3(x + dx, 2.0, z + f * 4.75), roofs[i])
+			put("glow", Vector3(0.24, 0.24, 0.08), Vector3(x + dx, 2.2, z + f * 4.78), Color(1.0, 0.82, 0.3), 0.0, "box", 0.0)
 	var n := 0
 	for z in [-26.0, -43.0, 31.0, 44.5]:
 		for x in [-88.0, -74.0, -62.0, -38.0, -26.0, -15.0, 14.0, 26.0]:

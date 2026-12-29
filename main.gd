@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.12: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.13: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -1082,6 +1082,8 @@ func _clear(head: Vector3, back: Vector3) -> float:
 			if p.y < 9.0 and [Vector3(1.3, 0, 0), Vector3(-1.3, 0, 0), Vector3(0, 0, 1.3), Vector3(0, 0, -1.3)].any(func(o: Vector3) -> bool: return World.wall_at(p + o)):
 				return d - 0.5
 		elif p.y < 12.0 and (p.x < World.LOBBY.position.x - 1.0 or absf(p.z) > World.LOBBY.end.y + 1.0):
+			return d - 0.5
+		elif world.buildings.any(func(b: AABB) -> bool: return b.has_point(p)):
 			return d - 0.5
 		d += 0.5
 	return zoom
