@@ -31,6 +31,13 @@ var invuln := 0.0
 var rage := 0.0
 var run := false
 var dash_cool := 0.0
+const STAMINA_MAX := 100.0
+const DASH_COST := 25.0
+const RUN_DRAIN := 15.0  # per detik
+const REFILL := 25.0  # per detik, sesudah jeda singkat
+var stamina := STAMINA_MAX
+var rest := 0.0
+var tired := false  # habis: lari terkunci sampai terisi lagi sedikit
 var dash_time := 0.0
 var dash_dir := Vector3.ZERO
 var freeze := 0.0  # jeda sesaat waktu pukulan penutup
@@ -123,12 +130,26 @@ func touch(pos: Vector2) -> bool:
 			return true
 	return false
 
+func spend(cost: float) -> void:
+	stamina = maxf(stamina - cost, 0.0)
+	rest = 0.7
+	if stamina <= 0:
+		tired = true
+
+# true kalau frame ini benar-benar lari
+func sprint(moving: bool, delta: float) -> bool:
+	if not run or not moving or tired:
+		return false
+	spend(RUN_DRAIN * delta)
+	return true
+
 func dash() -> void:
-	if dash_cool > 0:
+	if dash_cool > 0 or stamina < DASH_COST:
 		return
 	var dir := Vector3(g.stick.x, 0, g.stick.y).rotated(Vector3.UP, g.yaw)
 	dash_dir = dir.normalized() if dir.length() > 0.1 else _facing()
 	g.sfx.play("dash")
+	spend(DASH_COST)
 	dash_time = 0.18
 	dash_cool = 1.2
 	invuln = maxf(invuln, 0.35)
@@ -138,6 +159,11 @@ func update(delta: float) -> void:
 	invuln = maxf(invuln - delta, 0.0)
 	rage = maxf(rage - delta, 0.0)
 	dash_cool = maxf(dash_cool - delta, 0.0)
+	rest -= delta
+	if rest <= 0:
+		stamina = minf(stamina + REFILL * delta, STAMINA_MAX)
+		if stamina >= DASH_COST:
+			tired = false
 	for i in 3:
 		cool[i] = maxf(cool[i] - delta, 0.0)
 	if dash_time > 0:
@@ -149,7 +175,7 @@ func update(delta: float) -> void:
 			queue.erase(job)
 			job[1].call()
 	run_button.modulate = Color(1.0, 0.75, 0.3) if run else Color.WHITE
-	dash_button.disabled = dash_cool > 0
+	dash_button.disabled = dash_cool > 0 or stamina < DASH_COST
 	var m := model()
 	for i in 3:
 		var b := skill_buttons[i]

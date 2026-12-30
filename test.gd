@@ -464,8 +464,24 @@ func _check_combat(game: Node3D) -> void:
 			finishers += int(cb.finisher)
 		_check(finishers == 1 and cb.finisher and cb.combo_length(m) in [3, 4, 5], "combo %d" % m)
 	var at: Vector3 = game.player.position
+	cb.stamina = cb.STAMINA_MAX
+	cb.tired = false
+	cb.run = true
+	for k in 80:
+		cb.sprint(true, 0.1)
+	_check(cb.stamina == 0 and cb.tired and not cb.sprint(true, 0.1), "lari berhenti saat stamina habis")
+	cb.dash_cool = 0.0
+	cb.dash_time = 0.0
+	cb.dash()
+	_check(cb.dash_time <= 0, "dash ditolak tanpa stamina")
+	for k in 30:
+		cb.update(0.1)
+	_check(not cb.tired and cb.sprint(true, 0.1), "stamina terisi lagi")
+	cb.run = false
+	cb.stamina = cb.STAMINA_MAX
 	cb.dash_cool = 0.0
 	cb.dash()
+	_check(cb.stamina == cb.STAMINA_MAX - cb.DASH_COST, "dash pakai stamina")
 	for k in 5:
 		cb.update(0.05)
 	_check(game.player.position.distance_to(at) > 1.0 and cb.invuln >= 0.0, "dash bergerak")

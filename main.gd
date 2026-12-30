@@ -52,9 +52,9 @@ var money_text: Label
 var marker: Label
 var hud: CanvasLayer
 var hp_bar: ProgressBar
-var side_bars: Control  # bar tegak di samping karakter: merah HP, biru XP
+var side_bars: Control  # bar tegak di samping karakter: merah HP, biru stamina
 var side_hp: ProgressBar
-var side_xp: ProgressBar
+var side_stamina: ProgressBar
 var hp_text: Label
 var quest_name: Label
 var quest_bar: ProgressBar
@@ -726,9 +726,9 @@ func _hud() -> void:
 	side_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(side_bars)
 	side_hp = _bar(side_bars, Vector2(14, 150), Color(0.9, 0.22, 0.28))
-	side_xp = _bar(side_bars, Vector2(10, 120), Color(0.3, 0.6, 1.0))
-	side_xp.position = Vector2(20, 0)
-	for b in [side_hp, side_xp]:
+	side_stamina = _bar(side_bars, Vector2(10, 120), Color(0.3, 0.6, 1.0))
+	side_stamina.position = Vector2(20, 0)
+	for b in [side_hp, side_stamina]:
 		b.fill_mode = ProgressBar.FILL_BOTTOM_TO_TOP
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var coin := UI.make("koin", 46)
@@ -2196,7 +2196,8 @@ func _process(delta: float) -> void:
 		return
 	# nambang berhenti di tempat; combo masih bisa maju pelan
 	var pace := 1.0 if player.swing < 0 else (0.0 if player.style < 0 else 0.3)
-	var move := dir * _move_speed() * (1.6 if combat.run else 1.0) * pace * delta
+	var running: bool = combat.sprint(dir.length() > 0.1 and pace > 0, delta)
+	var move := dir * _move_speed() * (1.6 if running else 1.0) * pace * delta
 	# per sumbu supaya bisa meluncur di samping rintangan
 	for step in [Vector3(move.x, 0, 0), Vector3(0, 0, move.z)]:
 		var next: Vector3 = player.position + step
@@ -2205,7 +2206,7 @@ func _process(delta: float) -> void:
 	var moving: bool = move.length() > 0.01
 	if moving:
 		player.rotation.y = lerp_angle(player.rotation.y, atan2(dir.x, dir.z), minf(delta * 14.0, 1.0))
-	if player.animate(delta * (1.35 if combat.run and moving else 1.0), moving):
+	if player.animate(delta * (1.35 if running and moving else 1.0), moving):
 		_impact()
 	_blade_trail(delta)
 	_master_idle(delta)
@@ -2342,8 +2343,8 @@ func _update_hud(delta: float) -> void:
 	xp_bar.value = player_xp
 	side_hp.max_value = hp_max()
 	side_hp.value = hp
-	side_xp.max_value = _xp_needed()
-	side_xp.value = player_xp
+	side_stamina.max_value = combat.STAMINA_MAX
+	side_stamina.value = combat.stamina
 	if not last_enemy.is_empty():
 		enemy_name.text = last_enemy.name
 		enemy_bar.max_value = last_enemy.max
