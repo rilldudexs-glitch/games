@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.23: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.24: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -368,7 +368,7 @@ func _load_biome(b: int) -> void:
 	biomes[b] = node
 	var r := RandomNumberGenerator.new()
 	r.seed = 300 + b
-	var free: Array = World.cells(b).keys().filter(func(c: Vector2i) -> bool: return c.x >= 3 and (c.y < -1 or c.y > 0) and not (b == 0 and (World.landmark(c) >= 0 or STANDS.values().any(func(p: Vector3) -> bool: return p.distance_to(World.cell_center(0, c)) < 6.5))))
+	var free: Array = World.cells(b).keys().filter(func(c: Vector2i) -> bool: return c.x >= 3 and (c.y < -1 or c.y > 0) and World.landmark(b, c) < 0 and not (b == 0 and (STANDS.values().any(func(p: Vector3) -> bool: return p.distance_to(World.cell_center(0, c)) < 6.5))))
 	var used: Array[Vector2i] = []
 	var z: Array = World.zones[b]
 	# sisakan arena, api unggun, dan hiasan aula
@@ -397,6 +397,8 @@ func _place_enemies(node: Node3D, b: int, plan: Array, free: Array, used: Array[
 func _cave_zones(node: Node3D, b: int, free: Array, used: Array[Vector2i]) -> void:
 	var z: Array = World.zones[b]
 	var common := "gerobak" if b == 1 else ""
+	for dx in [-2, 0, 2]:  # isi cabang rahasia
+		_spawn_ore(node, b, 2, World.cell_center(b, World.secrets[b] + Vector2i(dx, 0)))
 	_place_enemies(node, b, [["", (z[0] + z[1]) / 2, 3], ["mob", z[1], 3], [common, z[2], 6], ["mob", z[2], 3], ["", z[3], 4], [common, (z[2] + z[3]) / 2, 2]], free, used)
 	for d in [Vector2i(-2, -2), Vector2i(-2, 2), Vector2i(2, -2), Vector2i(2, 2)]:
 		_spawn_enemy(node, b, World.cell_center(b, z[4] + d), false, "mob")

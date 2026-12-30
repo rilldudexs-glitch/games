@@ -144,6 +144,7 @@ func _init() -> void:
 		_check(game.quest == i + 1 and game.money == before + q.reward, "quest %d selesai dan dibayar" % i)
 
 	_check_npcs(game)
+	_check_links()
 	_check_zones(game)
 	_check_combat(game)
 	_check_caves(game)
@@ -382,6 +383,23 @@ func _smith(game: Node3D) -> void:
 	_check(game.weapons.size() == 1 and game.weapons[0].quality == 2 and game.weapons[0].model in [0, 1] and game.weapons[0].ores.size() == 3 and game.equipped == 0 and game.tool == "senjata", "senjata jadi, kualitas Sempurna")
 	_check(game.npc.position == game.BROM, "Brom kembali")
 	_check(game.player.visible and game.npc.visible, "badan tampil lagi setelah menempa")
+
+# semua aula dan cabang rahasia bisa dicapai jalan kaki dari mulut gua
+func _check_links() -> void:
+	for b in Items.BIOMES.size():
+		var open := World.cells(b)
+		var seen := {Vector2i(0, 0): true}
+		var todo: Array[Vector2i] = [Vector2i(0, 0)]
+		while not todo.is_empty():
+			var c: Vector2i = todo.pop_back()
+			for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				if open.has(c + d) and not seen.has(c + d):
+					seen[c + d] = true
+					todo.append(c + d)
+		var goals: Array = World.zones[b] + [World.secrets[b]]
+		if b < 9:
+			goals.append(Vector2i(World.COLS - 1, 0))
+		_check(goals.all(func(c: Vector2i) -> bool: return seen.has(c)), "gua %d tersambung" % (b + 1))
 
 # gua 1: zona, boss bicara lalu tumbang, gerobak nabrak dinding
 func _check_zones(game: Node3D) -> void:
