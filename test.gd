@@ -576,12 +576,12 @@ func _check_npcs(game: Node3D) -> void:
 		_check(game.sfx.streams[id].data.size() > 1000, "suara %s" % id)
 	var stick := Node3D.new()
 	game.add_child(stick)
-	game.sfx.trail(stick, Vector3.ZERO, Color.WHITE, 0.03)
+	game.sfx.trail(stick, Vector3.ZERO, 0.03)
 	stick.rotation.y = 1.0
-	game.sfx.trail(stick, Vector3.ZERO, Color.WHITE, 0.03)
+	game.sfx.trail(stick, Vector3.ZERO, 0.03)
 	_check(game.sfx._trail.mesh.get_surface_count() == 1, "jejak tebasan")
 	for i in 10:
-		game.sfx.trail(null, Vector3.ZERO, Color.WHITE, 0.05)
+		game.sfx.trail(null, Vector3.ZERO, 0.05)
 	_check(game.sfx._trail.mesh.get_surface_count() == 0, "jejak tebasan hilang")
 	stick.queue_free()
 	game.sfx.spark(Vector3.ZERO, Color.WHITE, true)

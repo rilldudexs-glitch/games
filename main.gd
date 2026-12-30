@@ -1644,10 +1644,7 @@ func _special_pose(t: Dictionary) -> void:
 func _blade_trail(delta: float) -> void:
 	var cut: bool = player.swing >= 0 and player.style >= 0 and player.tool != null and player.tool.get_meta("kind") == "senjata" \
 		and player.swing > player.swing_time * 0.12 and player.swing < player.swing_time * 0.72
-	var color := Color(0.75, 0.88, 1.0)
-	if cut and equipped >= 0 and Items.look_ore(weapons[equipped]) >= 0:
-		color = Items.ore_color(Items.look_ore(weapons[equipped])).lightened(0.25)
-	sfx.trail(player.tool if cut else null, player.position, color, delta)
+	sfx.trail(player.tool if cut else null, player.position, delta)
 
 func _impact() -> void:
 	var best := pending

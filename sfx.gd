@@ -35,7 +35,6 @@ func _init() -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.vertex_color_use_as_albedo = true
 	_trail.material_override = m
@@ -78,7 +77,7 @@ func _make(id: String) -> AudioStreamWAV:
 	return wav
 
 # blade: node pemegang pedang, atau null saat tidak menebas. center: posisi pemain.
-func trail(blade: Node3D, center: Vector3, color: Color, delta: float) -> void:
+func trail(blade: Node3D, center: Vector3, delta: float) -> void:
 	for m in _marks:
 		m[2] += delta
 	_marks = _marks.filter(func(m: Array) -> bool: return m[2] < 0.16)
@@ -95,14 +94,26 @@ func trail(blade: Node3D, center: Vector3, color: Color, delta: float) -> void:
 	mesh.clear_surfaces()
 	if _marks.size() < 2:
 		return
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for m in _marks:
-		var fade: float = 1.0 - m[2] / 0.16
-		mesh.surface_set_color(Color(color, 0.0))
-		mesh.surface_add_vertex(m[0])
-		mesh.surface_set_color(Color(color.lerp(Color.WHITE, 0.5), 0.85 * fade))
-		mesh.surface_add_vertex(m[1])
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in _marks.size() - 1:
+		var p := _slice(_marks[i])
+		var q := _slice(_marks[i + 1])
+		for j in BANDS.size() - 1:
+			for v: Array in [p[j], p[j + 1], q[j], q[j], p[j + 1], q[j + 1]]:
+				mesh.surface_set_color(v[1])
+				mesh.surface_add_vertex(v[0])
 	mesh.surface_end()
+
+# [posisi dari pangkal ke ujung, warna]: inti hitam, pinggir luar putih
+const BANDS := [[0.0, Color(0, 0, 0, 0)], [0.4, Color(0, 0, 0, 0.9)], [0.72, Color(0, 0, 0, 0.9)], [0.78, Color(1, 1, 1, 1)], [1.0, Color(1, 1, 1, 0.95)]]
+
+# satu irisan jejak; makin tua makin sempit, jadi ekornya meruncing lalu hilang
+func _slice(m: Array) -> Array:
+	var k := clampf(1.0 - m[2] / 0.16, 0.0, 1.0)
+	var inner: Vector3 = m[1].lerp(m[0], k)
+	return BANDS.map(func(band: Array) -> Array:
+		var c: Color = band[1]
+		return [inner.lerp(m[1], band[0]), Color(c, c.a * minf(1.0, k * 2.0))])
 
 static func _arc(center: Vector3, a: Vector3, b: Vector3, t: float) -> Vector3:
 	var u := a - center
