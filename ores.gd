@@ -1,10 +1,11 @@
 extends RefCounted
-# Bentuk 3D tiap ore (tinggi kira-kira 1, berpusat di nol). Gua 1 sudah punya desain
-# sendiri; ore lain masih memakai gugusan kristal.
+# Bentuk 3D tiap ore (tinggi kira-kira 1, berpusat di nol).
+# Gua 1 ada di sini, gua 2-10 di ores_deep.gd.
 
 const Items := preload("res://items.gd")
 const Rock := preload("res://rock.gd")
 const Tex := preload("res://tex.gd")
+const Deep := preload("res://ores_deep.gd")
 
 # tekstur permukaan per ore gua 1
 const SURFACE := ["batu", "lempung", "kilap", "logam", "logam", "logam", "logam", "halus", "batu"]
@@ -136,13 +137,9 @@ static func node(key: int) -> Node3D:
 				_stone(n, rng, Vector3(sin(a) * 0.46, -0.46, cos(a) * 0.36), Vector3.ONE * rng.randf_range(0.05, 0.1), Color(0.2, 0.12, 0.11))
 				_part(n, _box(0.022, 0.022, 0.022), Vector3(rng.randf_range(-0.62, 0.62), rng.randf_range(-0.2, 0.62), rng.randf_range(-0.2, 0.3)), Color(1.0, 0.7, 0.25), 0.0, 1.0, Vector3(0.7, 0.7, 0), true)
 		_:
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for s in [[Vector3(0, 1, 0), 0.9, 0.2], [Vector3(0.6, 0.8, 0.3), 0.6, 0.14], [Vector3(-0.6, 0.8, 0.2), 0.6, 0.14], [Vector3(0.1, 0.8, -0.6), 0.55, 0.13]]:
-				Rock._crystal(st, Vector3(0, -0.4, 0), (s[0] as Vector3).normalized(), s[1], s[2], c)
-			_part(n, st.commit(), Vector3.ZERO, Color.WHITE, 0.0, 1.0, Vector3.ZERO, true, Vector3.ONE, true)
-	if key < SURFACE.size():
-		_skin(n, Tex.ore_textures(SURFACE[key]))
+			Deep.build(n, key, c, rng)
+	var kind: String = SURFACE[key] if key < SURFACE.size() else Deep.SURFACE[(key - SURFACE.size()) / Items.PER_CAVE]
+	_skin(n, Tex.ore_textures(kind))
 	return n
 
 # tempel tekstur 512px ke semua bagian yang kena cahaya (yang menyala dibiarkan polos)

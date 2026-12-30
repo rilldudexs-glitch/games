@@ -297,6 +297,15 @@ func _check_forge_rules() -> void:
 		_check(d[1] >= 2 and d[1] <= 4, "jumlah drop")
 		rare += 1 if Items.ore_tier(d[0]) == 1 else 0
 	_check(rare > 130 and rare < 270, "peluang ore gua berikutnya ~10%% (%d)" % rare)
+	var shapes := {}
+	for k in Items.ORE_COUNT:
+		var model: Node3D = load("res://ores.gd").node(k)
+		var sig := ""
+		for part in model.find_children("*", "MeshInstance3D", true, false):
+			sig += "%s%s%s;" % [part.mesh.get_class(), str(part.position.snappedf(0.01)), str(part.mesh.get_aabb().size.snappedf(0.01))]
+		shapes[sig] = true
+		model.free()
+	_check(shapes.size() == Items.ORE_COUNT, "bentuk 90 ore beda semua (%d)" % shapes.size())
 	_check(Items.ORES.size() == Items.ORE_COUNT and Items.BIOMES.size() * Items.PER_CAVE == Items.ORE_COUNT, "daftar ore 90")
 
 # batu terkikis, isi muncul di 50%, pulih kalau ditinggal; save v3 pindah ke kunci ore baru
