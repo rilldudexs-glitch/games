@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.24: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.25: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -1038,7 +1038,7 @@ func _forged(used: Array, w: Dictionary) -> void:
 		if equipped < 0 or Items.weapon_damage(w) >= Items.weapon_damage(weapons[equipped]):
 			equipped = weapons.size() - 1
 		tool = "senjata"
-	_count("forge")
+	_count("forge", -1, -1, used.map(Items.ore_tier))
 	player.swing = -1.0
 	_hold_tool()
 	_slot_styles()
@@ -1173,7 +1173,7 @@ func _dialog(text: String, who := "Master Brom") -> void:
 	dialog_name.text = who
 	dialog_text.text = text
 	dialog.show()
-	dialog_time = 4.5
+	dialog_time = maxf(4.5, text.length() * 0.06)
 
 # Kiri = stik jalan. Jari lain: geser = putar kamera, cubit = zoom. Aksi lewat tombol.
 func _input(event: InputEvent) -> void:
@@ -1707,7 +1707,9 @@ func _defeat(best: Dictionary) -> void:
 		combat.gain(best.boss)
 		var coins := int(best.money * (1.0 + bonus("luck") / 100.0))
 		money += coins
-		_count("kill")
+		_count("kill", -1, best.biome)
+		if best.kind == "boss":
+			_count("boss", -1, best.biome)
 		var note := "%s kalah  +%d koin" % [best.name, coins]
 		var found: bool = runes.size() < 60 and (best.boss or rng.randf() < 0.12 * (1.0 + bonus("luck") / 100.0))
 		if found:
@@ -1716,7 +1718,7 @@ func _defeat(best: Dictionary) -> void:
 		if not _gain_xp(100 if best.boss else 10 * (best.biome + 1)) or found:
 			_say(note)
 		if best.kind == "boss":
-			_dialog(Caves.DATA[best.biome].boss[6], best.name)
+			_dialog(Caves.DATA[best.biome].boss[6], best.name)  # ucapan boss menimpa dialog jurnal
 	else:
 		var drop: Array = best.drop if not best.drop.is_empty() else Items.roll_drop(best.biome, best.rock, bonus("luck"), rng)
 		ores[drop[0]] += drop[1]
@@ -1737,13 +1739,33 @@ func current_quest() -> Dictionary:
 	return list[quest] if quest < list.size() else {}
 
 # kill dan forge hanya dihitung selama quest-nya aktif
-func _count(type: String, rock := -1, biome := -1) -> void:
+# caves: asal ore yang dipakai, untuk misi tempa per bab
+func _count(type: String, rock := -1, biome := -1, caves: Array = []) -> void:
 	if accepted and current_quest().get("type", "") == type:
 		progress += 1
 	for id in side:
 		var q := _side_quest(id)
-		if side[id].on and q.get("type", "") == type and (type != "break" or (q.rock == rock and q.biome == biome)):
+		var here: bool = not q.has("at") or q.at == biome or q.at in caves
+		if side[id].on and q.get("type", "") == type and here and (type != "break" or (q.rock == rock and q.biome == biome)):
 			side[id].n += 1
+	_story_tick()
+
+# langkah bab yang "auto" langsung dibayar dan lanjut, tidak perlu bolak-balik ke desa
+func _story_tick() -> void:
+	if not side.has("tetua"):
+		return
+	var s: Dictionary = side.tetua
+	var q := _side_quest("tetua")
+	while s.on and q.get("auto", false) and _side_have("tetua") >= q.n:
+		if q.type == "mine":
+			ores[q.ore] -= q.n
+		money += q.reward
+		s.i += 1
+		s.n = 0
+		_gain_xp(20 + q.n * 2)
+		var next := _side_quest("tetua")
+		_dialog("%s +%d koin\nLanjut: %s" % [q.answer, q.reward, next.text], "Jurnal")
+		q = next
 
 # ---------- misi NPC lain ----------
 
@@ -1875,6 +1897,7 @@ func _talk_npc(id: String) -> void:
 		var want := _side_quest(other)
 		if side[other].on and want.get("type", "") == "talk" and want.target == id and side[other].n < 1:
 			side[other].n = 1
+			_story_tick()
 			_dialog("Jadi kau yang dikirim %s... Lihat kakiku. Sudah mulai keras. Sampaikan padanya." % Quests.NPCS[other][0], title)
 			_save()
 			return
@@ -1888,6 +1911,7 @@ func _talk_npc(id: String) -> void:
 		s.n = 0
 		track = id
 		_dialog(q.talk, title)
+		_story_tick()
 	elif _side_have(id) >= q.n:
 		if q.type == "mine":
 			ores[q.ore] -= q.n
@@ -1897,11 +1921,22 @@ func _talk_npc(id: String) -> void:
 		_gain_xp(20 + q.n * 2)
 		if track == id:
 			track = "brom"
-		_dialog(("%s\n" % q.answer if q.has("answer") else "Selesai. ") + "+%d koin" % q.reward, title)
+		var prize := _chapter_prize(q) if id == "tetua" and q.has("auto") else ""
+		_dialog(prize + ("%s\n" % q.answer if q.has("answer") else "Selesai. ") + "+%d koin" % q.reward, title)
 	else:
 		track = id
 		_dialog("Belum beres: %s (%d/%d)" % [q.text, _side_have(id), q.n], title)
 	_save()
+
+# hadiah tamat bab: 3 ore langka gua itu; tamat cerita: pedang Genesis
+func _chapter_prize(q: Dictionary) -> String:
+	var rare := Items.ore_key(q.biome, 6)
+	ores[rare] += 3
+	if q.biome < Quests.CHAPTERS.size():
+		return "Hadiah bab: 3 %s. " % Items.ore_name(rare)
+	var genesis := Items.ORE_COUNT - 1
+	weapons.append({"model": 3, "variant": 15, "quality": 2, "ores": [genesis, genesis, genesis], "f": 2})
+	return "CERITA TAMAT. Hadiah: %s Genesis! " % Items.MODELS[3]
 
 func _spawn_npcs() -> void:
 	for id in Quests.NPCS:
@@ -1985,6 +2020,16 @@ func open_journal() -> void:
 		var line := _text(rows, 24)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.text = "%s?  %s" % [Quests.QUESTIONS[k], Quests.STORY[k].answer if _side("tetua").i > k else "???"]
+	var done: int = _side("tetua").i
+	for c in Quests.CHAPTERS.size():
+		var start: int = Quests.STORY.size() + c * 6
+		if done < start:
+			break
+		_text(rows, 28, Color(0.8, 0.65, 1.0)).text = "\nBab %d: %s" % [c + 2, Quests.CHAPTERS[c][0]]
+		for k in 6:
+			var line := _text(rows, 24)
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			line.text = "%s?  %s" % [Quests.QUESTIONS[k], Quests.CHAPTERS[c][1][k][4] if done > start + k else "???"]
 
 func _journal_button(parent: Node, text: String, call: Callable) -> void:
 	var b := Button.new()
@@ -2159,7 +2204,9 @@ func goal() -> Vector3:
 	var best := Vector3(World.biome_x(b) + 4.0, 0, 0)
 	var best_d := INF
 	for t in targets:
-		var match_it: bool = t.enemy if q.type == "kill" else (not t.enemy and t.biome == b and (q.type != "break" or t.rock == q.rock))
+		var match_it: bool = not t.enemy and t.biome == b and (q.type != "break" or t.rock == q.rock)
+		if q.type in ["kill", "boss"]:
+			match_it = t.enemy and (not q.has("at") or t.biome == q.at) and (q.type == "kill" or t.kind == "boss")
 		var d: float = player.position.distance_to(t.node.position)
 		if match_it and t.dead <= 0 and d < best_d:
 			best = t.node.position

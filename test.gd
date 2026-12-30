@@ -555,20 +555,23 @@ func _touch(game: Node3D, pos: Vector2) -> void:
 func _check_npcs(game: Node3D) -> void:
 	var Q = load("res://quests.gd")
 	for id in Q.NPCS:
-		for step in (Q.STORY.size() if id == "tetua" else (Q.DODO.size() if id == "dodo" else 3)):
+		for step in (Q.story_size() if id == "tetua" else (Q.DODO.size() if id == "dodo" else 3)):
 			_meet(game, id)
 			_check(game.side[id].on, "%s %d diterima" % [id, step])
 			var q: Dictionary = game._side_quest(id)
+			var before: int = game.money
 			match q.type:
-				"mine": game.ores[q.ore] += q.n
+				"mine":
+					game.ores[q.ore] += q.n
+					game._story_tick()
 				"talk": _meet(game, q.target)
 				_:
 					for i in q.n:
-						game._count(q.type, q.get("rock", -1), q.get("biome", -1))
-			var before: int = game.money
+						game._count(q.type, q.get("rock", -1), q.get("biome", -1), [q.get("at", -1)])
 			_meet(game, id)
 			_check(game.side[id].i == step + 1 and game.money >= before + q.reward, "%s %d selesai" % [id, step])
 	_check(game._side_quest("papan").is_empty() and not game._side_quest("pemburu").is_empty(), "harian habis, misi ulang lanjut")
+	_check(Q.get_quest("tetua", {"i": Q.story_size()}).is_empty() and Q.CHAPTERS.all(func(c: Array) -> bool: return c[1].size() == 6), "9 bab lengkap dan bisa tamat")
 	game.open_journal()
 	_check(game.journal != null, "jurnal terbuka")
 	game.close_journal()
@@ -576,8 +579,9 @@ func _check_npcs(game: Node3D) -> void:
 	_check(not game._side_quest("papan").is_empty(), "harian direset hari baru")
 	game._save()
 	var again := _new_game()
-	_check(again.side.tetua.i == Q.STORY.size() and again.side.pemburu.i == 3, "misi NPC tersimpan")
+	_check(again.side.tetua.i == Q.story_size() and again.weapons.any(func(w: Dictionary) -> bool: return w.ores[0] == 89) and again.side.pemburu.i == 3, "misi NPC tersimpan")
 	again.queue_free()
+	game.weapons = game.weapons.filter(func(w: Dictionary) -> bool: return w.ores[0] != 89)  # hadiah tamat, jangan ganggu tes lain
 
 func _meet(game: Node3D, id: String) -> void:
 	game.player.position = game.people[id].position + Vector3(0, 0, 1.2)
