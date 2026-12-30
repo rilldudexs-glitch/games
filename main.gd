@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.26: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.27: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -39,6 +39,7 @@ var bag_list: VBoxContainer
 var bag_ui: Bag
 var bag_tab := "Ore"
 var bag_button: Button
+var menu_button: Button
 var action_icon: Control
 var slots: Array[Button] = []
 var tool := ""  # alat yang dipegang lewat hotbar
@@ -156,6 +157,8 @@ func _ready() -> void:
 	redress()
 	_hud()
 	_say("Temui Master Brom di bengkel.")
+	if save_path == "user://save.json":  # tes dan foto layar langsung masuk game
+		open_title()
 
 func hp_max() -> int:
 	var flat := 10 + 2 * pick + int(stats.vit) * 2
@@ -790,6 +793,14 @@ func _hud() -> void:
 
 	bag_button = _icon_button(hud, Vector2(100, 100), "tas", _style(Color(0.1, 0.09, 0.1, 0.7), 20))
 	_place(bag_button, Vector2(1, 0), Vector2(-124, 24), Vector2(100, 100))
+	menu_button = Button.new()
+	menu_button.text = "MENU"
+	menu_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_button.focus_mode = Control.FOCUS_NONE
+	menu_button.add_theme_stylebox_override("normal", _style(Color(0.1, 0.09, 0.1, 0.7), 20))
+	menu_button.add_theme_font_size_override("font_size", 24)
+	hud.add_child(menu_button)
+	_place(menu_button, Vector2(1, 0), Vector2(-124, 136), Vector2(100, 72))
 	action_button = _icon_button(hud, Vector2(200, 200), "bicara", _style(Color(0.9, 0.48, 0.1, 0.85), 100, Color(1, 0.85, 0.5)))
 	_place(action_button, Vector2(1, 1), Vector2(-240, -240), Vector2(200, 200))
 	action_icon = action_button.get_child(0)
@@ -1194,6 +1205,11 @@ func _input(event: InputEvent) -> void:
 				open_journal()
 				return
 			if combat.touch(event.position):
+				return
+			if menu_button.get_global_rect().has_point(event.position):
+				_release_stick()
+				fingers.clear()
+				open_menu()
 				return
 			if bag_button.get_global_rect().has_point(event.position):
 				_release_stick()
@@ -1979,6 +1995,62 @@ func _npc_marks() -> void:
 		mark.visible = not q.is_empty() and (not on or _side_have(id) >= q.n)
 		mark.text = "?" if on else "!"
 
+# ---------- menu ----------
+
+# memakai `journal` sebagai lapisan terbuka, jadi input dan HUD otomatis terkunci
+func open_menu() -> void:
+	close_journal()
+	journal = PanelContainer.new()
+	journal.add_theme_stylebox_override("panel", _style(Color(0.09, 0.07, 0.09, 0.97), 18, Color(0.9, 0.62, 0.2), 18))
+	hud.add_child(journal)
+	_place(journal, Vector2(0.5, 0.5), Vector2(-260, -330), Vector2(520, 660))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	journal.add_child(col)
+	var title := _text(col, 34, Color(1.0, 0.75, 0.3))
+	title.text = "MENU"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var bag_tab_of := func(tab: String) -> Callable:
+		return func() -> void:
+			close_journal()
+			open_bag(tab)
+	for entry in [["Lanjut Main", close_journal], ["Tas & Senjata", bag_tab_of.call("Senjata")], ["Status & Ras", bag_tab_of.call("Status")], ["Karakter", bag_tab_of.call("Ava")], ["Jurnal Misi", open_journal], ["Pulang ke Desa", go_home], ["Menu Utama", open_title]]:
+		_journal_button(col, entry[0], entry[1])
+
+# layar judul: menutupi layar, desa kelihatan samar di belakang
+func open_title() -> void:
+	close_journal()
+	journal = PanelContainer.new()
+	journal.add_theme_stylebox_override("panel", _style(Color(0.05, 0.04, 0.07, 0.72), 0))
+	hud.add_child(journal)
+	journal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	journal.add_child(center)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 22)
+	center.add_child(col)
+	var name_label := _text(col, 84, Color(1.0, 0.72, 0.25))
+	name_label.text = "WORLD FORGE"
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sub_label := _text(col, 26, Color(0.85, 0.8, 0.9))
+	sub_label.text = "tambang · tempa · ungkap wabah batu"
+	sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_journal_button(col, "MAIN", close_journal)
+	var play := col.get_child(-1) as Button
+	play.custom_minimum_size = Vector2(360, 100)
+	play.add_theme_font_size_override("font_size", 40)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		play.add_theme_stylebox_override(state, _style(Color(0.85, 0.46, 0.1), 24, Color(1, 0.85, 0.5)))
+
+func go_home() -> void:
+	close_journal()
+	player.position = SPAWN
+	for t in targets:
+		if t.enemy and t.dead <= 0:
+			t.node.position = t.home
+			_calm(t)
+	_say("Kembali ke desa")
+
 # ---------- jurnal ----------
 
 func open_journal() -> void:
@@ -2106,6 +2178,9 @@ func _blocked(pos: Vector3) -> bool:
 	return false
 
 func _process(delta: float) -> void:
+	if journal != null:  # menu/jurnal terbuka: permainan berhenti
+		_update_hud(delta)
+		return
 	cooldown -= delta
 	var dir := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw)
 	combat.update(delta)
