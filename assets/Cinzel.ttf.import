@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bgrhxnpdxrakh"
-path="res://.godot/imported/CinzelDecorative-Black.ttf-b88f4d2a2de4aee800d6758e608dd2bf.fontdata"
+uid="uid://tpw3a0m5dspi"
+path="res://.godot/imported/Cinzel.ttf-563f167ea7aad4cb73351773e8534ec3.fontdata"
 
 [deps]
 
-source_file="res://assets/CinzelDecorative-Black.ttf"
-dest_files=["res://.godot/imported/CinzelDecorative-Black.ttf-b88f4d2a2de4aee800d6758e608dd2bf.fontdata"]
+source_file="res://assets/Cinzel.ttf"
+dest_files=["res://.godot/imported/Cinzel.ttf-563f167ea7aad4cb73351773e8534ec3.fontdata"]
 
 [params]
 
