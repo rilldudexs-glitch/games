@@ -76,6 +76,7 @@ func swing() -> void:
 	finisher = i == n - 1
 	step = (i + 1) % n
 	g.player.start_swing(4 if finisher else i % 4)
+	g.sfx.play("swish_big" if finisher else "swish", 1.0 + 0.08 * (i % 3))
 	window = g.player.swing_time + 0.7
 
 func hit_mult() -> float:
@@ -127,6 +128,7 @@ func dash() -> void:
 		return
 	var dir := Vector3(g.stick.x, 0, g.stick.y).rotated(Vector3.UP, g.yaw)
 	dash_dir = dir.normalized() if dir.length() > 0.1 else _facing()
+	g.sfx.play("dash")
 	dash_time = 0.18
 	dash_cool = 1.2
 	invuln = maxf(invuln, 0.35)
@@ -223,6 +225,7 @@ func cast(i: int) -> void:
 	step = 0
 	g.pending = {}
 	g.player.start_swing(4 if kind in ["spin", "stun", "heal", "rage"] else 2)
+	g.sfx.play("swish_big")
 	g._shout(g.player, skill[0], Color(0.6, 0.95, 1.0))
 	match kind:
 		"blink":

@@ -572,6 +572,19 @@ func _check_npcs(game: Node3D) -> void:
 			_check(game.side[id].i == step + 1 and game.money >= before + q.reward, "%s %d selesai" % [id, step])
 	_check(game._side_quest("papan").is_empty() and not game._side_quest("pemburu").is_empty(), "harian habis, misi ulang lanjut")
 	_check(Q.get_quest("tetua", {"i": Q.story_size()}).is_empty() and Q.CHAPTERS.all(func(c: Array) -> bool: return c[1].size() == 6), "9 bab lengkap dan bisa tamat")
+	for id in game.sfx.SOUNDS:
+		_check(game.sfx.streams[id].data.size() > 1000, "suara %s" % id)
+	var stick := Node3D.new()
+	game.add_child(stick)
+	game.sfx.trail(stick, Vector3.ZERO, Color.WHITE, 0.03)
+	stick.rotation.y = 1.0
+	game.sfx.trail(stick, Vector3.ZERO, Color.WHITE, 0.03)
+	_check(game.sfx._trail.mesh.get_surface_count() == 1, "jejak tebasan")
+	for i in 10:
+		game.sfx.trail(null, Vector3.ZERO, Color.WHITE, 0.05)
+	_check(game.sfx._trail.mesh.get_surface_count() == 0, "jejak tebasan hilang")
+	stick.queue_free()
+	game.sfx.spark(Vector3.ZERO, Color.WHITE, true)
 	game.open_menu()
 	_check(game.journal.find_children("*", "Button", true, false).size() == 7, "menu 7 tombol")
 	game.open_title()

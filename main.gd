@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.27: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.28: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -40,6 +40,7 @@ var bag_ui: Bag
 var bag_tab := "Ore"
 var bag_button: Button
 var menu_button: Button
+var sfx := preload("res://sfx.gd").new()
 var action_icon: Control
 var slots: Array[Button] = []
 var tool := ""  # alat yang dipegang lewat hotbar
@@ -130,6 +131,7 @@ var zoom := 9.0
 var fingers := {}  # jari kamera: index -> {pos, moved}
 
 func _ready() -> void:
+	add_child(sfx)
 	combat = Combat.new(self)
 	# 3D dirender lebih kecil supaya ringan di HP; HUD tetap tajam
 	get_viewport().scaling_3d_scale = 0.9
@@ -835,6 +837,7 @@ func _hud() -> void:
 	forge.done.connect(_forged)
 	forge.hammered.connect(func() -> void:
 		shake = 0.3
+		sfx.play("clink", 0.6)
 		player.start_swing()
 		player.swing = Character.HIT_AT - 0.05)
 
@@ -1386,6 +1389,7 @@ func act() -> void:
 				combat.swing()
 			else:
 				player.start_swing()
+				sfx.play("swish", 0.7)
 
 func _start_forge() -> void:
 	_release_stick()
@@ -1421,6 +1425,7 @@ func _hurt_player(dmg: int) -> void:
 	if combat.invuln > 0:
 		return
 	take_hit(dmg)
+	sfx.play("hurt")
 	shake = 0.3
 	if hp <= 0:
 		hp = hp_max()
@@ -1636,6 +1641,14 @@ func _special_pose(t: Dictionary) -> void:
 				t.head.rotation.z = sin(t.clock * 8.0) * 0.3
 
 # Kerusakan baru dihitung saat alat benar-benar menghantam.
+func _blade_trail(delta: float) -> void:
+	var cut: bool = player.swing >= 0 and player.style >= 0 and player.tool != null and player.tool.get_meta("kind") == "senjata" \
+		and player.swing > player.swing_time * 0.12 and player.swing < player.swing_time * 0.72
+	var color := Color(0.75, 0.88, 1.0)
+	if cut and equipped >= 0 and Items.look_ore(weapons[equipped]) >= 0:
+		color = Items.ore_color(Items.look_ore(weapons[equipped])).lightened(0.25)
+	sfx.trail(player.tool if cut else null, player.position, color, delta)
+
 func _impact() -> void:
 	var best := pending
 	pending = {}
@@ -1644,17 +1657,25 @@ func _impact() -> void:
 	var armed: bool = best.enemy and combat.armed()
 	var power := _power(armed, best.enemy)
 	if not best.enemy:
+		sfx.play("clink")
 		_hit(best, power)
 		return
 	if armed:
 		power *= combat.hit_mult()
+	if armed:
+		var color := Color(1.0, 0.9, 0.55)
+		sfx.spark(best.node.position + Vector3(0, 1.2, 0), color, combat.finisher)
+		sfx.play("slam" if combat.finisher else "hit")
+		combat.freeze = 0.045  # jeda sekejap: tebasan terasa berbobot
+	else:
+		sfx.play("hit", 1.3)
 	_hit(best, power)
 	if armed and combat.finisher and best.dead <= 0:
 		var push: Vector3 = best.node.position + (best.node.position - player.position).normalized() * (0.4 if best.boss else 1.6)
 		if World.walkable(push):
 			best.node.position = push
 		shake = 0.45
-		combat.freeze = 0.07
+		combat.freeze = 0.09
 		combat.ring(best.node.position, 1.8, Color(1.0, 0.9, 0.5))
 
 func _power(armed: bool, on_enemy := armed) -> float:
@@ -1725,6 +1746,7 @@ func _defeat(best: Dictionary) -> void:
 	best.dead = (60.0 if best.boss else 12.0) if best.enemy else 8.0
 	best.node.hide()
 	if best.enemy:
+		sfx.play("kill", 0.7 if best.boss else 1.0)
 		combat.gain(best.boss)
 		var coins := int(best.money * (1.0 + bonus("luck") / 100.0))
 		money += coins
@@ -1742,6 +1764,8 @@ func _defeat(best: Dictionary) -> void:
 			_dialog(Caves.DATA[best.biome].boss[6], best.name)  # ucapan boss menimpa dialog jurnal
 	else:
 		var drop: Array = best.drop if not best.drop.is_empty() else Items.roll_drop(best.biome, best.rock, bonus("luck"), rng)
+		sfx.play("crumble")
+		sfx.play("pickup")
 		ores[drop[0]] += drop[1]
 		_count("break", best.rock, best.biome)
 		var at: Vector3 = best.node.position
@@ -2113,6 +2137,7 @@ func _journal_button(parent: Node, text: String, call: Callable) -> void:
 	b.text = text
 	b.custom_minimum_size = Vector2(150, 56)
 	b.add_theme_font_size_override("font_size", 24)
+	b.pressed.connect(func() -> void: sfx.play("click"))
 	b.pressed.connect(call, CONNECT_DEFERRED)
 	parent.add_child(b)
 
@@ -2200,6 +2225,7 @@ func _process(delta: float) -> void:
 		player.rotation.y = lerp_angle(player.rotation.y, atan2(dir.x, dir.z), minf(delta * 14.0, 1.0))
 	if player.animate(delta * (1.35 if combat.run and moving else 1.0), moving):
 		_impact()
+	_blade_trail(delta)
 	_master_idle(delta)
 
 	for t in targets:
