@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.25: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.26: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -304,7 +304,12 @@ func _sky(mix: float) -> void:
 			snow.position = player.position + Vector3(0, 9, 0)
 	var cave: Color = Items.BIOMES[World.biome_at(player.position.x) if player else 0][2]
 	env.background_color = Color(0.68, 0.8, 0.94).lerp(cave, mix)
+	# di gua kabutnya lebih dekat dan sedikit diwarnai kristal gua, biar ada kedalaman
+	var b: int = World.biome_at(player.position.x) if player else 0
+	env.background_color = env.background_color.lerp((cave.lightened(0.14)).lerp(World.THEME[b][5], 0.1), mix)
 	env.fog_light_color = env.background_color
+	env.fog_depth_begin = lerpf(45.0, 16.0, mix)
+	env.fog_depth_end = lerpf(140.0, 85.0, mix)
 	var tint := Color(0.78, 0.66, 0.6) if player and World.biome_at(player.position.x) == 0 else Color(0.58, 0.55, 0.66)
 	env.ambient_light_color = Color(0.64, 0.64, 0.68).lerp(tint, mix)
 

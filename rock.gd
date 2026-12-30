@@ -49,7 +49,7 @@ static func mesh(stone: Color, vein: Color, kind: int, stage: int) -> ArrayMesh:
 				_tri(glow, p0 + side, p1 + side, p1 - side, center, c)
 				at = next
 		glow.commit(out)
-		out.surface_set_material(1, Tex.material("glow", Color.WHITE, true))
+		out.surface_set_material(1, Tex.effect("shine"))
 	_mesh[key] = out
 	return out
 

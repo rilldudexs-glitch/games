@@ -140,6 +140,9 @@ static func node(key: int) -> Node3D:
 			Deep.build(n, key, c, rng)
 	var kind: String = SURFACE[key] if key < SURFACE.size() else Deep.SURFACE[(key - SURFACE.size()) / Items.PER_CAVE]
 	_skin(n, Tex.ore_textures(kind))
+	if Items.ore_rarity(key) >= 3:  # ore langka ke atas: kilau lewat
+		for part in n.find_children("*", "MeshInstance3D", true, false):
+			part.material_overlay = Tex.effect("sweep")
 	return n
 
 # tempel tekstur 512px ke semua bagian yang kena cahaya (yang menyala dibiarkan polos)

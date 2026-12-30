@@ -69,6 +69,24 @@ static func material(kind: String, color := Color.WHITE, per_instance := false) 
 	_mat[key] = m
 	return m
 
+# Shader ringan (hanya sinus, tanpa tekstur): "flow" cairan mengalir, "shine" kristal berkilau,
+# "sweep" lapisan kilau tambahan untuk ore langka.
+const _WORLD := "vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;"
+const EFFECTS := {
+	"flow": "shader_type spatial; render_mode unshaded; void fragment() { %s float a = sin(w.x * 1.3 + TIME * 1.2) + sin(w.z * 1.7 - TIME * 0.9) + sin((w.x + w.z) * 0.9 + TIME * 1.7); ALBEDO = COLOR.rgb * (0.86 + 0.13 * a + 0.7 * smoothstep(1.5, 2.7, a)); }",
+	"shine": "shader_type spatial; render_mode unshaded, cull_disabled; void fragment() { %s float band = pow(max(0.0, sin((w.x + w.y * 2.0 + w.z) * 0.9 - TIME * 2.6)), 16.0); ALBEDO = COLOR.rgb * (0.86 + 0.14 * sin(TIME * 2.2 + w.x + w.z)) + vec3(band * 0.75); }",
+	"sweep": "shader_type spatial; render_mode unshaded, blend_add, fog_disabled; void fragment() { %s float band = pow(max(0.0, sin((w.x + w.y * 2.0) * 3.0 - TIME * 3.0)), 18.0); ALBEDO = vec3(band * 0.55); }",
+}
+
+static func effect(kind: String) -> ShaderMaterial:
+	if not _mat.has(kind):
+		var shader := Shader.new()
+		shader.code = EFFECTS[kind] % _WORLD
+		var m := ShaderMaterial.new()
+		m.shader = shader
+		_mat[kind] = m
+	return _mat[kind]
+
 # Kotak bertekstur untuk benda yang bisa bergerak.
 static func box(parent: Node3D, kind: String, size: Vector3, pos: Vector3, color: Color, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mesh := BoxMesh.new()

@@ -70,7 +70,7 @@ func _flush(fill: Callable) -> Node3D:
 			mesh = round_mesh
 		else:
 			mesh = BoxMesh.new()
-		mesh.material = Tex.material(parts[0], Color.WHITE, true)
+		mesh.material = Tex.effect(parts[0]) if Tex.EFFECTS.has(parts[0]) else Tex.material(parts[0], Color.WHITE, true)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -88,7 +88,7 @@ func _flush(fill: Callable) -> Node3D:
 var _parent: Node3D
 
 func put(tex: String, size: Vector3, pos: Vector3, color: Color, yrot := 0.0, shape := "box", tilt := 0.0) -> void:
-	var key := tex + "|" + shape
+	var key := ("shine" if tex == "glow" and shape == "prism" else tex) + "|" + shape  # prisma menyala = kristal
 	if not _batch.has(key):
 		_batch[key] = []
 	var b := Basis.from_euler(Vector3(tilt, yrot, 0)) * Basis.from_scale(size)
@@ -279,7 +279,7 @@ func _village() -> void:
 	for i in 8:
 		var a := TAU * i / 8
 		put("rock", Vector3(0.75, 0.9, 0.35), Vector3(-6 + sin(a) * 1.05, 0.45, 4 + cos(a) * 1.05), _shade(STONE), a)
-	put("glow", Vector3(1.6, 0.1, 1.6), Vector3(-6, 0.55, 4), Color(0.25, 0.55, 0.85))
+	put("flow", Vector3(1.6, 0.1, 1.6), Vector3(-6, 0.55, 4), Color(0.25, 0.55, 0.85))
 	for dx in [-1.2, 1.2]:
 		put("plank", Vector3(0.18, 2.6, 0.18), Vector3(-6 + dx, 1.3, 4), DARKWOOD)
 	put("tile", Vector3(3.2, 1.0, 2.4), Vector3(-6, 3.0, 4), Color(0.75, 0.3, 0.22), 0.0, "prism")
@@ -336,7 +336,7 @@ func _forge() -> void:
 	# tungku
 	put("brick", Vector3(3.4, 2.2, 2.0), Vector3(-5, 1.1, -12.8), Color(0.55, 0.5, 0.52))
 	put("plain", Vector3(1.8, 1.1, 0.12), Vector3(-5, 0.95, -11.78), Color(0.08, 0.04, 0.03))
-	put("glow", Vector3(1.4, 0.45, 0.14), Vector3(-5, 0.65, -11.76), Color(1.0, 0.45, 0.08))
+	put("flow", Vector3(1.4, 0.45, 0.14), Vector3(-5, 0.65, -11.76), Color(1.0, 0.45, 0.08))
 	put("brick", Vector3(2.2, 1.0, 1.6), Vector3(-5, 2.7, -13), Color(0.5, 0.45, 0.48))
 	put("brick", Vector3(1.1, 5.0, 1.1), Vector3(-5, 5.4, -13.2), Color(0.45, 0.4, 0.42))
 	solid(-5, -12.8, 1.9)
@@ -353,7 +353,7 @@ func _forge() -> void:
 	solid(2.4, -9, 0.9)
 	# bak air
 	put("plank", Vector3(1.8, 0.8, 1.1), Vector3(5.6, 0.4, -11.5), DARKWOOD)
-	put("glow", Vector3(1.55, 0.1, 0.85), Vector3(5.6, 0.79, -11.5), Color(0.3, 0.6, 0.9))
+	put("flow", Vector3(1.55, 0.1, 0.85), Vector3(5.6, 0.79, -11.5), Color(0.3, 0.6, 0.9))
 	solid(5.6, -11.5, 1.1)
 	# rak senjata dan peti
 	put("plank", Vector3(3.4, 0.2, 0.2), Vector3(3.6, 2.6, -14.2), DARKWOOD)
@@ -403,7 +403,7 @@ func _lobby_border() -> void:
 
 func _river() -> void:
 	var z := RIVER.position.y + RIVER.size.y / 2
-	put("glow", Vector3(RIVER.size.x, 0.05, RIVER.size.y), Vector3(RIVER.get_center().x, 0.04, z), Color(0.22, 0.5, 0.78))
+	put("flow", Vector3(RIVER.size.x, 0.05, RIVER.size.y), Vector3(RIVER.get_center().x, 0.04, z), Color(0.22, 0.5, 0.78))
 	for i in 190:  # batu tepi dan kilau air
 		var x := rng.randf_range(RIVER.position.x + 1, RIVER.end.x - 1)
 		if BRIDGES.any(func(bx: float) -> bool: return absf(x - bx) < 2.6):
@@ -411,7 +411,7 @@ func _river() -> void:
 		var side := -1.0 if i % 2 == 0 else 1.0
 		put("rock", Vector3(1.1, 0.55, 0.8) * rng.randf_range(0.6, 1.3), Vector3(x, 0.15, z + side * 2.15), _shade(STONE, 0.3), rng.randf() * 3)
 		if i % 3 == 0:
-			put("glow", Vector3(0.9, 0.02, 0.1), Vector3(x, 0.08, z + rng.randf_range(-1.4, 1.4)), Color(0.75, 0.9, 1.0))
+			put("flow", Vector3(0.9, 0.02, 0.1), Vector3(x, 0.08, z + rng.randf_range(-1.4, 1.4)), Color(0.75, 0.9, 1.0))
 	for bx in BRIDGES:
 		for k in 12:
 			put("plank", Vector3(3.8, 0.14, 0.42), Vector3(bx, 0.08, RIVER.position.y - 0.4 + k * 0.44), _shade(WOOD, 0.2))
@@ -758,10 +758,10 @@ func _stone_cave(b: int, cell: Vector2i, open: Dictionary, holes: Dictionary, wa
 	var warm := wall.lerp(Color(0.56, 0.4, 0.28), 0.6) if b == 0 else wall
 	var t6: Array = THEME[b]
 	if holes.has(cell):
-		put("glow", Vector3(CELL, 0.2, CELL), p + Vector3(0, -0.7, 0), t6[0])
+		put("flow", Vector3(CELL, 0.2, CELL), p + Vector3(0, -0.7, 0), t6[0])
 		for i in 2:  # gumpalan terang dan kerak gelap
 			var at := p + Vector3(rng.randf_range(-1.6, 1.6), -0.56, rng.randf_range(-1.6, 1.6))
-			put("glow", Vector3(rng.randf_range(0.6, 1.4), 0.05, rng.randf_range(0.6, 1.4)), at, t6[1], rng.randf() * 3)
+			put("flow", Vector3(rng.randf_range(0.6, 1.4), 0.05, rng.randf_range(0.6, 1.4)), at, t6[1], rng.randf() * 3)
 			put("rock", Vector3(0.9, 0.3, 0.7), at + Vector3(rng.randf_range(-1, 1), 0.05, 0.9), warm.darkened(0.75), rng.randf() * 3)
 		for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
 			if not holes.has(cell + d):
