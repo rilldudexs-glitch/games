@@ -31,6 +31,7 @@ var solids: Array = []
 var buildings: Array[AABB] = []  # rumah dan menara, supaya kamera tidak masuk ke dalamnya
 var _xf := Transform3D()  # memutar satu rumah utuh
 var _batch := {}  # "tex|bentuk" -> [[transform, warna]]
+var _roads: Array = []  # [a, b, lebar], supaya rumput tidak tumbuh di jalan
 var rng := RandomNumberGenerator.new()
 
 func _init(parent: Node3D) -> void:
@@ -46,7 +47,8 @@ func build_lobby() -> Node3D:
 		_forge()
 		_river()
 		_forge_grand()
-		_lobby_border())
+		_lobby_border()
+		_lobby_scatter())
 	return node
 
 # jalankan pengisi, lalu gabungkan semua kotaknya di bawah satu node
@@ -71,7 +73,8 @@ func _flush(fill: Callable) -> Node3D:
 			mesh = round_mesh
 		else:
 			mesh = BoxMesh.new()
-		mesh.material = Tex.effect(parts[0]) if Tex.EFFECTS.has(parts[0]) else Tex.material(parts[0], Color.WHITE, true)
+		var tex := "plain" if parts[0] == "deco" else parts[0]
+		mesh.material = Tex.effect(tex) if Tex.EFFECTS.has(tex) else Tex.material(tex, Color.WHITE, true)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -83,6 +86,8 @@ func _flush(fill: Callable) -> Node3D:
 			mm.set_instance_color(i, list[i][1])
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
+		if parts[0] == "deco":
+			mi.add_to_group("deco")  # disembunyikan di mode hemat
 		node.add_child(mi)
 	return node
 
@@ -101,8 +106,49 @@ func solid(x: float, z: float, r: float) -> void:
 func _shade(c: Color, amount := 0.12) -> Color:
 	return c.darkened(rng.randf() * amount)
 
+# hiasan kecil disebar sekaligus (MultiMesh): kerikil, rumpun rumput, bunga
+func pebble(at: Vector3, color: Color, r: RandomNumberGenerator) -> void:
+	for i in r.randi_range(1, 3):
+		var s := r.randf_range(0.14, 0.36)
+		put("deco", Vector3(s, s * 0.7, s), at + Vector3(r.randf_range(-0.4, 0.4), s * 0.25, r.randf_range(-0.4, 0.4)), color.darkened(r.randf() * 0.25), r.randf() * TAU, "cone")
+
+func tuft(at: Vector3, color: Color, r: RandomNumberGenerator) -> void:
+	for i in r.randi_range(4, 6):
+		var h := r.randf_range(0.25, 0.55)
+		put("deco", Vector3(0.09, h, 0.09), at + Vector3(r.randf_range(-0.25, 0.25), h * 0.45, r.randf_range(-0.25, 0.25)), color.lightened(r.randf() * 0.2), r.randf() * TAU, "cone", r.randf_range(-0.25, 0.25))
+
+func flower(at: Vector3, color: Color, r: RandomNumberGenerator) -> void:
+	tuft(at, Color(0.28, 0.5, 0.24), r)
+	for i in 3:
+		var p := at + Vector3(r.randf_range(-0.3, 0.3), r.randf_range(0.3, 0.45), r.randf_range(-0.3, 0.3))
+		put("deco", Vector3(0.16, 0.1, 0.16), p, color, r.randf() * TAU)
+
+func _lobby_scatter() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 41
+	var petals := [Color(1.0, 0.45, 0.6), Color(1.0, 0.85, 0.3), Color(0.55, 0.7, 1.0)]
+	var made := 0
+	for attempt in 2000:
+		var at := Vector3(r.randf_range(LOBBY.position.x + 2, LOBBY.end.x - 2), 0, r.randf_range(LOBBY.position.y + 2, LOBBY.end.y - 2))
+		var flat := Vector2(at.x, at.z)
+		if RIVER.grow(0.8).has_point(flat) or Rect2(-10, -15, 22, 23).has_point(flat) or Rect2(-58, -6, 16, 12).has_point(flat):
+			continue
+		if _roads.any(func(road: Array) -> bool: return Geometry2D.get_closest_point_to_segment(flat, road[0], road[1]).distance_to(flat) < road[2] / 2.0 + 0.7):
+			continue
+		var pick := r.randf()
+		if pick < 0.45:
+			tuft(at, Color(0.45, 0.55, 0.35), r)
+		elif pick < 0.88:
+			pebble(at, Color(0.6, 0.62, 0.68), r)
+		else:
+			flower(at, petals[r.randi() % 3], r)
+		made += 1
+		if made >= 600:
+			break
+
 # jalan batu dengan batu pinggir
 func _road(a: Vector2, b: Vector2, w: float, tex := "cobble", color := Color(0.78, 0.7, 0.56)) -> void:
+	_roads.append([a, b, w])
 	var d := b - a
 	var mid := (a + b) / 2
 	var yr := atan2(d.x, d.y)
@@ -771,6 +817,14 @@ func _stone_cave(b: int, cell: Vector2i, open: Dictionary, holes: Dictionary, wa
 	if open.has(cell):
 		var tone := 0.5 + 0.5 * sin(cell.x * 0.55) * cos(cell.y * 0.4)  # bercak lantai lebar
 		put("dirt", Vector3(CELL, 1.0, CELL), p + Vector3(0, -0.5, 0), _shade(warm.darkened(0.28).lerp(warm, tone), 0.07))
+		var deco := RandomNumberGenerator.new()  # acak terpisah: susunan gua yang lama tidak berubah
+		deco.seed = hash(Vector3i(b, cell.x, cell.y))
+		if not on_path(b, cell) and not (holes.has(cell + Vector2i.UP) and holes.has(cell + Vector2i.DOWN)) and deco.randf() < 0.35:
+			var spot := p + Vector3(deco.randf_range(-1.5, 1.5), 0, deco.randf_range(-1.5, 1.5))
+			if tone > 0.7:
+				tuft(spot, t6[2][1].lightened(0.15), deco)
+			else:
+				pebble(spot, warm.lightened(0.12), deco)
 		if holes.has(cell + Vector2i.UP) and holes.has(cell + Vector2i.DOWN):
 			for k in 5:
 				put("plank", Vector3(0.7, 0.14, 4.0), p + Vector3(k * 0.8 - 1.6, 0.05, 0), _shade(WOOD, 0.25))

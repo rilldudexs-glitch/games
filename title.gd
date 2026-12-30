@@ -132,7 +132,7 @@ func _init(main: Node, has_save: bool) -> void:
 	trim.draw.connect(_draw_trim.bind(trim))
 	_word("WORLD", 208, 96, Color(1, 1, 1), Color(0.6, 0.66, 0.8))
 	_word("FORGE", 318, 124, Color(1.0, 0.94, 0.68), Color(0.78, 0.5, 0.12))
-	_label("v0.35", Vector2(46, 672), 18, Color(0.8, 0.76, 0.66))
+	_label("v0.36", Vector2(46, 672), 18, Color(0.8, 0.76, 0.66))
 
 	var entries := [["Continue", SAPPHIRE, "diamond", _continue], ["New Game", RUBY, "diamond", _start.bind(has_save)], ["Settings", EMERALD, "gear", _settings], ["Credits", EMERALD, "people", _credits]]
 	if not OS.has_feature("web"):  # di browser game tidak bisa menutup dirinya sendiri

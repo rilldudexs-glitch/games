@@ -266,6 +266,7 @@ func _environment() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_energy = 0.88
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 45.0
@@ -275,8 +276,15 @@ func _environment() -> void:
 	add_child(node)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, -30, 0)
-	sun.light_energy = 0.9
+	sun.light_energy = 0.95
+	sun.light_color = Color(1.0, 0.92, 0.8)  # lampu utama hangat
 	add_child(sun)
+	var fill := DirectionalLight3D.new()  # pengisi lembut dari arah berlawanan, seperti softbox
+	fill.rotation_degrees = Vector3(-25, 145, 0)
+	fill.light_energy = 0.28
+	fill.light_color = Color(0.62, 0.72, 1.0)
+	fill.light_specular = 0.0
+	add_child(fill)
 	_sky(0.0)
 
 var sky: Sky
@@ -394,6 +402,8 @@ func _keeper() -> void:
 
 func _load_biome(b: int) -> void:
 	var node := world.build_biome(b)
+	if thrifty:
+		get_tree().call_group("deco", "set_visible", false)
 	biomes[b] = node
 	var r := RandomNumberGenerator.new()
 	r.seed = 300 + b
@@ -2219,6 +2229,8 @@ func _build_isle() -> void:
 		mesh.radial_segments = 16
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = color
+		if height < 1.0:
+			mat = Tex.material("grass", color)
 		var n := MeshInstance3D.new()
 		n.mesh = mesh
 		n.material_override = mat
@@ -2235,6 +2247,18 @@ func _build_isle() -> void:
 			_box(isle, Vector3(7.4, 0.6, 7.4), mid + d * 68.0 + Vector3(0, -1.7 + i, 0), Color(0.32, 0.55, 0.34))
 	var r := RandomNumberGenerator.new()
 	r.seed = 99
+	var keep: Node3D = world.root
+	world.root = isle
+	world._flush(func() -> void:
+		for i in 260:
+			var at := mid + Vector3.RIGHT.rotated(Vector3.UP, r.randf() * TAU) * sqrt(r.randf()) * 39.0
+			if i % 5 == 0:
+				world.flower(at, [Color(1.0, 0.45, 0.6), Color(1.0, 0.85, 0.3), Color(0.55, 0.7, 1.0)][i % 3], r)
+			elif i % 5 == 1:
+				world.pebble(at, Color(0.55, 0.53, 0.62), r)
+			else:
+				world.tuft(at, Color(0.34, 0.62, 0.3), r))
+	world.root = keep
 	for i in 24:  # dua cincin, tengahnya lapang untuk pemain datang
 		var ring := 14.0 if i < 10 else 25.0
 		var at := mid + Vector3.RIGHT.rotated(Vector3.UP, (i * TAU / 10.0) if i < 10 else (i - 10) * TAU / 14.0) * ring
@@ -2256,6 +2280,7 @@ func go_isle() -> void:
 
 func set_thrifty(on: bool) -> void:
 	thrifty = on
+	get_tree().call_group("deco", "set_visible", not on)
 	get_viewport().scaling_3d_scale = 0.65 if on else 0.9
 
 # ---------- ramuan ----------

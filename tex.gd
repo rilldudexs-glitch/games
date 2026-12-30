@@ -49,6 +49,25 @@ static func texture(kind: String) -> ImageTexture:
 	_tex[kind] = ImageTexture.create_from_image(img)
 	return _tex[kind]
 
+# noise prosedural: bercak terang-gelap lebar supaya tanah dan jalan tidak terlihat berulang
+static func noise_map() -> ImageTexture:
+	if _tex.has("noise"):
+		return _tex["noise"]
+	var noise := FastNoiseLite.new()
+	noise.seed = 11
+	noise.frequency = 0.02
+	noise.fractal_octaves = 4
+	var img := noise.get_seamless_image(256, 256)
+	img.adjust_bcs(1.0, 0.7, 1.0)
+	for y in 256:  # angkat ke rentang 0.7..1.0: hanya menggelapkan sedikit
+		for x in 256:
+			var v := clampf(0.72 + img.get_pixel(x, y).r * 0.42, 0.0, 1.0)
+			img.set_pixel(x, y, Color(v, v, v))
+	img.convert(Image.FORMAT_RGBA8)
+	img.generate_mipmaps()
+	_tex["noise"] = ImageTexture.create_from_image(img)
+	return _tex["noise"]
+
 # Material triplanar: tekstur tidak melar walau kotaknya panjang.
 static func material(kind: String, color := Color.WHITE, per_instance := false) -> StandardMaterial3D:
 	var key := "%s %s %s" % [kind, color, per_instance]
@@ -66,6 +85,14 @@ static func material(kind: String, color := Color.WHITE, per_instance := false) 
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
 		m.uv1_scale = Vector3.ONE * (0.12 if kind in ["grass", "dirt"] else 0.4)
+		if kind in ["grass", "dirt", "cobble"]:
+			m.detail_enabled = true
+			m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+			m.detail_albedo = noise_map()
+			m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+			m.uv2_triplanar = true
+			m.uv2_world_triplanar = true
+			m.uv2_scale = Vector3.ONE * 0.045
 	_mat[key] = m
 	return m
 

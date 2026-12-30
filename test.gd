@@ -715,6 +715,8 @@ func _check_village(game: Node3D) -> void:
 	game._process(0.05)
 	_check(game.lobby.visible and not game.isle.visible, "pulang dari pulau")
 	game.set_thrifty(true)
+	var deco: Array = game.get_tree().get_nodes_in_group("deco")
+	_check(not deco.is_empty() and deco.all(func(n: Node3D) -> bool: return not n.visible), "hiasan disembunyikan saat hemat")
 	_check(game.get_viewport().scaling_3d_scale < 0.7, "mode hemat")
 	game.set_thrifty(false)
 	v.awake = []
