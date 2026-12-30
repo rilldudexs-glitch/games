@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.22: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.23: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -832,7 +832,7 @@ func select(kind: String, toggle := true) -> void:
 
 func _hold_tool() -> void:
 	if tool == "senjata":
-		player.hold("senjata", weapons[equipped].model, weapons[equipped].variant)
+		player.hold("senjata", weapons[equipped].model, weapons[equipped].variant, Items.look_ore(weapons[equipped]))
 	else:
 		player.hold(tool, 1 if excl and tool == "pickaxe" else 0, pick)
 

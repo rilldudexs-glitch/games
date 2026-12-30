@@ -130,15 +130,118 @@ static func commit(root: Node3D, parts: Dictionary) -> void:
 		n.mesh = mesh
 		root.add_child(n)
 
-static func build(model: int, v: int) -> Node3D:
-	var key := model * 16 + v
-	var trim: Color = PALETTE[v][2]
+# warna palet varian, digeser ke warna ore: 0 bilah, 1 gagang, 2 hiasan
+static func tint(v: int, part: int, ore: int) -> Color:
+	var c: Color = PALETTE[v][part]
+	if ore < 0 or part == 1:
+		return c
+	return c.lerp(Items.ore_color(ore), 0.8 if part == 0 else 0.45)
+
+static func build(model: int, v: int, ore := -1) -> Node3D:
+	var key := (model * 16 + v) * 100 + ore + 1
 	if not _cache.has(key):
-		_cache[key] = _forge_mesh(model, v)
+		_cache[key] = _forge_mesh(model, v, ore)
 	var root := Node3D.new()
 	commit_cached(root, _cache[key])
-	_extras(root, v, trim, 1.0 if model in [2, 3, 4] else 0.7)
+	_extras(root, v, tint(v, 2, ore), 1.0 if model in [2, 3, 4] else 0.7)
+	if ore >= 0:
+		_ore_look(root, ore)
 	return root
+
+# hiasan tema gua di permukaan senjata + replika kecil ore di pangkal kepala senjata
+static func _ore_look(root: Node3D, ore: int) -> void:
+	var points: Array[Vector3] = []
+	for child in root.get_children():
+		if child is MeshInstance3D and child.mesh is ArrayMesh:
+			points.append_array(child.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
+	var tip := 0.0
+	for p in points:
+		tip = maxf(tip, p.z)
+	var at: Array = []
+	for i in 7:  # titik terluar di tiap ketinggian, selang-seling dua sisi
+		var z := lerpf(0.42, 0.9, i / 6.0) * tip
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var best := Vector3(0, -INF * side, z)
+		for p in points:
+			if absf(p.z - z) < tip * 0.08 and p.y * side > best.y * side:
+				best = Vector3(p.x, p.y, p.z)
+		if is_finite(best.y):
+			at.append([best, Vector3(0, side, 0.25).normalized()])
+	ore_deco(root, ore, at, 1.8)
+	var head := Vector3(0, 0, minf(0.34, tip * 0.4))
+	var near := INF
+	for p in points:  # palu dan sabit: kepala ada di ujung, bukan di pangkal
+		if p.z > tip * 0.75 and absf(p.y) > 0.25 and p.distance_to(Vector3(0, 0, p.z)) < near:
+			near = p.distance_to(Vector3(0, 0, p.z))
+			head = Vector3(0, 0, p.z)
+	emblem(root, ore, head, Vector3(PI / 2, 0, 0), 0.46)
+
+static func emblem(root: Node3D, ore: int, at: Vector3, rot: Vector3, size: float) -> void:
+	var model: Node3D = load("res://ores.gd").node(ore)
+	model.position = at
+	model.rotation = rot
+	model.scale = Vector3.ONE * size
+	root.add_child(model)
+
+# at: daftar [titik, arah keluar]
+static func ore_deco(root: Node3D, ore: int, at: Array, size: float) -> void:
+	var c := Items.ore_color(ore)
+	var cave := ore / Items.PER_CAVE
+	for i in at.size():
+		var dir: Vector3 = at[i][1]
+		var n := Node3D.new()
+		n.position = at[i][0]
+		n.basis = Basis(Quaternion(Vector3.UP, dir.normalized())).scaled(Vector3.ONE * size * (1.0 - (i % 3) * 0.18))
+		root.add_child(n)
+		match cave:
+			0:  # batu
+				_bit(n, _cone(0.05, 0.07, 0.08, 5), Vector3(0, 0.02, 0), c.darkened(0.15))
+			1:  # tambang: paku keling dan roda
+				_bit(n, _cone(0.02, 0.02, 0.09, 6), Vector3(0, 0.03, 0), c.darkened(0.3))
+				_bit(n, _cone(0.05, 0.05, 0.025, 8), Vector3(0, 0.08, 0), c.lightened(0.25))
+			2:  # spora: jamur
+				_bit(n, _cone(0.015, 0.022, 0.09, 6), Vector3(0, 0.04, 0), Color(0.88, 0.85, 0.72))
+				_bit(n, _cone(0.01, 0.065, 0.05, 8), Vector3(0, 0.11, 0), c, true)
+			3:  # es: kristal tajam
+				_bit(n, _cone(0.0, 0.045, 0.22, 5), Vector3(0, 0.09, 0), c.lightened(0.4), true)
+				_bit(n, _cone(0.0, 0.028, 0.12, 5), Vector3(0.045, 0.05, 0), Color(0.93, 0.98, 1.0), true)
+			4:  # pasir: cakar emas berpermata
+				_bit(n, _cone(0.035, 0.055, 0.04, 8), Vector3(0, 0.01, 0), Color(1.0, 0.8, 0.28))
+				_bit(n, _cone(0.0, 0.03, 0.09, 4), Vector3(0, 0.07, 0), c, true)
+			5:  # geode: gerombol kristal
+				for x in [-0.6, 0.0, 0.6]:
+					var shard := _bit(n, _cone(0.0, 0.035, 0.17 - absf(x) * 0.08, 6), Vector3(x * 0.07, 0.06, 0), c.lightened(0.2), true)
+					shard.rotation.z = -x
+			6:  # magma: bara dan lidah api
+				_bit(n, _cone(0.04, 0.05, 0.04, 5), Vector3(0, 0.0, 0), Color(0.18, 0.12, 0.12))
+				_bit(n, _cone(0.0, 0.032, 0.17, 5), Vector3(0, 0.09, 0), c.lerp(Color(1.0, 0.5, 0.05), 0.5), true)
+			7:  # laut: karang dan gelembung
+				_bit(n, _cone(0.012, 0.025, 0.14, 6), Vector3(0, 0.06, 0), c)
+				for x in [-0.04, 0.045]:
+					_bit(n, _cone(0.03, 0.03, 0.05, 8), Vector3(x, 0.14, 0), c.lightened(0.45), true)
+			8:  # gelap: duri hitam berujung nyala
+				_bit(n, _cone(0.0, 0.045, 0.2, 4), Vector3(0, 0.08, 0), Color(0.08, 0.05, 0.11))
+				_bit(n, _cone(0.022, 0.022, 0.035, 6), Vector3(0, 0.2, 0), c, true)
+			_:  # wabah: bintil dan urat menyala
+				_bit(n, _cone(0.03, 0.06, 0.06, 7), Vector3(0, 0.01, 0), Color(0.34, 0.26, 0.28))
+				_bit(n, _cone(0.035, 0.035, 0.06, 8), Vector3(0, 0.07, 0), c, true)
+
+static func _cone(top: float, bottom: float, height: float, sides: int) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = top
+	m.bottom_radius = bottom
+	m.height = height
+	m.radial_segments = sides
+	m.rings = 1
+	return m
+
+static func _bit(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color, glow := false) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = mesh
+	n.material_override = metal(color, glow, 0.35, 0.3)
+	n.position = pos
+	parent.add_child(n)
+	return n
 
 static func commit_cached(root: Node3D, meshes: Array) -> void:
 	for mesh in meshes:
@@ -146,11 +249,11 @@ static func commit_cached(root: Node3D, meshes: Array) -> void:
 		n.mesh = mesh
 		root.add_child(n)
 
-static func _forge_mesh(model: int, v: int) -> Array:
+static func _forge_mesh(model: int, v: int, ore: int) -> Array:
 	var parts := {}
-	var color: Color = PALETTE[v][0]
+	var color := tint(v, 0, ore)
 	var grip: Color = PALETTE[v][1]
-	var trim: Color = PALETTE[v][2]
+	var trim := tint(v, 2, ore)
 	# kayu dan batu kusam, logam mengkilap
 	var edge := metal(color, false, 0.75 if v < 2 else 0.22, 0.05 if v < 2 else 0.6)
 	if v >= 8:

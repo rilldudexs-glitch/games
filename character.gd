@@ -112,14 +112,14 @@ func dress(o: Dictionary, skin := SKIN, ava := {}, race := 0, armor := []) -> vo
 		var v: int = a.variant
 		match int(a.slot):
 			0:
-				head.add_child(armor_piece(0, v))
+				head.add_child(armor_piece(0, v, Items.look_ore(a)))
 			1:
-				body.add_child(armor_piece(1, v))
+				body.add_child(armor_piece(1, v, Items.look_ore(a)))
 				for arm in arms:
-					arm.add_child(armor_piece(3, v))
+					arm.add_child(armor_piece(3, v, Items.look_ore(a)))
 			2:
 				for knee in knees:
-					knee.add_child(armor_piece(2, v))
+					knee.add_child(armor_piece(2, v, Items.look_ore(a)))
 	if o.cape:
 		cape = joint(body, Vector3(0, 0.85, -0.25))
 		box(cape, Vector3(0.86, 1.35, 0.06), Vector3(0, -0.68, -0.03), o.trim.darkened(0.25))
@@ -127,11 +127,11 @@ func dress(o: Dictionary, skin := SKIN, ava := {}, race := 0, armor := []) -> vo
 		_aura(o.color, o.aura)
 
 # slot: 0 helm, 1 zirah, 2 sepatu, 3 pelindung bahu (bagian zirah)
-static func armor_piece(slot: int, v: int) -> Node3D:
+static func armor_piece(slot: int, v: int, ore := -1) -> Node3D:
 	var root := Node3D.new()
 	var parts := {}
-	var main := Weapons.metal(Weapons.PALETTE[v][0], false, 0.75 if v < 2 else 0.3, 0.05 if v < 2 else 0.6)
-	var deco := Weapons.metal(Weapons.PALETTE[v][2], v >= 8, 0.3, 0.6)
+	var main := Weapons.metal(Weapons.tint(v, 0, ore), false, 0.75 if v < 2 else 0.3, 0.05 if v < 2 else 0.6)
+	var deco := Weapons.metal(Weapons.tint(v, 2, ore), v >= 8, 0.3, 0.6)
 	var up := Vector3.UP
 	var stage := v / 4
 	match slot:
@@ -156,6 +156,18 @@ static func armor_piece(slot: int, v: int) -> Node3D:
 			if v >= 6:
 				Weapons.tube(parts, deco, [up * 0.08, up * (0.2 + stage * 0.07)], [0.07, 0.0], 5)
 	Weapons.commit(root, parts)
+	if ore >= 0:
+		match slot:
+			0:
+				Weapons.ore_deco(root, ore, [[Vector3(-0.36, 0.58, 0), Vector3(-1, 1, 0)], [Vector3(0.36, 0.58, 0), Vector3(1, 1, 0)], [Vector3(0, 0.72, -0.1), Vector3(0, 1, -0.3)]], 1.7)
+				Weapons.emblem(root, ore, Vector3(0, 0.6, 0.45), Vector3.ZERO, 0.3)
+			1:
+				Weapons.ore_deco(root, ore, [[Vector3(-0.24, 0.78, 0.55), Vector3(-0.4, 0.5, 1)], [Vector3(0.24, 0.78, 0.55), Vector3(0.4, 0.5, 1)]], 1.6)
+				Weapons.emblem(root, ore, Vector3(0, 0.52, 0.62), Vector3.ZERO, 0.4)
+			2:
+				Weapons.ore_deco(root, ore, [[Vector3(0, -0.14, 0.26), Vector3(0, 0.3, 1)]], 0.8)
+			3:
+				Weapons.ore_deco(root, ore, [[Vector3(0, 0.1, 0), Vector3.UP], [Vector3(-0.18, 0.04, 0), Vector3(-1, 1, 0)], [Vector3(0.18, 0.04, 0), Vector3(1, 1, 0)]], 1.6)
 	return root
 
 func _face(head: Node3D, kind: int) -> void:
@@ -270,8 +282,8 @@ func _aura(c: Color, amount: int) -> void:
 		box(ring, Vector3(0.28, 0.04, 0.1), Vector3(sin(a), 0, cos(a)), c, true).rotation.y = a
 
 # kind: "pickaxe", "senjata", "palu", atau "" (tangan kosong)
-func hold(kind: String, model := 0, variant := 0) -> void:
-	var key := "%s-%d-%d" % [kind, model, variant]
+func hold(kind: String, model := 0, variant := 0, ore := -1) -> void:
+	var key := "%s-%d-%d-%d" % [kind, model, variant, ore]
 	if tool and tool.get_meta("key") == key:
 		return
 	for n in [tool, off_tool]:
@@ -293,10 +305,10 @@ func hold(kind: String, model := 0, variant := 0) -> void:
 				for p in [Vector3(0, 0.3, 0.85), Vector3(0, -0.3, 0.85), Vector3(0, 0, 1.15)]:
 					box(holder, Vector3(0.16, 0.16, 0.16), p, Color(1.0, 0.45, 0.05))
 		"senjata":
-			holder.add_child(Weapons.build(model, variant))
+			holder.add_child(Weapons.build(model, variant, ore))
 			if Items.MODELS[model] == "Pedang Ganda":
 				off_tool = joint(elbows[0], Vector3(0, -0.38, 0))
-				off_tool.add_child(Weapons.build(model, variant))
+				off_tool.add_child(Weapons.build(model, variant, ore))
 		"palu":
 			box(holder, Vector3(0.1, 0.1, 1.25), Vector3(0, 0, 0.42), Color(0.5, 0.32, 0.16))
 			box(holder, Vector3(0.3, 0.5, 0.3), Vector3(0, 0, 1.0), Color(0.3, 0.3, 0.33))

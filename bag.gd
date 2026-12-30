@@ -270,12 +270,12 @@ func _gear(rows: Node, side: Node, armor: bool) -> void:
 	var it: Dictionary = list[selected]
 	var color: Color = Items.COLOR[Items.rarity(it.variant)]
 	if armor:
-		var piece := Character.armor_piece(it.slot, it.variant)
+		var piece := Character.armor_piece(it.slot, it.variant, Items.look_ore(it))
 		piece.position.y = [-0.62, -0.52, 0.28][it.slot]
 		_preview(side, piece, 2.1)
 	else:
 		var holder := Node3D.new()
-		var w := Weapons.build(it.model, it.variant)
+		var w := Weapons.build(it.model, it.variant, Items.look_ore(it))
 		w.rotation.x = -PI / 2
 		w.position.y = -0.75 if it.model in [2, 3, 4, 5, 7] else -0.45
 		holder.add_child(w)

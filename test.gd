@@ -297,6 +297,13 @@ func _check_forge_rules() -> void:
 		_check(d[1] >= 2 and d[1] <= 4, "jumlah drop")
 		rare += 1 if Items.ore_tier(d[0]) == 1 else 0
 	_check(rare > 130 and rare < 270, "peluang ore gua berikutnya ~10%% (%d)" % rare)
+	_check(Items.look_ore({"ores": [2, 40, 40]}) == 40 and Items.look_ore({"ores": [2, 40]}) == 40 and Items.look_ore({"ores": []}) == -1, "ore penentu tampilan")
+	for k in Items.ORE_COUNT:
+		var w: Node3D = load("res://weapons.gd").build(k % 8, k % 16, k)
+		var piece: Node3D = load("res://character.gd").armor_piece(k % 4, k % 16, k)
+		_check(w.get_child_count() > 3 and piece.get_child_count() > 0, "tampilan ore %d" % k)
+		w.free()
+		piece.free()
 	var shapes := {}
 	for k in Items.ORE_COUNT:
 		var model: Node3D = load("res://ores.gd").node(k)

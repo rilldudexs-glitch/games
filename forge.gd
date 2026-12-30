@@ -555,11 +555,11 @@ func _result() -> void:
 	stage.add_child(shown)
 	var made: Node3D
 	if armor:
-		made = Character.armor_piece(weapon.slot, weapon.variant)
+		made = Character.armor_piece(weapon.slot, weapon.variant, Items.look_ore(weapon))
 		made.scale = Vector3.ONE * 1.5
 		made.position.y = [-0.6, 0.1, 1.0][weapon.slot]
 	else:
-		made = Weapons.build(weapon.model, weapon.variant)
+		made = Weapons.build(weapon.model, weapon.variant, Items.look_ore(weapon))
 		made.rotation.x = -PI / 2  # bilah menghadap ke atas
 	shown.add_child(made)
 	_sparks(TROUGH + Vector3(0, 1.8, 0), 20 + r * 16, Items.COLOR[r], 1.6)

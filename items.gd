@@ -247,6 +247,15 @@ static func trait_share(used: Array, o: int, new_rule: bool) -> float:
 		return share
 	return 0.0 if share < 0.1 - 0.0001 else minf(share / 0.3, 1.0)
 
+# ore yang menentukan tampilan barang: paling banyak dipakai, seri = yang paling mahal
+static func look_ore(it: Dictionary) -> int:
+	var used: Array = it.get("ores", [])
+	var best := -1
+	for o in used:
+		if best < 0 or used.count(o) > used.count(best) or (used.count(o) == used.count(best) and ore_mult(o) > ore_mult(best)):
+			best = o
+	return best
+
 static func trait_bonus(it: Dictionary) -> Dictionary:
 	var out := {}
 	var used: Array = it.get("ores", [])
