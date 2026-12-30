@@ -132,7 +132,7 @@ func _init(main: Node, has_save: bool) -> void:
 	trim.draw.connect(_draw_trim.bind(trim))
 	_word("WORLD", 208, 96, Color(1, 1, 1), Color(0.6, 0.66, 0.8))
 	_word("FORGE", 318, 124, Color(1.0, 0.94, 0.68), Color(0.78, 0.5, 0.12))
-	_label("v0.34", Vector2(46, 672), 18, Color(0.8, 0.76, 0.66))
+	_label("v0.35", Vector2(46, 672), 18, Color(0.8, 0.76, 0.66))
 
 	var entries := [["Continue", SAPPHIRE, "diamond", _continue], ["New Game", RUBY, "diamond", _start.bind(has_save)], ["Settings", EMERALD, "gear", _settings], ["Credits", EMERALD, "people", _credits]]
 	if not OS.has_feature("web"):  # di browser game tidak bisa menutup dirinya sendiri
@@ -272,20 +272,62 @@ func _wipe() -> void:
 	game.get_tree().reload_current_scene()
 
 func _settings() -> void:
-	_popup("SETTINGS", "Volume suara", [["TUTUP", SAPPHIRE, _close]])
+	var buttons := [["TUTUP", SAPPHIRE, _close]]
+	if FileAccess.file_exists(game.save_path + ".lama"):
+		buttons.append(["CADANGAN", RUBY, _ask_restore])
+	_popup("SETTINGS", "Volume suara", buttons)
+	var eco := GemButton.new("", EMERALD, Vector2(440, 50), 20, font)
+	eco.caption = "MODE HEMAT: %s" % ("NYALA" if game.thrifty else "MATI")
+	eco.position = Vector2(420, 420)
+	eco.pressed.connect(func() -> void:
+		game.sfx.play("click")
+		game.set_thrifty(not game.thrifty)
+		var cfg := ConfigFile.new()
+		cfg.load(SETTINGS)
+		cfg.set_value("video", "hemat", game.thrifty)
+		cfg.save(SETTINGS)
+		eco.caption = "MODE HEMAT: %s" % ("NYALA" if game.thrifty else "MATI")
+		eco.queue_redraw())
+	popup.add_child(eco)
 	var slider := HSlider.new()
 	slider.max_value = 1.0
 	slider.step = 0.05
 	slider.value = db_to_linear(AudioServer.get_bus_volume_db(0))
-	slider.position = Vector2(420, 370)
+	slider.position = Vector2(420, 340)
 	slider.size = Vector2(440, 48)
 	slider.value_changed.connect(set_volume)
 	slider.drag_ended.connect(func(_changed: bool) -> void:
 		var cfg := ConfigFile.new()
+		cfg.load(SETTINGS)
 		cfg.set_value("audio", "volume", slider.value)
 		cfg.save(SETTINGS)
 		game.sfx.play("pickup"))
 	popup.add_child(slider)
+
+static func load_thrifty() -> bool:
+	var cfg := ConfigFile.new()
+	return cfg.load(SETTINGS) == OK and bool(cfg.get_value("video", "hemat", false))
+
+func _ask_restore() -> void:
+	_close()
+	_popup("BALIKIN CADANGAN?", "Progress sekarang ditukar dengan cadangan.\nBisa ditukar lagi kapan saja.", [["BATAL", SAPPHIRE, _close], ["YA, TUKAR", RUBY, _swap_backup]])
+
+# tukar save sekarang dengan cadangan; tidak ada yang hilang
+func _swap_backup() -> void:
+	var path: String = game.save_path
+	var spare := path + ".tukar"
+	var had := FileAccess.file_exists(path)
+	if (had and DirAccess.copy_absolute(path, spare) != OK) or DirAccess.copy_absolute(path + ".lama", path) != OK:
+		_close()
+		_popup("GAGAL", "Cadangan tidak bisa dibaca.\nProgress tidak diubah.", [["OK", SAPPHIRE, _close]])
+		return
+	if had:
+		DirAccess.rename_absolute(spare, path + ".lama")
+	for file in [path + ".bak", path + ".tmp"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(file)
+	skip = true
+	game.get_tree().reload_current_scene()
 
 static func set_volume(v: float) -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.0001)))

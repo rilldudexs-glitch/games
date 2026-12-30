@@ -307,6 +307,10 @@ func _gear(rows: Node, side: Node, armor: bool) -> void:
 		var forge_up := _button(side, "Enchant +%d  %d koin (%d%%)" % [plus + 1, Items.enchant_price(plus), Items.ENCHANT_CHANCE[plus]], CYAN, 20)
 		forge_up.disabled = main.money < Items.enchant_price(plus)
 		forge_up.pressed.connect(main.enchant.bind(armor, selected))
+		if Items.ENCHANT_CHANCE[plus] < 100:
+			var lucky := _button(side, "+%d%% pakai %d essence (punya %d)" % [Village.ESSENCE_BOOST, Village.ESSENCE_COST, main.village.essence], GOLD, 20)
+			lucky.disabled = forge_up.disabled or main.village.essence < Village.ESSENCE_COST
+			lucky.pressed.connect(main.enchant.bind(armor, selected, true))
 	if main.enchant_msg != "":
 		_text(side, main.enchant_msg, 22, GOLD)
 		main.enchant_msg = ""

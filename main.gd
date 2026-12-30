@@ -120,6 +120,9 @@ var got := {}  # id achievement yang sudah terbuka
 var title_id := ""  # title yang dipakai
 var title_tag: Label3D
 var feat_clock := 0.0
+var village: Village
+var isle: Node3D
+var thrifty := false  # mode hemat: render lebih kecil, jarak pandang lebih pendek
 var potions := {"sehat": 0, "tenaga": 0, "kuat": 0, "hoki": 0}
 var buffs := {}  # id ramuan -> sisa detik (tidak disimpan)
 var potion_button: Button
@@ -141,6 +144,7 @@ var fingers := {}  # jari kamera: index -> {pos, moved}
 
 func _ready() -> void:
 	add_child(sfx)
+	village = Village.new(self)
 	combat = Combat.new(self)
 	# 3D dirender lebih kecil supaya ringan di HP; HUD tetap tajam
 	get_viewport().scaling_3d_scale = 0.9
@@ -168,6 +172,9 @@ func _ready() -> void:
 	redress()
 	_hud()
 	_show_title()
+	village.show_built()
+	_build_isle()
+	set_thrifty(Title.load_thrifty())
 	_say("Temui Master Brom di bengkel.")
 	Title.load_settings()
 	if save_path == "user://save.json" and not Title.skip:  # tes dan foto layar langsung masuk game
@@ -196,7 +203,7 @@ func bonus(kind: String) -> float:
 	for it in gear:
 		total += Items.trait_bonus(it).get(kind, 0.0)
 		total += Items.rune_bonus(it.get("rune", {})).get(kind, 0.0)
-	return total + Items.rune_bonus(pick_rune).get(kind, 0.0) + (EXCL_BONUS.get(kind, 0.0) if excl else 0.0) + (50.0 if kind == "luck" and buffs.has("hoki") else 0.0)
+	return total + Items.rune_bonus(pick_rune).get(kind, 0.0) + (EXCL_BONUS.get(kind, 0.0) if excl else 0.0) + (50.0 if kind == "luck" and buffs.has("hoki") else 0.0) + village.bonus(kind)
 
 func defense() -> int:
 	var d := 0
@@ -316,7 +323,7 @@ func _particles(size: Vector3, color: Color, amount: int, life: float, area: Vec
 func _sky(mix: float) -> void:
 	env.background_mode = Environment.BG_SKY if mix < 0.5 else Environment.BG_COLOR
 	if snow:
-		snow.visible = mix < 0.5
+		snow.visible = mix < 0.5 and not thrifty
 		if player:
 			snow.position = player.position + Vector3(0, 9, 0)
 	var cave: Color = Items.BIOMES[World.biome_at(player.position.x) if player else 0][2]
@@ -437,7 +444,7 @@ func _stone_zones(node: Node3D, free: Array, used: Array[Vector2i]) -> void:
 	_spawn_enemy(node, 0, World.cell_center(0, z[4] + Vector2i(1, 0)), true, "mandor")
 
 func _unload_biome(b: int) -> void:
-	targets = targets.filter(func(t: Dictionary) -> bool: return t.biome != b)
+	targets = targets.filter(func(t: Dictionary) -> bool: return t.biome != b or t.get("isle", false))
 	if pending.get("biome", -1) == b:
 		pending = {}
 	if last_enemy.get("biome", -1) == b:
@@ -1098,7 +1105,7 @@ func _forged(used: Array, w: Dictionary) -> void:
 func _save() -> void:
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "excl": excl, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava, "feats": feats, "got": got.keys(), "title": title_id, "potions": potions, "mastery": combat.mastery}))
+		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "excl": excl, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava, "feats": feats, "got": got.keys(), "title": title_id, "potions": potions, "xt": village.save_data(), "mastery": combat.mastery}))
 		f.flush()
 	if not f or f.get_error() != OK:
 		_say("GAGAL MENYIMPAN! Cek memori HP.")
@@ -1216,6 +1223,10 @@ func _load() -> void:
 	for id in _list(d.get("got")):
 		if id is String and not Achievements.find(id).is_empty():
 			got[id] = true
+	village.load_data(d.get("xt"))
+	for k in ores:  # ore yang sudah dipegang langsung tercatat di index
+		if ores[k] > 0:
+			village.found[k] = true
 	if d.get("potions") is Dictionary:
 		for k in potions:
 			potions[k] = _num(d.potions.get(k), 0, 0, Potions.MAX_OWN)
@@ -1324,7 +1335,7 @@ func _clear(head: Vector3, back: Vector3) -> float:
 			# jarak 1.3 m dari dinding supaya bongkahan yang menjorok tidak menutupi layar
 			if p.y < 9.0 and [Vector3(1.3, 0, 0), Vector3(-1.3, 0, 0), Vector3(0, 0, 1.3), Vector3(0, 0, -1.3)].any(func(o: Vector3) -> bool: return World.wall_at(p + o)):
 				return d - 0.5
-		elif p.y < 12.0 and (p.x < World.LOBBY.position.x - 1.0 or absf(p.z) > World.LOBBY.end.y + 1.0):
+		elif p.y < 12.0 and not World.ISLE.has_point(Vector2(p.x, p.z)) and (p.x < World.LOBBY.position.x - 1.0 or absf(p.z) > World.LOBBY.end.y + 1.0):
 			return d - 0.5
 		elif world.buildings.any(func(b: AABB) -> bool: return b.has_point(p)):
 			return d - 0.5
@@ -1438,6 +1449,9 @@ func act() -> void:
 				sfx.play("swish", 0.7)
 
 func _start_forge() -> void:
+	if village.bag_full():
+		_say("Tas penuh! Jual dulu atau beli slot di Desa & Koleksi.")
+		return
 	_release_stick()
 	fingers.clear()
 	dialog_time = 0.0
@@ -1788,7 +1802,7 @@ func _hit(best: Dictionary, power: float) -> void:
 
 func _defeat(best: Dictionary) -> void:
 	enemy_time = 0.0
-	best.dead = (60.0 if best.boss else 12.0) if best.enemy else 8.0
+	best.dead = (60.0 if best.boss else 12.0) if best.enemy else (Village.ISLE_RESPAWN if best.get("isle", false) else 8.0)
 	best.node.hide()
 	if best.enemy:
 		sfx.play("kill", 0.7 if best.boss else 1.0)
@@ -1796,6 +1810,7 @@ func _defeat(best: Dictionary) -> void:
 		feats.kill += 1
 		if best.kind == "boss":
 			feats.boss += 1
+		village.essence += 10 if best.boss else 1
 		var coins := int(best.money * (1.0 + bonus("luck") / 100.0))
 		money += coins
 		_count("kill", -1, best.biome)
@@ -1811,10 +1826,11 @@ func _defeat(best: Dictionary) -> void:
 		if best.kind == "boss":
 			_dialog(Caves.DATA[best.biome].boss[6], best.name)  # ucapan boss menimpa dialog jurnal
 	else:
-		var drop: Array = best.drop if not best.drop.is_empty() else Items.roll_drop(best.biome, best.rock, bonus("luck"), rng)
+		var drop: Array = best.drop if not best.drop.is_empty() else Items.roll_drop(best.biome, best.rock, bonus("luck") + (Village.ISLE_LUCK if best.get("isle", false) else 0.0), rng)
 		sfx.play("crumble")
 		sfx.play("pickup")
 		ores[drop[0]] += drop[1]
+		village.found[drop[0]] = true
 		feats.rock += 1
 		if Items.ore_rarity(drop[0]) >= 6:
 			feats.rare += 1
@@ -2080,7 +2096,7 @@ func open_menu() -> void:
 	hud.add_child(journal)
 	_place(journal, Vector2(0.5, 0.5), Vector2(-260, -330), Vector2(520, 660))
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
+	col.add_theme_constant_override("separation", 8)
 	journal.add_child(col)
 	var title := _text(col, 34, Color(1.0, 0.75, 0.3))
 	title.text = "MENU"
@@ -2089,7 +2105,7 @@ func open_menu() -> void:
 		return func() -> void:
 			close_journal()
 			open_bag(tab)
-	for entry in [["Lanjut Main", close_journal], ["Tas & Senjata", bag_tab_of.call("Senjata")], ["Status & Ras", bag_tab_of.call("Status")], ["Karakter", bag_tab_of.call("Ava")], ["Jurnal Misi", open_journal], ["Achievement", open_achievements], ["Pulang ke Desa", go_home], ["Menu Utama", func() -> void:
+	for entry in [["Lanjut Main", close_journal], ["Tas & Senjata", bag_tab_of.call("Senjata")], ["Status & Ras", bag_tab_of.call("Status")], ["Karakter", bag_tab_of.call("Ava")], ["Jurnal Misi", open_journal], ["Achievement", open_achievements], ["Desa & Koleksi", village.open], ["Pulang ke Desa", go_home], ["Menu Utama", func() -> void:
 		_save()
 		open_title()]]:
 		_journal_button(col, entry[0], entry[1])
@@ -2189,10 +2205,63 @@ func open_achievements() -> void:
 				open_achievements())
 	_ruled(rows)
 
+# ---------- pulau langit ----------
+
+func _build_isle() -> void:
+	isle = Node3D.new()
+	add_child(isle)
+	var mid := Vector3(World.ISLE.get_center().x, 0, World.ISLE.get_center().y)
+	var disc := func(radius: float, bottom: float, height: float, y: float, color: Color) -> void:
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = radius
+		mesh.bottom_radius = bottom
+		mesh.height = height
+		mesh.radial_segments = 16
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		var n := MeshInstance3D.new()
+		n.mesh = mesh
+		n.material_override = mat
+		n.position = mid + Vector3(0, y, 0)
+		isle.add_child(n)
+	disc.call(42.0, 42.0, 0.6, -0.3, Color(0.32, 0.55, 0.34))
+	disc.call(41.0, 25.0, 7.0, -4.1, Color(0.3, 0.27, 0.36))
+	disc.call(25.0, 2.0, 14.0, -14.6, Color(0.22, 0.2, 0.3))
+	for i in 12:  # kristal di pinggir dan pulau kecil di kejauhan
+		var d := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 12)
+		_box(isle, Vector3(0.7, 3.2, 0.7), mid + d * 36.0 + Vector3(0, 1.4, 0), Color(0.45, 0.75, 1.0)).rotation = Vector3(0.2, i, 0.2)
+		if i % 3 == 0:
+			_box(isle, Vector3(7, 2, 7), mid + d * 68.0 + Vector3(0, -3 + i, 0), Color(0.3, 0.27, 0.36))
+			_box(isle, Vector3(7.4, 0.6, 7.4), mid + d * 68.0 + Vector3(0, -1.7 + i, 0), Color(0.32, 0.55, 0.34))
+	var r := RandomNumberGenerator.new()
+	r.seed = 99
+	for i in 24:  # dua cincin, tengahnya lapang untuk pemain datang
+		var ring := 14.0 if i < 10 else 25.0
+		var at := mid + Vector3.RIGHT.rotated(Vector3.UP, (i * TAU / 10.0) if i < 10 else (i - 10) * TAU / 14.0) * ring
+		_spawn_ore(isle, 3, 0 if i % 3 else (2 if i % 12 == 0 else 1), at)
+		targets.back()["isle"] = true
+	isle.visible = false
+
+func go_isle() -> void:
+	close_journal()
+	var tier: int = clampi(pick, 0, Items.BIOMES.size() - 1)
+	for t in targets:
+		if t.get("isle", false):
+			t.biome = tier
+			t.max = roundf((3.0 + 2.0 * tier) * Items.ROCKS[t.rock][3])
+			if t.dead <= 0:
+				_restore(t)
+	player.position = Vector3(World.ISLE.get_center().x, 0, World.ISLE.get_center().y)
+	_say("Pulau Langit")
+
+func set_thrifty(on: bool) -> void:
+	thrifty = on
+	get_viewport().scaling_3d_scale = 0.65 if on else 0.9
+
 # ---------- ramuan ----------
 
 func in_village() -> bool:
-	return player.position.x < 90.0
+	return player.position.x > -120.0 and player.position.x < 90.0
 
 func buy_potion(id: String, price: int) -> void:
 	if not in_village() or money < price or potions[id] >= Potions.MAX_OWN:
@@ -2264,7 +2333,7 @@ func open_potions() -> void:
 
 # ---------- enchant ----------
 
-func enchant(armor: bool, i: int) -> void:
+func enchant(armor: bool, i: int, boost := false) -> void:
 	var list: Array = armors if armor else weapons
 	if i < 0 or i >= list.size():
 		return
@@ -2272,8 +2341,14 @@ func enchant(armor: bool, i: int) -> void:
 	var plus: int = it.get("plus", 0)
 	if plus >= Items.ENCHANT_CHANCE.size() or money < Items.enchant_price(plus):
 		return
+	if boost and village.essence < Village.ESSENCE_COST:
+		return
 	money -= Items.enchant_price(plus)
-	var won: bool = rng.randf() * 100.0 < Items.ENCHANT_CHANCE[plus]
+	var chance: int = Items.ENCHANT_CHANCE[plus]
+	if boost:
+		village.essence -= Village.ESSENCE_COST
+		chance += Village.ESSENCE_BOOST
+	var won: bool = rng.randf() * 100.0 < chance
 	if won:
 		it["plus"] = plus + 1
 		sfx.play("hit", 1.3)
@@ -2491,14 +2566,15 @@ func _stream(delta: float) -> void:
 			_load_biome(b)
 		elif not want and biomes.has(b):
 			_unload_biome(b)
-	lobby.visible = x < 90.0
+	lobby.visible = x > -120.0 and x < 90.0
+	isle.visible = x < -120.0
 	for node in biomes.values():
 		for chunk in node.get_meta("chunks"):
 			var to: Vector3 = chunk[1] - player.position
-			chunk[0].visible = Vector2(to.x, to.z).length() < 70.0
+			chunk[0].visible = Vector2(to.x, to.z).length() < (48.0 if thrifty else 70.0)
 	for t in targets:
 		if t.dead <= 0:
-			t.node.visible = player.position.distance_to(t.node.position) < 45.0
+			t.node.visible = player.position.distance_to(t.node.position) < (32.0 if thrifty else 45.0)
 	cave_mix = move_toward(cave_mix, 1.0 if in_cave() else 0.0, delta * 1.5)
 	_sky(cave_mix)
 
@@ -2526,7 +2602,7 @@ func goal() -> Vector3:
 	var best := Vector3(World.biome_x(b) + 4.0, 0, 0)
 	var best_d := INF
 	for t in targets:
-		var match_it: bool = not t.enemy and t.biome == b and (q.type != "break" or t.rock == q.rock)
+		var match_it: bool = not t.enemy and not t.get("isle", false) and t.biome == b and (q.type != "break" or t.rock == q.rock)
 		if q.type in ["kill", "boss"]:
 			match_it = t.enemy and (not q.has("at") or t.biome == q.at) and (q.type == "kill" or t.kind == "boss")
 		var d: float = player.position.distance_to(t.node.position)

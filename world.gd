@@ -18,6 +18,7 @@ const STALLS := [[-34, -9.6], [-34, 9.4], [-43, -9.0], [-43, 10.0], [-57, -10.2]
 const BRIDGES := [0.0, -50.0]
 const ENTRY := Rect2(32, -4, 10, 8)
 const SNOW := Color(0.93, 0.95, 1.0)
+const ISLE := Rect2(-232, -32, 64, 64)  # Pulau Langit, didatangi lewat menu
 const RIVER := Rect2(-97, 19.5, 131, 4.0)
 
 const WOOD := Color(0.6, 0.4, 0.22)
@@ -597,13 +598,13 @@ static func walkable(p: Vector3) -> bool:
 	if p.x < FIRST:
 		if RIVER.has_point(at) and BRIDGES.all(func(x: float) -> bool: return absf(p.x - x) > 1.8):
 			return false
-		return LOBBY.has_point(at) or ENTRY.has_point(at)
+		return LOBBY.has_point(at) or ENTRY.has_point(at) or ISLE.grow(-3).has_point(at)
 	return cells(biome_at(p.x)).has(cell_of(p))
 
 # dinding (bukan sekadar jurang) -> kamera tidak boleh menembusnya
 static func wall_at(p: Vector3) -> bool:
 	if p.x < FIRST:
-		return not (LOBBY.has_point(Vector2(p.x, p.z)) or ENTRY.has_point(Vector2(p.x, p.z)))
+		return not (LOBBY.has_point(Vector2(p.x, p.z)) or ENTRY.has_point(Vector2(p.x, p.z)) or ISLE.has_point(Vector2(p.x, p.z)))
 	var c := cell_of(p)
 	return not cells(biome_at(p.x)).has(c) and not pits(biome_at(p.x)).has(c)
 

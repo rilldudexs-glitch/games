@@ -144,6 +144,7 @@ func _init() -> void:
 		_check(game.quest == i + 1 and game.money == before + q.reward, "quest %d selesai dan dibayar" % i)
 
 	_check_npcs(game)
+	_check_village(game)
 	_check_links()
 	_check_zones(game)
 	_check_combat(game)
@@ -628,7 +629,7 @@ func _check_npcs(game: Node3D) -> void:
 	game.hp = game.hp_max()
 	game.close_journal()
 	game.open_menu()
-	_check(game.journal.find_children("*", "Button", true, false).size() == 8, "menu 8 tombol")
+	_check(game.journal.find_children("*", "Button", true, false).size() == 9, "menu 9 tombol")
 	game.got = {}
 	game.title_id = ""
 	game.feats.rock = 100
@@ -670,3 +671,55 @@ func _meet(game: Node3D, id: String) -> void:
 	game.player.position = game.people[id].position + Vector3(0, 0, 1.2)
 	game.cooldown = 0.0
 	game.act()
+
+func _check_village(game: Node3D) -> void:
+	var v: Village = game.village
+	var money: int = game.money
+	var ores: Dictionary = game.ores.duplicate()
+	var race: int = game.race
+	v.daily = ""
+	_check(v.claim_daily() and not v.claim_daily() and v.streak == 1, "hadiah harian sekali sehari")
+	game.race = 0
+	v.take_race()
+	_check(not v.finish_race_step(), "quest ras belum beres")
+	for stat in ["rock", "forge", "boss"]:
+		game.feats[stat] += 200
+		v.finish_race_step()
+	_check(v.awake.has(0) and v.bonus("luck") >= 1.5, "ras bangkit")
+	game.money = 200000
+	for k in Items.PER_CAVE:
+		game.ores[Items.ore_key(0, k)] = 10
+	var hp: int = game.hp_max()
+	_check(v.build(0) and not v.build(0) and v.cave_ores(0) == Items.PER_CAVE * 10 - 20 and game.hp_max() >= hp, "bangunan berdiri")
+	v.essence = 100
+	v.use_totem(0)
+	_check(v.totem == 0 and v.essence == 70 and v.totem_node != null and v.bonus("dmg") >= 10, "totem aktif")
+	v.use_totem(0)
+	_check(v.totem == -1 and v.totem_node == null, "totem dilepas")
+	var slots := v.slots
+	v.buy_slots()
+	_check(v.slots == slots + 10, "beli slot")
+	v.found[3] = true
+	var copy := Village.new(game)
+	copy.load_data(JSON.parse_string(JSON.stringify(v.save_data())))
+	_check(copy.awake == [0] and copy.built == [0] and copy.owned == [0] and copy.found.has(3) and copy.slots == v.slots, "data desa tersimpan")
+	for tab: String in Village.TABS:
+		v.open(tab)
+		_check(game.journal != null, "tab " + tab)
+	game.go_isle()
+	var rocks: Array = game.targets.filter(func(t: Dictionary) -> bool: return t.get("isle", false))
+	_check(rocks.size() == 24 and World.walkable(game.player.position) and not game.in_village(), "pulau")
+	game._process(0.05)
+	_check(game.isle.visible and not game.lobby.visible, "pulau tampil")
+	game.go_home()
+	game._process(0.05)
+	_check(game.lobby.visible and not game.isle.visible, "pulang dari pulau")
+	game.set_thrifty(true)
+	_check(game.get_viewport().scaling_3d_scale < 0.7, "mode hemat")
+	game.set_thrifty(false)
+	v.awake = []
+	v.built = []
+	game.race = race
+	game.money = money
+	game.ores = ores
+	game._save()
