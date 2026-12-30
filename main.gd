@@ -70,7 +70,7 @@ var dialog_name: Label
 var side := {}  # id NPC -> {"i", "n", "on", "day"}
 var track := "brom"  # misi yang tampil di panel dan ditunjuk penanda
 var people := {}  # id -> node NPC
-var journal: PanelContainer
+var journal: Control
 var quest_panel: PanelContainer
 var odds_box: HBoxContainer  # peluang isi batu yang sedang didekati
 var odds_shown := ""
@@ -159,8 +159,10 @@ func _ready() -> void:
 	redress()
 	_hud()
 	_say("Temui Master Brom di bengkel.")
-	if save_path == "user://save.json":  # tes dan foto layar langsung masuk game
+	Title.load_settings()
+	if save_path == "user://save.json" and not Title.skip:  # tes dan foto layar langsung masuk game
 		open_title()
+	Title.skip = false
 
 func hp_max() -> int:
 	var flat := 10 + 2 * pick + int(stats.vit) * 2
@@ -2035,33 +2037,16 @@ func open_menu() -> void:
 		return func() -> void:
 			close_journal()
 			open_bag(tab)
-	for entry in [["Lanjut Main", close_journal], ["Tas & Senjata", bag_tab_of.call("Senjata")], ["Status & Ras", bag_tab_of.call("Status")], ["Karakter", bag_tab_of.call("Ava")], ["Jurnal Misi", open_journal], ["Pulang ke Desa", go_home], ["Menu Utama", open_title]]:
+	for entry in [["Lanjut Main", close_journal], ["Tas & Senjata", bag_tab_of.call("Senjata")], ["Status & Ras", bag_tab_of.call("Status")], ["Karakter", bag_tab_of.call("Ava")], ["Jurnal Misi", open_journal], ["Pulang ke Desa", go_home], ["Menu Utama", func() -> void:
+		_save()
+		open_title()]]:
 		_journal_button(col, entry[0], entry[1])
 
 # layar judul: menutupi layar, desa kelihatan samar di belakang
 func open_title() -> void:
 	close_journal()
-	journal = PanelContainer.new()
-	journal.add_theme_stylebox_override("panel", _style(Color(0.05, 0.04, 0.07, 0.72), 0))
+	journal = Title.new(self, FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path + ".bak"))
 	hud.add_child(journal)
-	journal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	journal.add_child(center)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 22)
-	center.add_child(col)
-	var name_label := _text(col, 84, Color(1.0, 0.72, 0.25))
-	name_label.text = "WORLD FORGE"
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var sub_label := _text(col, 26, Color(0.85, 0.8, 0.9))
-	sub_label.text = "tambang · tempa · ungkap wabah batu"
-	sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_journal_button(col, "MAIN", close_journal)
-	var play := col.get_child(-1) as Button
-	play.custom_minimum_size = Vector2(360, 100)
-	play.add_theme_font_size_override("font_size", 40)
-	for state in ["normal", "hover", "pressed", "focus"]:
-		play.add_theme_stylebox_override(state, _style(Color(0.85, 0.46, 0.1), 24, Color(1, 0.85, 0.5)))
 
 func go_home() -> void:
 	close_journal()

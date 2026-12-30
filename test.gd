@@ -588,7 +588,15 @@ func _check_npcs(game: Node3D) -> void:
 	game.open_menu()
 	_check(game.journal.find_children("*", "Button", true, false).size() == 7, "menu 7 tombol")
 	game.open_title()
-	_check(game.journal.find_children("*", "Button", true, false).size() == 1, "layar judul")
+	_check(game.journal.find_children("*", "Button", true, false).size() == 5, "layar judul")
+	game._save()
+	var before := FileAccess.get_file_as_string(game.save_path)
+	game.journal._wipe()  # START GAME: save dihapus, cadangan tetap ada
+	_check(not FileAccess.file_exists(game.save_path) and not FileAccess.file_exists(game.save_path + ".bak"), "save lama dihapus")
+	_check(FileAccess.get_file_as_string(game.save_path + ".lama") == before, "cadangan save")
+	Title.skip = false
+	DirAccess.remove_absolute(game.save_path + ".lama")
+	game._save()
 	game.open_menu()
 	game.player.position = World.cell_center(3, Vector2i(5, 0))
 	game.go_home()
