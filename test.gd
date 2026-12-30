@@ -602,7 +602,19 @@ func _check_npcs(game: Node3D) -> void:
 	stick.queue_free()
 	game.sfx.spark(Vector3.ZERO, Color.WHITE, true)
 	game.open_menu()
-	_check(game.journal.find_children("*", "Button", true, false).size() == 7, "menu 7 tombol")
+	_check(game.journal.find_children("*", "Button", true, false).size() == 8, "menu 8 tombol")
+	game.got = {}
+	game.title_id = ""
+	game.feats.rock = 100
+	game._check_feats()
+	_check(game.got.has("batu1") and game.got.has("batu100") and not game.got.has("batu1000") and game.title_id == "batu1", "achievement terbuka")
+	_check(game.title_tag.visible and "Penambang Baru" in game.title_tag.text, "title di atas kepala")
+	game.open_achievements()
+	_check(game.journal.find_children("*", "Button", true, false).size() == game.got.size() + 1, "daftar achievement")
+	game._save()
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(game.save_path))
+	_check("batu100" in d.got and d.title == "batu1" and d.feats.rock == 100, "achievement tersimpan")
+	game.open_menu()
 	game.open_title()
 	_check(game.journal.find_children("*", "Button", true, false).size() == 5, "layar judul")
 	game._save()

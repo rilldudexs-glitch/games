@@ -1,5 +1,5 @@
 extends Node3D
-# World Forge v0.28: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
+# World Forge v0.33: lobby salju, 10 biome gua, toko, pickaxe per biome, 8x16 senjata, save.
 
 const Character := preload("res://character.gd")
 const World := preload("res://world.gd")
@@ -115,6 +115,11 @@ var ava := {"skin": 0, "face": 0, "hair": 1, "hair_color": 0, "shirt": 0}
 var hurt := 0.0  # sisa damage pecahan
 var rng := RandomNumberGenerator.new()
 var save_path := "user://save.json"
+var feats := {"rock": 0, "rare": 0, "forge": 0, "kill": 0, "boss": 0}  # hitungan untuk achievement
+var got := {}  # id achievement yang sudah terbuka
+var title_id := ""  # title yang dipakai
+var title_tag: Label3D
+var feat_clock := 0.0
 var quest := 0
 var accepted := false
 var hp := 10
@@ -158,6 +163,7 @@ func _ready() -> void:
 	hp = hp_max()
 	redress()
 	_hud()
+	_show_title()
 	_say("Temui Master Brom di bengkel.")
 	Title.load_settings()
 	if save_path == "user://save.json" and not Title.skip:  # tes dan foto layar langsung masuk game
@@ -1036,6 +1042,7 @@ func reroll_race() -> void:
 	gacha.play(race, rng)
 
 func _forged(used: Array, w: Dictionary) -> void:
+	feats.forge += 1
 	# Validasi seluruh payload sebelum menyentuh inventory atau senjata.
 	var armor := w.has("slot")
 	if used.size() < Items.MIN_ORE or used.size() > Items.MAX_ORE or not w.has_all(["slot" if armor else "model", "variant", "quality"]):
@@ -1072,7 +1079,7 @@ func _forged(used: Array, w: Dictionary) -> void:
 func _save() -> void:
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "excl": excl, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava, "mastery": combat.mastery}))
+		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "excl": excl, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava, "feats": feats, "got": got.keys(), "title": title_id, "mastery": combat.mastery}))
 		f.flush()
 	if not f or f.get_error() != OK:
 		_say("GAGAL MENYIMPAN! Cek memori HP.")
@@ -1182,6 +1189,14 @@ func _load() -> void:
 			runes.append(rune)
 	pick_rune = _rune(d.get("pick_rune"))
 	race = _num(d.get("race"), 0, 0, Items.RACES.size() - 1)
+	if d.get("feats") is Dictionary:
+		for k in feats:
+			feats[k] = _num(d.feats.get(k))
+	for id in _list(d.get("got")):
+		if id is String and not Achievements.find(id).is_empty():
+			got[id] = true
+	if d.get("title") is String and got.has(d.title):
+		title_id = d.title
 	if d.get("ava") is Dictionary:
 		for k in ava:
 			ava[k] = _num(d.ava.get(k), ava[k], 0, Character.AVA[k].size() - 1)
@@ -1747,6 +1762,9 @@ func _defeat(best: Dictionary) -> void:
 	if best.enemy:
 		sfx.play("kill", 0.7 if best.boss else 1.0)
 		combat.gain(best.boss)
+		feats.kill += 1
+		if best.kind == "boss":
+			feats.boss += 1
 		var coins := int(best.money * (1.0 + bonus("luck") / 100.0))
 		money += coins
 		_count("kill", -1, best.biome)
@@ -1766,6 +1784,9 @@ func _defeat(best: Dictionary) -> void:
 		sfx.play("crumble")
 		sfx.play("pickup")
 		ores[drop[0]] += drop[1]
+		feats.rock += 1
+		if Items.ore_rarity(drop[0]) >= 6:
+			feats.rare += 1
 		_count("break", best.rock, best.biome)
 		var at: Vector3 = best.node.position
 		Rock.pop(self, at, drop[0], drop[1], player, _bag_pulse)
@@ -2037,7 +2058,7 @@ func open_menu() -> void:
 		return func() -> void:
 			close_journal()
 			open_bag(tab)
-	for entry in [["Lanjut Main", close_journal], ["Tas & Senjata", bag_tab_of.call("Senjata")], ["Status & Ras", bag_tab_of.call("Status")], ["Karakter", bag_tab_of.call("Ava")], ["Jurnal Misi", open_journal], ["Pulang ke Desa", go_home], ["Menu Utama", func() -> void:
+	for entry in [["Lanjut Main", close_journal], ["Tas & Senjata", bag_tab_of.call("Senjata")], ["Status & Ras", bag_tab_of.call("Status")], ["Karakter", bag_tab_of.call("Ava")], ["Jurnal Misi", open_journal], ["Achievement", open_achievements], ["Pulang ke Desa", go_home], ["Menu Utama", func() -> void:
 		_save()
 		open_title()]]:
 		_journal_button(col, entry[0], entry[1])
@@ -2056,6 +2077,85 @@ func go_home() -> void:
 			t.node.position = t.home
 			_calm(t)
 	_say("Kembali ke desa")
+
+# ---------- achievement ----------
+
+func feat_value(stat: String) -> int:
+	match stat:
+		"level":
+			return player_level
+		"money":
+			return money
+		"story":
+			return _side("tetua").i
+		"mastery":
+			var best := 0
+			for k in Items.MODELS.size():
+				best = maxi(best, combat.level(k))
+			return best
+	return feats[stat]
+
+func _check_feats() -> void:
+	var news: Array[String] = []
+	for a: Array in Achievements.LIST:
+		if not got.has(a[0]) and feat_value(a[3]) >= a[4]:
+			got[a[0]] = true
+			news.append(a[5])
+			if title_id == "":
+				title_id = a[0]
+	if not news.is_empty():
+		sfx.play("pickup", 0.8)
+		_say("ACHIEVEMENT! Title baru: %s" % ", ".join(news))
+		_show_title()
+		_save()
+
+# title melayang di atas kepala pemain
+func _show_title() -> void:
+	var a := Achievements.find(title_id)
+	if title_tag == null:
+		if a.is_empty():
+			return
+		title_tag = _tag(player, "", 3.3, Color.WHITE, 68)
+	title_tag.visible = not a.is_empty()
+	if not a.is_empty():
+		title_tag.text = "« %s »" % a[5]
+		title_tag.modulate = a[6]
+
+func open_achievements() -> void:
+	close_journal()
+	journal = PanelContainer.new()
+	journal.add_theme_stylebox_override("panel", _style(Color(0.09, 0.07, 0.09, 0.97), 18, Color(0.9, 0.62, 0.2), 18))
+	hud.add_child(journal)
+	_place(journal, Vector2(0.5, 0.5), Vector2(-430, -320), Vector2(860, 640))
+	var col := VBoxContainer.new()
+	journal.add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	var heading := _text(head, 34, Color(1.0, 0.75, 0.3))
+	heading.text = "ACHIEVEMENT  %d/%d" % [got.size(), Achievements.LIST.size()]
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_journal_button(head, "Tutup", close_journal)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 14)
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
+	for a: Array in Achievements.LIST:
+		var open: bool = got.has(a[0])
+		var row := HBoxContainer.new()
+		rows.add_child(row)
+		var text := _text(row, 23, a[6] if open else Color(0.55, 0.55, 0.6))
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.text = "%s  (%d/%d)\n%s  ·  title: %s" % [a[1], a[4] if open else mini(feat_value(a[3]), a[4]), a[4], a[2], a[5]]
+		if open:
+			_journal_button(row, "Lepas" if title_id == a[0] else "Pakai", func() -> void:
+				title_id = "" if title_id == a[0] else a[0]
+				_show_title()
+				_save()
+				open_achievements())
 
 # ---------- jurnal ----------
 
@@ -2210,6 +2310,10 @@ func _process(delta: float) -> void:
 		_impact()
 	_blade_trail(delta)
 	_master_idle(delta)
+	feat_clock -= delta
+	if feat_clock <= 0:
+		feat_clock = 1.0
+		_check_feats()
 
 	for t in targets:
 		var n: Node3D = t.node
