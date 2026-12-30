@@ -95,9 +95,14 @@ func open(name: String) -> void:
 	var rows := VBoxContainer.new()
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(rows)
+	var side_scroll := ScrollContainer.new()  # detail panjang digulung, tombol tidak terpotong
+	side_scroll.custom_minimum_size = Vector2(362, 500)
+	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side_scroll.scroll_deadzone = 24
+	split.add_child(side_scroll)
 	var side := VBoxContainer.new()
 	side.custom_minimum_size.x = 350
-	split.add_child(side)
+	side_scroll.add_child(side)
 	match name:
 		"Ore": _ores(rows, side)
 		"Senjata":
@@ -111,6 +116,11 @@ func open(name: String) -> void:
 		"Rune": _runes(rows, side)
 		"Ava": _ava(rows, side)
 		"Status": _status(rows, side)
+	for c in side.get_children():  # garis pemisah di bawah tiap teks
+		if c is Label:
+			var line := HSeparator.new()
+			side.add_child(line)
+			side.move_child(line, c.get_index() + 1)
 	# geser jari di atas kotak/tombol tetap menggulung daftar
 	_pass_touch(rows)
 	scroll.set_deferred("scroll_vertical", keep)
@@ -165,10 +175,10 @@ func _slot(grid: GridContainer, i: int, icon: String, color: Color, caption: Str
 func _preview(parent: Node, model: Node3D, distance: float, height := 0.0, spin := true) -> void:
 	var holder := SubViewportContainer.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.custom_minimum_size = Vector2(350, 230)
+	holder.custom_minimum_size = Vector2(350, 150)
 	parent.add_child(holder)
 	var view := SubViewport.new()
-	view.size = Vector2i(350, 230)
+	view.size = Vector2i(350, 150)
 	view.own_world_3d = true
 	view.transparent_bg = true
 	view.msaa_3d = Viewport.MSAA_2X
@@ -292,6 +302,14 @@ func _gear(rows: Node, side: Node, armor: bool) -> void:
 	var rune: Dictionary = it.get("rune", {})
 	if not rune.is_empty():
 		_text(side, "%s: %s" % [Items.RUNES[rune.id][0], Items.bonus_text(Items.rune_bonus(rune))], 20, GOLD)
+	var plus: int = it.get("plus", 0)
+	if plus < Items.ENCHANT_CHANCE.size():
+		var forge_up := _button(side, "Enchant +%d  %d koin (%d%%)" % [plus + 1, Items.enchant_price(plus), Items.ENCHANT_CHANCE[plus]], CYAN, 20)
+		forge_up.disabled = main.money < Items.enchant_price(plus)
+		forge_up.pressed.connect(main.enchant.bind(armor, selected))
+	if main.enchant_msg != "":
+		_text(side, main.enchant_msg, 22, GOLD)
+		main.enchant_msg = ""
 	var used: bool = selected in main.worn if armor else selected == main.equipped
 	if armor:
 		_button(side, "Lepas" if used else "Pakai").pressed.connect(main.toggle_armor.bind(selected))

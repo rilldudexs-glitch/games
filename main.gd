@@ -120,6 +120,10 @@ var got := {}  # id achievement yang sudah terbuka
 var title_id := ""  # title yang dipakai
 var title_tag: Label3D
 var feat_clock := 0.0
+var potions := {"sehat": 0, "tenaga": 0, "kuat": 0, "hoki": 0}
+var buffs := {}  # id ramuan -> sisa detik (tidak disimpan)
+var potion_button: Button
+var enchant_msg := ""  # hasil enchant terakhir, ditampilkan di tas
 var quest := 0
 var accepted := false
 var hp := 10
@@ -192,7 +196,7 @@ func bonus(kind: String) -> float:
 	for it in gear:
 		total += Items.trait_bonus(it).get(kind, 0.0)
 		total += Items.rune_bonus(it.get("rune", {})).get(kind, 0.0)
-	return total + Items.rune_bonus(pick_rune).get(kind, 0.0) + (EXCL_BONUS.get(kind, 0.0) if excl else 0.0)
+	return total + Items.rune_bonus(pick_rune).get(kind, 0.0) + (EXCL_BONUS.get(kind, 0.0) if excl else 0.0) + (50.0 if kind == "luck" and buffs.has("hoki") else 0.0)
 
 func defense() -> int:
 	var d := 0
@@ -677,6 +681,13 @@ func _text(parent: Node, font: int, color := Color.WHITE) -> Label:
 	parent.add_child(l)
 	return l
 
+# garis pemisah di bawah tiap baris daftar
+func _ruled(list: Node) -> void:
+	for c in list.get_children():
+		var line := HSeparator.new()
+		list.add_child(line)
+		list.move_child(line, c.get_index() + 1)
+
 func _bar(parent: Node, size: Vector2, fill: Color) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.custom_minimum_size = size
@@ -811,6 +822,14 @@ func _hud() -> void:
 	menu_button.add_theme_font_size_override("font_size", 24)
 	hud.add_child(menu_button)
 	_place(menu_button, Vector2(1, 0), Vector2(-124, 136), Vector2(100, 72))
+	potion_button = Button.new()
+	potion_button.text = "RAMUAN"
+	potion_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	potion_button.focus_mode = Control.FOCUS_NONE
+	potion_button.add_theme_stylebox_override("normal", _style(Color(0.1, 0.09, 0.1, 0.7), 20))
+	potion_button.add_theme_font_size_override("font_size", 20)
+	hud.add_child(potion_button)
+	_place(potion_button, Vector2(1, 0), Vector2(-124, 220), Vector2(100, 72))
 	action_button = _icon_button(hud, Vector2(200, 200), "bicara", _style(Color(0.9, 0.48, 0.1, 0.85), 100, Color(1, 0.85, 0.5)))
 	_place(action_button, Vector2(1, 1), Vector2(-240, -240), Vector2(200, 200))
 	action_icon = action_button.get_child(0)
@@ -1079,7 +1098,7 @@ func _forged(used: Array, w: Dictionary) -> void:
 func _save() -> void:
 	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "excl": excl, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava, "feats": feats, "got": got.keys(), "title": title_id, "mastery": combat.mastery}))
+		f.store_string(JSON.stringify({"v": 4, "money": money, "ores": ores, "pick": pick, "quest": quest, "progress": progress, "accepted": accepted, "side": side, "track": track, "excl": excl, "weapons": weapons, "equipped": equipped, "outfit": outfit, "level": player_level, "xp": player_xp, "stat_points": stat_points, "stats": stats, "armors": armors, "worn": worn, "runes": runes, "pick_rune": pick_rune, "race": race, "ava": ava, "feats": feats, "got": got.keys(), "title": title_id, "potions": potions, "mastery": combat.mastery}))
 		f.flush()
 	if not f or f.get_error() != OK:
 		_say("GAGAL MENYIMPAN! Cek memori HP.")
@@ -1116,6 +1135,8 @@ func _item(v: Variant, key: String, top: int) -> Dictionary:
 	var it := {key: _num(v[key], 0, 0, top), "variant": _num(v.variant, 0, 0, 15), "quality": _num(v.quality, 0, 0, 2), "ores": [], "rune": _rune(v.get("rune"))}
 	if _num(v.get("f"), 1) == 2:
 		it["f"] = 2
+	if _num(v.get("plus"), 0, 0, 10) > 0:
+		it["plus"] = _num(v.plus, 0, 0, 10)
 	for o in _list(v.get("ores")).slice(0, Items.MAX_ORE):
 		if save_version < 4:
 			it.ores.append(Items.migrate_ore(_num(o, 0, 0, 19)))
@@ -1195,6 +1216,9 @@ func _load() -> void:
 	for id in _list(d.get("got")):
 		if id is String and not Achievements.find(id).is_empty():
 			got[id] = true
+	if d.get("potions") is Dictionary:
+		for k in potions:
+			potions[k] = _num(d.potions.get(k), 0, 0, Potions.MAX_OWN)
 	if d.get("title") is String and got.has(d.title):
 		title_id = d.title
 	if d.get("ava") is Dictionary:
@@ -1230,6 +1254,11 @@ func _input(event: InputEvent) -> void:
 				_release_stick()
 				fingers.clear()
 				open_menu()
+				return
+			if potion_button.get_global_rect().has_point(event.position):
+				_release_stick()
+				fingers.clear()
+				open_potions()
 				return
 			if bag_button.get_global_rect().has_point(event.position):
 				_release_stick()
@@ -1694,6 +1723,8 @@ func _impact() -> void:
 
 func _power(armed: bool, on_enemy := armed) -> float:
 	var power: float = Items.weapon_damage(weapons[equipped]) if armed else Items.pick_power(pick)
+	if buffs.has("kuat"):
+		power *= 1.3
 	if on_enemy:
 		power = (power + int(stats.str)) * (1.0 + bonus("dmg") / 100.0)
 		if rng.randf() * 100.0 < bonus("crit"):
@@ -2156,6 +2187,102 @@ func open_achievements() -> void:
 				_show_title()
 				_save()
 				open_achievements())
+	_ruled(rows)
+
+# ---------- ramuan ----------
+
+func in_village() -> bool:
+	return player.position.x < 90.0
+
+func buy_potion(id: String, price: int) -> void:
+	if not in_village() or money < price or potions[id] >= Potions.MAX_OWN:
+		return
+	money -= price
+	potions[id] += 1
+	sfx.play("pickup")
+	_save()
+
+func drink(id: String) -> bool:
+	if potions[id] <= 0 or buffs.has(id) or (id == "sehat" and hp >= hp_max()):
+		return false
+	potions[id] -= 1
+	for p: Array in Potions.LIST:
+		if p[0] == id and p[4] > 0:
+			buffs[id] = float(p[4])
+	if id == "sehat":
+		hp = mini(hp + ceili(hp_max() * 0.5), hp_max())
+	sfx.play("pickup", 1.4)
+	_save()
+	return true
+
+func _tick_buffs(delta: float) -> void:
+	for id in buffs.keys():
+		buffs[id] -= delta
+		if buffs[id] <= 0:
+			buffs.erase(id)
+	if buffs.has("tenaga"):
+		combat.stamina = combat.STAMINA_MAX
+		combat.tired = false
+	var left := 0.0
+	for id in buffs:
+		left = maxf(left, buffs[id])
+	potion_button.text = "RAMUAN\n%ds" % ceili(left) if left > 0 else "RAMUAN"
+
+func open_potions() -> void:
+	close_journal()
+	journal = PanelContainer.new()
+	journal.add_theme_stylebox_override("panel", _style(Color(0.09, 0.07, 0.09, 0.97), 18, Color(0.9, 0.62, 0.2), 18))
+	hud.add_child(journal)
+	_place(journal, Vector2(0.5, 0.5), Vector2(-430, -300), Vector2(860, 600))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 16)
+	journal.add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	var heading := _text(head, 34, Color(1.0, 0.75, 0.3))
+	heading.text = "RAMUAN   %d koin" % money
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_journal_button(head, "Tutup", close_journal)
+	for p: Array in Potions.LIST:
+		col.add_child(HSeparator.new())
+		var id: String = p[0]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		col.add_child(row)
+		var text := _text(row, 23, p[5])
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.text = "%s  x%d\n%s%s" % [p[1], potions[id], p[2], " (%d detik)" % p[4] if p[4] > 0 else ""]
+		_journal_button(row, "Aktif" if buffs.has(id) else "Minum", func() -> void:
+			if drink(id):
+				close_journal())
+		if in_village():
+			_journal_button(row, "Beli %d" % p[3], func() -> void:
+				buy_potion(id, p[3])
+				open_potions())
+	if not in_village():
+		_text(col, 20, Color(0.65, 0.65, 0.7)).text = "Beli ramuan cuma bisa di desa."
+
+# ---------- enchant ----------
+
+func enchant(armor: bool, i: int) -> void:
+	var list: Array = armors if armor else weapons
+	if i < 0 or i >= list.size():
+		return
+	var it: Dictionary = list[i]
+	var plus: int = it.get("plus", 0)
+	if plus >= Items.ENCHANT_CHANCE.size() or money < Items.enchant_price(plus):
+		return
+	money -= Items.enchant_price(plus)
+	var won: bool = rng.randf() * 100.0 < Items.ENCHANT_CHANCE[plus]
+	if won:
+		it["plus"] = plus + 1
+		sfx.play("hit", 1.3)
+		sfx.play("pickup")
+	else:
+		sfx.play("clink", 0.6)
+	_save()
+	enchant_msg = "BERHASIL!" if won else "GAGAL. Barang tetap utuh."
+	open_bag("Armor" if armor else "Senjata")
 
 # ---------- jurnal ----------
 
@@ -2213,6 +2340,7 @@ func open_journal() -> void:
 			var line := _text(rows, 24)
 			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			line.text = "%s?  %s" % [Quests.QUESTIONS[k], Quests.CHAPTERS[c][1][k][4] if done > start + k else "???"]
+	_ruled(rows)
 
 func _journal_button(parent: Node, text: String, call: Callable) -> void:
 	var b := Button.new()
@@ -2291,6 +2419,7 @@ func _process(delta: float) -> void:
 	cooldown -= delta
 	var dir := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw)
 	combat.update(delta)
+	_tick_buffs(delta)
 	if combat.freeze > 0:
 		combat.freeze -= delta
 		return

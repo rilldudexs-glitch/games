@@ -133,6 +133,9 @@ static func forge_item(armor: bool, used: Array, score: float, rng: RandomNumber
 
 # senjata lama (tanpa "f") tetap pakai rumus lama supaya kekuatannya tidak berubah
 static func weapon_damage(w: Dictionary) -> int:
+	return enchanted(_base_damage(w), w)
+
+static func _base_damage(w: Dictionary) -> int:
 	if w.get("f", 1) == 2:
 		return maxi(1, int(round(4.0 * MODEL_POWER[w.model] * mix_mult(w.ores) * QUALITY_MULT[w.quality])))
 	return int(round((3 + w.variant * 2.2) * MODEL_POWER[w.model])) + w.quality * 2
@@ -228,9 +231,24 @@ static func is_armor(it: Dictionary) -> bool:
 	return it.has("slot")
 
 static func item_name(it: Dictionary) -> String:
-	return "%s %s" % [ARMOR[it.slot], VARIANTS[it.variant]] if is_armor(it) else weapon_name(it)
+	var name: String = "%s %s" % [ARMOR[it.slot], VARIANTS[it.variant]] if is_armor(it) else weapon_name(it)
+	return name + (" +%d" % it.plus if it.get("plus", 0) > 0 else "")
+
+# enchant +1..+10: peluang berhasil per level berikutnya; gagal hanya menghanguskan koin
+const ENCHANT_CHANCE := [100, 95, 90, 80, 70, 60, 50, 40, 30, 20]
+const ENCHANT_STEP := 0.08  # tambahan DMG/DEF per level
+
+static func enchant_price(level: int) -> int:
+	return 150 * (level + 1) * (level + 1)
+
+static func enchanted(base: int, it: Dictionary) -> int:
+	var plus: int = it.get("plus", 0)
+	return base if plus <= 0 else maxi(base + plus, int(round(base * (1.0 + ENCHANT_STEP * plus))))
 
 static func armor_def(a: Dictionary) -> int:
+	return enchanted(_base_def(a), a)
+
+static func _base_def(a: Dictionary) -> int:
 	if a.get("f", 1) == 2:
 		return maxi(1, int(round(2.0 * ARMOR_POWER[a.slot] * mix_mult(a.ores) * QUALITY_MULT[a.quality])))
 	return int(round((1 + a.variant * 0.8) * ARMOR_POWER[a.slot])) + a.quality

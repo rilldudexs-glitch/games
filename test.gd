@@ -601,6 +601,32 @@ func _check_npcs(game: Node3D) -> void:
 	_check(game.sfx._trail.mesh.get_surface_count() == 0, "jejak tebasan hilang")
 	stick.queue_free()
 	game.sfx.spark(Vector3.ZERO, Color.WHITE, true)
+	game.money = 100000
+	var w := {"model": 0, "variant": 3, "quality": 1, "ores": [], "rune": {}}
+	game.weapons.append(w)
+	var at: int = game.weapons.size() - 1
+	var dmg := Items.weapon_damage(w)
+	game.enchant(false, at)
+	_check(w.plus == 1 and Items.weapon_damage(w) > dmg and game.money == 100000 - Items.enchant_price(0) and "+1" in Items.item_name(w), "enchant naik")
+	_check(game._item(JSON.parse_string(JSON.stringify(w)), "model", 7).plus == 1, "enchant tersimpan")
+	game.weapons.remove_at(at)
+	game.bag.hide()
+	game.player.position = game.SPAWN
+	game.potions.sehat = 0
+	game.buy_potion("sehat", 60)
+	game.hp = 1
+	_check(game.potions.sehat == 1 and game.drink("sehat") and game.hp > 1 and game.potions.sehat == 0 and not game.drink("sehat"), "ramuan sehat")
+	game.potions.tenaga = 1
+	game.drink("tenaga")
+	game.combat.stamina = 0.0
+	game._tick_buffs(1.0)
+	_check(game.combat.stamina == game.combat.STAMINA_MAX, "ramuan tenaga")
+	game._tick_buffs(30.0)
+	_check(game.buffs.is_empty(), "ramuan habis waktu")
+	game.open_potions()
+	_check(game.journal.find_children("*", "Button", true, false).size() == 9, "panel ramuan")
+	game.hp = game.hp_max()
+	game.close_journal()
 	game.open_menu()
 	_check(game.journal.find_children("*", "Button", true, false).size() == 8, "menu 8 tombol")
 	game.got = {}
