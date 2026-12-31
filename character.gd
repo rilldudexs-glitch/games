@@ -37,6 +37,7 @@ var ring: Node3D
 var walk := 0.0
 var blend := 0.0  # 0 = diam, 1 = jalan penuh
 var idle := 0.0
+var running := false
 var swing := -1.0  # detik sejak ayunan dimulai, -1 = tidak mengayun
 var style := -1  # -1 = ayunan nambang, 0..4 = gerakan combo
 var swing_time := SWING_TIME
@@ -297,6 +298,7 @@ func hold(kind: String, model := 0, variant := 0, ore := -1) -> void:
 	var holder := joint(elbows[1], Vector3(0, -0.38, 0))
 	holder.set_meta("key", key)
 	holder.set_meta("kind", kind)
+	holder.set_meta("model", model if kind == "senjata" else -1)
 	tool = holder
 	match kind:
 		"pickaxe":
@@ -313,10 +315,42 @@ func hold(kind: String, model := 0, variant := 0, ore := -1) -> void:
 			box(holder, Vector3(0.1, 0.1, 1.25), Vector3(0, 0, 0.42), Color(0.5, 0.32, 0.16))
 			box(holder, Vector3(0.3, 0.5, 0.3), Vector3(0, 0, 1.0), Color(0.3, 0.3, 0.33))
 
+# urutan sama dengan Items.MODELS: [lama ayunan, porsi ancang-ancang, dua tangan, gerakan combo 0-3 + penutup]
+const TEMPO := [
+	[0.40, 0.20, false, ["tusuk", "kanan", "tusuk", "kiri", "terkam"]],
+	[0.50, 0.34, false, ["kanan", "kiri", "belah", "tusuk", "lompat"]],
+	[0.60, 0.36, true, ["kanan", "kiri", "belah", "kanan", "putar"]],
+	[0.78, 0.46, true, ["belah", "kanan", "belah", "kiri", "hantam"]],
+	[0.55, 0.50, false, ["cabut", "kiri", "cabut", "kanan", "cabut"]],
+	[0.66, 0.34, true, ["sapu", "sapukiri", "sapu", "sapukiri", "putar"]],
+	[0.44, 0.26, false, ["kanan", "kiri", "silang", "tusuk", "putar"]],
+	[0.82, 0.48, true, ["hantam", "kanan", "hantam", "kiri", "lompat"]],
+]
+# [lengan awal, lengan akhir, putar badan awal, akhir, condong awal, akhir, siku awal, jongkok]
+const MOVES := {
+	"kanan": [Vector3(-2.0, 0, -1.7), Vector3(-1.0, 0, 1.3), -1.15, 1.05, -0.12, 0.3, -1.3, 0.6],
+	"kiri": [Vector3(-2.0, 0, 1.7), Vector3(-1.0, 0, -1.3), 1.15, -1.05, -0.12, 0.3, -1.3, 0.6],
+	"belah": [Vector3(-3.1, 0, 0), Vector3(-0.35, 0, 0), -0.25, 0.15, -0.4, 0.55, -0.9, 0.8],
+	"tusuk": [Vector3(-0.5, 0, 0), Vector3(-1.57, 0, 0), -0.8, 0.45, 0.05, 0.3, -2.0, 0.6],
+	"terkam": [Vector3(-2.7, 0, 0), Vector3(-1.0, 0, 0), -0.4, 0.2, 0.3, 0.75, -1.4, 1.0],
+	"cabut": [Vector3(-0.7, 0, -1.2), Vector3(-1.7, 0, 1.6), -1.0, 1.1, 0.35, 0.15, -1.5, 1.0],
+	"sapu": [Vector3(-1.4, 0, -1.9), Vector3(-1.2, 0, 1.6), -1.7, 1.6, 0.05, 0.2, -0.4, 0.7],
+	"sapukiri": [Vector3(-1.4, 0, 1.6), Vector3(-1.2, 0, -1.9), 1.6, -1.7, 0.05, 0.2, -0.4, 0.7],
+	"silang": [Vector3(-2.4, 0, -1.3), Vector3(-0.8, 0, 0.8), 0.0, 0.0, -0.3, 0.45, -1.0, 0.7],
+	"lompat": [Vector3(-3.1, 0, 0), Vector3(-0.35, 0, 0), -0.25, 0.15, -0.4, 0.55, -0.9, 1.0],
+	"hantam": [Vector3(-3.2, 0, 0), Vector3(-0.2, 0, 0), -0.15, 0.1, -0.5, 0.75, -1.2, 1.0],
+	"putar": [Vector3(-1.5, 0, 1.0), Vector3(-1.5, 0, 1.0), 0.0, TAU, 0.0, 0.15, -0.2, 0.5],
+}
+
+func weapon() -> int:
+	return maxi(0, tool.get_meta("model", -1)) if tool else 1
+
 func start_swing(kind := -1) -> void:
 	swing = 0.0
 	style = kind
-	swing_time = SWING_TIME if kind < 0 else (0.55 if kind == 4 else 0.38)
+	swing_time = SWING_TIME
+	if kind >= 0:
+		swing_time = TEMPO[weapon()][0] * (1.4 if kind == 4 else 1.0)
 	hit_at = HIT_AT if kind < 0 else swing_time * 0.5
 	body.rotation.y = 0.0
 
@@ -325,13 +359,14 @@ func animate(delta: float, moving: bool) -> bool:
 	idle += delta
 	blend = move_toward(blend, 1.0 if moving else 0.0, delta * 6.0)
 	if moving:
-		walk += delta * 9.5
+		walk += delta * (8.0 if running else 9.5)
 	var s := sin(walk) * blend
 	var breath := sin(idle * 2.2) * 0.02 * (1.0 - blend)
 	body.position.y = 0.9 + absf(cos(walk)) * 0.11 * blend + breath
 	body.rotation = Vector3(0.14 * blend, s * 0.16, s * 0.04)
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
+		legs[i].position.y = 0.9
 		legs[i].rotation.x = s * side * 0.75
 		# lutut menekuk saat kaki diayun ke depan
 		knees[i].rotation.x = maxf(0.0, -cos(walk) * side) * 1.1 * blend
@@ -347,6 +382,8 @@ func animate(delta: float, moving: bool) -> bool:
 		off_tool.rotation.x = -0.45
 		arms[0].rotation.x = -0.25 + s * 0.15
 		elbows[0].rotation.x = -0.7
+	if running and moving:
+		_pose_run(s)
 	if cape:
 		cape.rotation.x = 0.1 + 0.55 * blend + sin(idle * 7.0) * 0.06 * (0.3 + blend)
 	if ring:
@@ -363,35 +400,74 @@ func animate(delta: float, moving: bool) -> bool:
 		swing = -1.0
 	return before < hit_at and before + delta >= hit_at
 
-# 0 tebas kanan, 1 tebas balik, 2 belah atas, 3 tusuk, 4 putaran penutup
+# condong, langkah lebar, lutut tinggi, senjata ditenteng ke belakang
+func _pose_run(s: float) -> void:
+	var up := absf(cos(walk)) * 0.2
+	body.position.y = 0.82 + up
+	body.rotation = Vector3(0.5, s * 0.22, 0)
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		legs[i].position.y = 0.86 + up * 0.5
+		legs[i].rotation.x = s * side * 1.15 - 0.2
+		knees[i].rotation.x = 0.35 + maxf(0.0, -cos(walk) * side) * 1.6
+		arms[i].rotation = Vector3(-s * side * 1.3, 0, -side * 0.15)
+		elbows[i].rotation.x = -1.35
+	for i in 2:
+		var blade: Node3D = [off_tool, tool][i]
+		if blade:
+			arms[i].rotation = Vector3(0.85 + s * 0.12, 0, (1.0 if i == 0 else -1.0) * -0.3)
+			elbows[i].rotation.x = -0.25
+			blade.rotation = Vector3(2.5, 0, 0)
+
+# 0-3 urutan combo, 4 penutup; gerakannya tergantung jenis senjata
 func _pose_combo() -> void:
+	var t: Array = TEMPO[weapon()]
+	var move: String = t[3][style]
+	var m: Array = MOVES[move]
 	var k := clampf(swing / swing_time, 0.0, 1.0)
-	var go := smoothstep(0.15, 0.6, k)
-	var arm := arms[1]
-	match style:
-		0, 1:
-			var dir := 1.0 if style == 0 else -1.0
-			arm.rotation = Vector3(-1.5, 0, lerpf(-1.4, 1.1, go) * dir)
-			body.rotation.y = lerpf(-0.7, 0.7, go) * dir
-		2:
-			arm.rotation = Vector3(lerpf(-2.9, -0.5, go), 0, 0)
-			body.rotation.x = lerpf(-0.2, 0.45, go)
-		3:
-			arm.rotation = Vector3(-1.55, 0, 0)
-			arm.position.z = sin(go * PI) * 0.5
-			body.rotation.x = 0.25 * go
-		4:
-			body.rotation.y = TAU * go
-			for i in 2:
-				arms[i].rotation = Vector3(-1.5, 0, (1.0 if i == 0 else -1.0) * 0.9)
-			body.position.y = 0.9 + sin(go * PI) * 0.35
-	elbows[1].rotation.x = -0.2
-	if tool:
-		tool.rotation.x = 1.3
-	if off_tool:
-		off_tool.rotation.x = 1.3
-		arms[0].rotation = Vector3(arm.rotation.x, 0, -arm.rotation.z)
-		elbows[0].rotation.x = -0.2
+	var wind := smoothstep(0.0, t[1], k)                        # ancang-ancang
+	var go := clampf((k - t[1] - 0.04) / (0.56 - t[1]), 0.0, 1.0)  # tebas, cepat
+	go = 1.0 - pow(1.0 - go, 3.0)
+	if move == "putar":
+		go = smoothstep(0.15, 0.75, k)
+	var w := wind * (1.0 - smoothstep(0.76, 1.0, k))             # tahan, baru pulih
+	var a: Vector3 = (m[0] as Vector3).lerp(m[1], go)
+	var two: bool = t[2]
+	if two:
+		a.z = a.z * 0.5 - GRIP_ANGLE * 0.6
+	arms[1].rotation = arms[1].rotation.lerp(a, w)
+	elbows[1].rotation.x = lerpf(elbows[1].rotation.x, lerpf(m[6], -0.15, go), w)
+	arms[0].rotation = arms[0].rotation.lerp(Vector3(lerpf(-0.9, 0.7, go), 0, lerpf(-0.9, -0.3, go)), w)
+	if two:
+		arms[0].rotation = arms[0].rotation.lerp(Vector3(a.x, 0, a.z + GRIP_ANGLE * 1.6), w)
+		elbows[0].rotation.x = elbows[1].rotation.x
+		for i in 2:
+			arms[i].position.z = 0.2 * w
+	elif move in ["silang", "putar"] or off_tool:
+		# pedang ganda: tangan kiri ikut menebas
+		var left := Vector3(a.x, 0, -a.z)
+		if off_tool and move == "kiri":
+			left = a
+			arms[1].rotation = Vector3(0.4, 0, 0.3) * w
+		if move in ["silang", "putar", "tusuk"] or (off_tool and move == "kiri"):
+			arms[0].rotation = arms[0].rotation.lerp(left, w)
+			elbows[0].rotation.x = elbows[1].rotation.x
+	if move == "tusuk":
+		arms[1].position.z = 0.45 * go * w
+	body.rotation.x = lerpf(body.rotation.x, lerpf(m[4], m[5], go), w)
+	body.rotation.y = lerpf(m[2], m[3], go) * (1.0 if move == "putar" else w)
+	var crouch: float = m[7] * w
+	var hop := sin(clampf(k / 0.56, 0.0, 1.0) * PI) * (0.75 if move == "lompat" else (0.4 if move in ["hantam", "terkam", "putar"] else 0.0))
+	body.position.y = 0.9 - crouch * 0.24 + hop
+	legs[0].rotation.x = lerpf(legs[0].rotation.x, -0.8 * go, w)   # kaki kiri melangkah
+	legs[1].rotation.x = lerpf(legs[1].rotation.x, 0.55 * go, w)
+	knees[0].rotation.x = lerpf(knees[0].rotation.x, 0.85 * crouch, w)
+	knees[1].rotation.x = lerpf(knees[1].rotation.x, 0.4 * crouch, w)
+	for l in legs:
+		l.position.y = 0.9 - crouch * 0.14 + hop
+	for blade in [tool, off_tool]:
+		if blade:
+			blade.rotation.x = lerpf(-0.45, lerpf(0.3, 1.3, go), w)
 
 # Angkat tinggi dua tangan, tahan, hantam sekuat tenaga, bangkit.
 func _pose_swing() -> void:

@@ -232,6 +232,7 @@ func _init() -> void:
 	_wipe()
 	await _check_rocks()
 	_check_intro()
+	_check_moves()
 	print("TEST GAGAL" if failed else "TEST OK")
 	quit(1 if failed else 0)
 
@@ -245,6 +246,28 @@ func _check_intro() -> void:
 	intro._process(3.0)
 	_check(intro.is_queued_for_deletion(), "intro selesai sendiri")
 	sound.queue_free()
+
+func _check_moves() -> void:
+	var c := preload("res://character.gd").new()
+	root.add_child(c)
+	c.dress({"shirt": Color.BLUE, "pants": Color.BLACK, "trim": Color.WHITE, "hat": "", "cape": false, "aura": 0})
+	var bad := []
+	for m in 8:
+		c.hold("senjata", m, 0, -1)
+		for style in 5:
+			c.start_swing(style)
+			var hits := 0
+			for f in 90:
+				if c.animate(1.0 / 30.0, false):
+					hits += 1
+			if hits != 1 or c.swing >= 0 or absf(c.legs[0].position.y - 0.9) > 0.001:
+				bad.append([m, style, hits])
+	_check(bad.is_empty(), "gerakan 8 senjata x 5: sekali kena lalu pulih %s" % str(bad))
+	c.running = true
+	for f in 10:
+		c.animate(1.0 / 30.0, true)
+	_check(c.body.rotation.x > 0.4, "lari condong ke depan")
+	c.queue_free()
 
 func _wipe() -> void:
 	for end in ["", ".bak", ".tmp", ".rusak"]:

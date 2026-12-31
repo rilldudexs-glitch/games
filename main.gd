@@ -33,6 +33,7 @@ var solids: Array = []  # [posisi, radius]
 var outfit := 0
 var pending := {}  # target yang akan kena saat hantaman
 var shake := 0.0
+var dust_clock := 0.0
 var npc_clock := 0.0
 var env: Environment
 var bag: PanelContainer
@@ -1344,6 +1345,8 @@ func _clear(head: Vector3, back: Vector3) -> float:
 	while d <= zoom:
 		var p := head + back * d
 		if in_cave():
+			if p.y > World.CEIL - 1.0:  # jangan menembus atap
+				return d - 0.5
 			# jarak 1.3 m dari dinding supaya bongkahan yang menjorok tidak menutupi layar
 			if p.y < 9.0 and [Vector3(1.3, 0, 0), Vector3(-1.3, 0, 0), Vector3(0, 0, 1.3), Vector3(0, 0, -1.3)].any(func(o: Vector3) -> bool: return World.wall_at(p + o)):
 				return d - 0.5
@@ -1422,7 +1425,8 @@ func ore_total() -> int:
 	return n
 
 func act() -> void:
-	if cooldown > 0 or player.swing >= 0:
+	var chaining: bool = combat.armed() and player.style >= 0 and player.swing >= player.swing_time * 0.7
+	if cooldown > 0 or (player.swing >= 0 and not chaining):
 		return
 	cooldown = 0.15
 	match context():
@@ -1715,8 +1719,18 @@ func _special_pose(t: Dictionary) -> void:
 # Kerusakan baru dihitung saat alat benar-benar menghantam.
 func _blade_trail(delta: float) -> void:
 	var cut: bool = player.swing >= 0 and player.style >= 0 and player.tool != null and player.tool.get_meta("kind") == "senjata" \
-		and player.swing > player.swing_time * 0.12 and player.swing < player.swing_time * 0.72
+		and player.swing > player.swing_time * Character.TEMPO[player.weapon()][1] and player.swing < player.swing_time * 0.72
 	sfx.trail(player.tool if cut else null, player.position, delta)
+
+func _dust() -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE * 0.28
+	var back := player.position - player.basis.z * 0.45 + Vector3(randf_range(-0.25, 0.25), 0.15, 0)
+	var m: MeshInstance3D = combat._fx(mesh, back, Color(0.75, 0.68, 0.55))
+	var t := create_tween().set_parallel()
+	t.tween_property(m, "scale", Vector3.ONE * 0.15, 0.45)
+	t.tween_property(m, "position:y", 0.7, 0.45)
+	t.chain().tween_callback(m.queue_free)
 
 func _impact() -> void:
 	var best := pending
@@ -1736,11 +1750,14 @@ func _impact() -> void:
 		sfx.spark(best.node.position + Vector3(0, 1.2, 0), color, combat.finisher)
 		sfx.play("slam" if combat.finisher else "hit")
 		combat.freeze = 0.045  # jeda sekejap: tebasan terasa berbobot
+		shake = maxf(shake, 0.3 if combat.finisher else 0.12)
+		_shout(best.node, str(roundi(power)), Color(1.0, 0.85, 0.2))
 	else:
 		sfx.play("hit", 1.3)
 	_hit(best, power)
-	if armed and combat.finisher and best.dead <= 0:
-		var push: Vector3 = best.node.position + (best.node.position - player.position).normalized() * (0.4 if best.boss else 1.6)
+	if armed and best.dead <= 0:
+		var shove := (0.4 if best.boss else 1.6) if combat.finisher else (0.0 if best.boss else 0.35)
+		var push: Vector3 = best.node.position + (best.node.position - player.position).normalized() * shove
 		if World.walkable(push):
 			best.node.position = push
 		shake = 0.45
@@ -2537,8 +2554,13 @@ func _process(delta: float) -> void:
 	var moving: bool = move.length() > 0.01
 	if moving:
 		player.rotation.y = lerp_angle(player.rotation.y, atan2(dir.x, dir.z), minf(delta * 14.0, 1.0))
+	player.running = running and moving
 	if player.animate(delta * (1.35 if running and moving else 1.0), moving):
 		_impact()
+	dust_clock -= delta
+	if player.running and dust_clock <= 0:
+		dust_clock = 0.14
+		_dust()
 	_blade_trail(delta)
 	_master_idle(delta)
 	feat_clock -= delta

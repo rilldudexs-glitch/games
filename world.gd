@@ -709,6 +709,22 @@ const TEAL := Color(0.25, 0.95, 0.9)
 const AMBER := Color(1.0, 0.62, 0.16)
 const LAVA := Color(1.0, 0.36, 0.04)
 
+const CEIL := 9.5  # tinggi atap gua
+
+# atap batu + stalaktit; acak terpisah supaya susunan gua lama tidak berubah
+func _ceiling(b: int, cell: Vector2i, wall: Color) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Vector3i(cell.x, cell.y, b + 40))
+	var p := cell_center(b, cell)
+	var lift := r.randf_range(0.0, 1.1)
+	put("rock", Vector3(CELL + 0.2, 1.6, CELL + 0.2), p + Vector3(0, CEIL + lift + 0.8, 0), _shade(wall.darkened(0.25), 0.2))
+	if r.randf() < 0.3:
+		var h := r.randf_range(0.8, 2.6)
+		var at := p + Vector3(r.randf_range(-1.5, 1.5), CEIL + lift - h / 2, r.randf_range(-1.5, 1.5))
+		put("rock", Vector3(h * 0.45, h, h * 0.45), at, wall.darkened(0.1), r.randf() * 3, "cone", PI)
+	elif r.randf() < 0.05:
+		put("glow", Vector3(0.5, 1.1, 0.5), p + Vector3(0, CEIL + lift - 0.4, 0), THEME[b][5], r.randf() * 3, "cone", PI)
+
 # per gua: isi jurang, gumpalan terang, hamparan lantai [tekstur, warna], batu jalan, retakan, kristal, api obor
 const THEME := [
 	[Color(1.0, 0.36, 0.04), Color(1.0, 0.82, 0.15), ["grass", Color(0.36, 0.45, 0.26)], Color(0.8, 0.68, 0.52), Color(1.0, 0.45, 0.08), Color(0.25, 0.95, 0.9), Color(1.0, 0.36, 0.04)],
@@ -805,6 +821,7 @@ func _stone_cave(b: int, cell: Vector2i, open: Dictionary, holes: Dictionary, wa
 	var warm := wall.lerp(Color(0.56, 0.4, 0.28), 0.6) if b == 0 else wall
 	var t6: Array = THEME[b]
 	if holes.has(cell):
+		_ceiling(b, cell, wall)
 		put("flow", Vector3(CELL, 0.2, CELL), p + Vector3(0, -0.7, 0), t6[0])
 		for i in 2:  # gumpalan terang dan kerak gelap
 			var at := p + Vector3(rng.randf_range(-1.6, 1.6), -0.56, rng.randf_range(-1.6, 1.6))
@@ -815,6 +832,7 @@ func _stone_cave(b: int, cell: Vector2i, open: Dictionary, holes: Dictionary, wa
 				put("rock", Vector3(0.6, 1.6, CELL) if d.x != 0 else Vector3(CELL, 1.6, 0.6), p + Vector3(d.x * 2.1, -0.75, d.y * 2.1), warm.darkened(0.5))
 		return
 	if open.has(cell):
+		_ceiling(b, cell, wall)
 		var tone := 0.5 + 0.5 * sin(cell.x * 0.55) * cos(cell.y * 0.4)  # bercak lantai lebar
 		put("dirt", Vector3(CELL, 1.0, CELL), p + Vector3(0, -0.5, 0), _shade(warm.darkened(0.28).lerp(warm, tone), 0.07))
 		var deco := RandomNumberGenerator.new()  # acak terpisah: susunan gua yang lama tidak berubah
@@ -873,6 +891,7 @@ func _stone_cave(b: int, cell: Vector2i, open: Dictionary, holes: Dictionary, wa
 				edge.append(Vector2i(dx, dz))
 	if not near:
 		return
+	_ceiling(b, cell, wall)
 	# tebing: tiga lapis miring, puncak bergerigi
 	var y := -1.0
 	for layer in 3:
