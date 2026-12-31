@@ -11,6 +11,7 @@ const UI := preload("res://ui.gd")
 const Bag := preload("res://bag.gd")
 const Quests := preload("res://quests.gd")
 const Combat := preload("res://combat.gd")
+const Intro := preload("res://intro.gd")
 const Caves := preload("res://caves.gd")
 const Gacha := preload("res://gacha.gd")
 const SPEED := 6.0
@@ -179,6 +180,7 @@ func _ready() -> void:
 	Title.load_settings()
 	if save_path == "user://save.json" and not Title.skip:  # tes dan foto layar langsung masuk game
 		open_title()
+		add_child(Intro.new(sfx))
 	Title.skip = false
 
 func hp_max() -> int:

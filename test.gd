@@ -231,8 +231,20 @@ func _init() -> void:
 	odd.queue_free()
 	_wipe()
 	await _check_rocks()
+	_check_intro()
 	print("TEST GAGAL" if failed else "TEST OK")
 	quit(1 if failed else 0)
+
+func _check_intro() -> void:
+	var sound := preload("res://sfx.gd").new()
+	root.add_child(sound)
+	var intro := preload("res://intro.gd").new(sound)
+	root.add_child(intro)
+	intro._process(1.0)
+	_check(intro.struck and intro.sparks.size() > 0 and not intro.is_queued_for_deletion(), "intro: palu menghantam")
+	intro._process(3.0)
+	_check(intro.is_queued_for_deletion(), "intro selesai sendiri")
+	sound.queue_free()
 
 func _wipe() -> void:
 	for end in ["", ".bak", ".tmp", ".rusak"]:
