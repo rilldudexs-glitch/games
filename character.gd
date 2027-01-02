@@ -340,9 +340,6 @@ func hold(kind: String, model := 0, variant := 0, ore := -1) -> void:
 	match kind:
 		"pickaxe":
 			holder.add_child(Weapons.pickaxe(variant))
-			if model == 1:  # pickaxe eksklusif: bara menyala
-				for p in [Vector3(0, 0.3, 0.85), Vector3(0, -0.3, 0.85), Vector3(0, 0, 1.15)]:
-					box(holder, Vector3(0.16, 0.16, 0.16), p, Color(1.0, 0.45, 0.05))
 		"senjata":
 			holder.add_child(Weapons.build(model, variant, ore))
 			if Items.MODELS[model] == "Pedang Ganda":

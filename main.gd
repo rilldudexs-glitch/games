@@ -913,7 +913,7 @@ func _hold_tool() -> void:
 	if tool == "senjata":
 		player.hold("senjata", weapons[equipped].model, weapons[equipped].variant, Items.look_ore(weapons[equipped]))
 	else:
-		player.hold(tool, 1 if excl and tool == "pickaxe" else 0, pick)
+		player.hold(tool, 0, 9 if excl and tool == "pickaxe" else pick)  # Ember tampil seperti di pajangan
 
 func _slot_styles() -> void:
 	for i in slots.size():

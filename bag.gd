@@ -333,18 +333,26 @@ func _picks(rows: Node, side: Node, shop: bool) -> void:
 		s.disabled = total == 0
 		s.pressed.connect(main.sell)
 	var count: int = Items.PICK_PRICE.size() if shop else main.pick + 1
-	selected = clampi(selected, 0, count - 1)
+	var ember: bool = main.excl  # slot tambahan di ujung daftar
+	selected = clampi(selected, 0, count - (0 if ember else 1))
 	var grid := _grid(rows)
 	for i in count:
 		var note := "DIPAKAI" if i == main.pick else ("" if i < main.pick else "%d koin" % Items.PICK_PRICE[i])
 		_slot(grid, i, "beliung", Items.COLOR[Items.rarity(i)], Items.pick_name(i), note)
+	if ember:
+		_slot(grid, count, "beliung", GOLD, "Ember Pickaxe", "AKTIF")
+	var is_ember := selected == count
 	var holder := Node3D.new()
-	var model := Weapons.pickaxe(selected)
+	var model := Weapons.pickaxe(9 if is_ember else selected)
 	model.rotation.x = -PI / 2
 	model.position.y = -0.55
 	holder.add_child(model)
 	holder.rotation.y = PI / 2
 	_preview(side, holder, 2.6)
+	if is_ember:
+		_text(side, "Ember Pickaxe", 28, GOLD)
+		_text(side, "Eksklusif: +25% tambang, +25% hoki.\nSelalu aktif. Daya tambang dasar ikut pickaxe biasa.")
+		return
 	_text(side, Items.pick_name(selected), 28, Items.COLOR[Items.rarity(selected)])
 	var area: String = "\nBuka ore: %s" % Items.BIOMES[selected][0] if selected < Items.BIOMES.size() else ""
 	_text(side, "Daya tambang %.1f%s" % [Items.pick_power(selected), area])

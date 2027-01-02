@@ -170,6 +170,11 @@ func _init() -> void:
 	game.cooldown = 0.0
 	game.act()
 	_check(game.excl and game.money == 500 and game.bonus("mine") >= 25.0, "Ember Pickaxe terbeli")
+	game.open_bag("Pickaxe")
+	game.bag_ui.selected = 99
+	game.open_bag("Pickaxe")
+	_check(game.bag_ui.selected == game.pick + 1, "Ember Pickaxe ada di tas")
+	game.bag.hide()
 	game.money = coins
 	var Items = load("res://items.gd")
 	for r in 3:
