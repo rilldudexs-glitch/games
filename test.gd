@@ -586,6 +586,11 @@ func _check_caves(game: Node3D) -> void:
 				break
 			game._hit(boss, boss.max * 0.1)
 		_check(boss.dead > 0 and boss.phase == 3, "gua %d boss lewat 3 fase lalu tumbang" % b)
+		for i in 40:
+			game._ragdoll(boss, 0.05)
+		_check(not boss.node.visible and absf(boss.rig.rotation.x) > 1.0, "gua %d boss ambruk lalu hilang" % b)
+		game._ragdoll_reset(boss)
+		_check(boss.rig.rotation == Vector3.ZERO, "gua %d boss bangkit tegak lagi" % b)
 	game.combat.invuln = 0.0
 
 func _enter(game: Node3D, b: int) -> void:

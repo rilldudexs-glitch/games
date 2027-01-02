@@ -692,7 +692,7 @@ func _enemy_anim(t: Dictionary, delta: float, moving: bool, near: bool) -> void:
 	var ghost: bool = t.name == "Hantu"
 	rig.position.y = 0.2 + breath * 0.12 if ghost else absf(cos(t.walk)) * 0.09 * t.blend + breath * 0.015 - land * 0.18
 	var start: float = ((1.0 if moving else 0.0) - t.blend) * 0.18  # condong saat mulai dan berhenti
-	rig.rotation = Vector3(0.12 * t.blend + start + (0.45 if state == "charge" else 0.0) + 0.28 * slam - 0.18 * wind - 0.35 * t.flinch, s * 0.14, s * 0.06 + t.lean)
+	rig.rotation = Vector3(0.12 * t.blend + start + (0.45 if state == "charge" else 0.0) + 0.28 * slam - 0.18 * wind - 0.35 * t.flinch, s * 0.14, s * 0.06 + t.lean + 0.35 * t.flinch * t.get("side", 0.0))
 	# kepala menahan putaran badan supaya tetap menghadap sasaran
 	t.head.rotation = Vector3(breath * 0.05, sin(t.idle_t * 0.9) * 0.45 * (1.0 - t.blend) * (1.0 - wind) - rig.rotation.y * 0.7, 0)
 	for i in 2:
@@ -701,12 +701,61 @@ func _enemy_anim(t: Dictionary, delta: float, moving: bool, near: bool) -> void:
 		t.legs[i][1].rotation.x = 0.4 if ghost else maxf(0.0, -cos(t.walk) * side) * 1.0 * t.blend + land * 0.6
 		var reach := -s * side * 0.6 - breath * 0.05
 		reach = lerpf(lerpf(reach, -2.7, wind), -0.7, arm_slam)
-		t.arms[i][0].rotation = Vector3(reach, 0, side * -(0.08 + 0.03 * breath))
+		t.arms[i][0].rotation = Vector3(reach + 0.9 * t.flinch, 0, side * -(0.08 + 0.03 * breath + 0.5 * t.flinch))
 		t.arms[i][1].rotation.x = -0.25 - 0.35 * t.blend - 0.5 * wind
 	var joints: Array = [rig, t.head]
 	for limb in t.arms + t.legs:
 		joints.append_array(limb)
 	Character.inertia(joints, changed, t.fade)
+
+# ragdoll palsu: badan ambruk, tiap sendi jadi pegas lemas. Tanpa fisika, jadi ringan dan tidak bisa mental.
+const FALL := 1.5
+
+func _joints(t: Dictionary) -> Array:
+	var list: Array = [t.rig]
+	if t.head:
+		list.append(t.head)
+	for limb in t.arms + t.legs:
+		list.append_array(limb)
+	return list
+
+func _ragdoll_start(t: Dictionary) -> void:
+	t.fall = FALL
+	t.tag.hide()
+	t.spring = []  # [sendi, sudut tujuan, kecepatan]
+	for j: Node3D in _joints(t):
+		var goal := Vector3(randf_range(-0.9, 0.9), 0, randf_range(-0.9, 0.9))
+		if j == t.rig:  # tumbang ke belakang, menjauhi pemain
+			goal = Vector3(-1.5, j.rotation.y, randf_range(-0.3, 0.3))
+		var kick := Vector3(randf_range(-7, 7), 0, randf_range(-5, 5))
+		t.spring.append([j, goal, Vector3(-4, 0, 0) if j == t.rig else kick])
+
+func _ragdoll(t: Dictionary, delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	t.fall -= delta
+	for s: Array in t.spring:
+		var j: Node3D = s[0]
+		s[2] = (s[2] + (s[1] - j.rotation) * 60.0 * dt) * exp(-5.0 * dt)
+		j.rotation += s[2] * dt
+	var rig: Node3D = t.rig
+	if t.arms.is_empty():  # slime: meleleh gepeng
+		rig.scale = rig.scale.lerp(Vector3(1.6, 0.15, 1.6), minf(dt * 8.0, 1.0))
+	rig.position.y = lerpf(rig.position.y, 0.3 if t.fall > 0.35 else -0.8, minf(dt * 6.0, 1.0))  # akhirnya tenggelam
+	rig.position.z = lerpf(rig.position.z, -0.6, minf(dt * 5.0, 1.0))
+	if t.fall <= 0:
+		t.node.hide()
+
+func _ragdoll_reset(t: Dictionary) -> void:
+	t.fall = 0.0
+	for s: Array in t.spring:
+		s[0].rotation = Vector3.ZERO
+		s[0].remove_meta("seen")
+		s[0].remove_meta("off")
+	t.rig.position = Vector3.ZERO
+	t.rig.scale = Vector3.ONE
+	t.flinch = 0.0
+	t.erase("spring")
+	t.tag.show()
 
 func _enemy_tag(t: Dictionary) -> void:
 	var bars := clampi(ceili(10.0 * t.hp / t.max), 0, 10)
@@ -1876,6 +1925,7 @@ func _hit(best: Dictionary, power: float) -> void:
 	create_tween().tween_property(n, "scale", best.size, 0.25).set_trans(Tween.TRANS_BACK)
 	if best.enemy:
 		best.flinch = 1.0
+		best.side = clampf(n.to_local(player.position).x, -1.0, 1.0)  # oleng menjauhi arah pukulan
 		_enemy_tag(best)
 	else:
 		best.idle = 0.0
@@ -1890,7 +1940,10 @@ func _hit(best: Dictionary, power: float) -> void:
 func _defeat(best: Dictionary) -> void:
 	enemy_time = 0.0
 	best.dead = (60.0 if best.boss else 12.0) if best.enemy else (Village.ISLE_RESPAWN if best.get("isle", false) else 8.0)
-	best.node.hide()
+	if best.enemy:
+		_ragdoll_start(best)
+	else:
+		best.node.hide()
 	if best.enemy:
 		sfx.play("kill", 0.7 if best.boss else 1.0)
 		combat.gain(best.boss)
@@ -2637,7 +2690,11 @@ func _process(delta: float) -> void:
 		var n: Node3D = t.node
 		if t.dead > 0:
 			t.dead -= delta
+			if t.get("fall", 0.0) > 0:
+				_ragdoll(t, delta)
 			if t.dead <= 0:
+				if t.has("spring"):
+					_ragdoll_reset(t)
 				t.hp = t.max
 				if t.enemy:
 					_calm(t)
