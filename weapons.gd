@@ -430,9 +430,14 @@ static func _hammer(parts: Dictionary, v: int, edge: StandardMaterial3D, wrap: S
 # hiasan varian atas: pecahan melayang dan aura
 static func _extras(root: Node3D, v: int, trim: Color, scale: float) -> void:
 	if v >= 12:
-		for i in 3 + (v - 12):
+		var parts := {}
+		var shard := metal(trim, true)
+		for i in 3 + (v - 12):  # serpihan kristal melayang
 			var side := 1.0 if i % 2 == 0 else -1.0
-			_box(root, Vector3(0.05, 0.09, 0.2), Vector3(0, side * (0.3 + (i % 3) * 0.06), 0.5 + i * 0.2 * scale), trim, true, side * 0.5)
+			var c := Vector3(0, side * (0.3 + (i % 3) * 0.06), 0.5 + i * 0.2 * scale)
+			var d := Vector3(0, side * 0.06, 0.12)
+			tube(parts, shard, [c - d, c, c + d * 0.7], [0.0, 0.045, 0.0], 5)
+		commit(root, parts)
 	if v >= 13:
 		var p := CPUParticles3D.new()
 		var mesh := BoxMesh.new()
@@ -460,24 +465,38 @@ static func pickaxe(v: int) -> Node3D:
 	var trim: Color = PALETTE[v][2]
 	var glow := v >= 8
 	var stage := v / 4
-	_box(root, Vector3(0.1, 0.1, 1.3), Vector3(0, 0, 0.42), grip)
-	for i in 1 + stage:
-		_box(root, Vector3(0.13, 0.13, 0.05), Vector3(0, 0, -0.1 + i * 0.18), trim)
-	_box(root, Vector3(0.2, 0.22 + stage * 0.03, 0.22), Vector3(0, 0, 1.0), trim)
-	var arm := 0.42 + stage * 0.07 + (v % 3) * 0.04
-	var curve: float = [0.22, 0.38, 0.08, 0.3][v % 4]
+	# semua bagian bulat dan meruncing (tube), tidak disusun dari kotak
+	var parts := {}
+	var wood := metal(grip, false, 0.8, 0.0)
+	var edge := metal(head, glow, 0.75 if v < 2 else 0.28, 0.05 if v < 2 else 0.6)
+	var deco := metal(trim, false, 0.35, 0.5)
+	tube(parts, wood, [Vector3(0, 0, -0.25), Vector3(0, 0, -0.18), Vector3(0, 0, 0.35), Vector3(0, 0, 1.05)], [0.07, 0.065, 0.05, 0.062])
+	for i in 1 + stage:  # lilitan gagang
+		var z := -0.12 + i * 0.16
+		tube(parts, deco, [Vector3(0, 0, z - 0.03), Vector3(0, 0, z), Vector3(0, 0, z + 0.03)], [0.062, 0.082, 0.062])
+	var r := 0.12 + stage * 0.012
+	tube(parts, deco, [Vector3(0, 0, 0.84), Vector3(0, 0, 0.9), Vector3(0, 0, 1.08), Vector3(0, 0, 1.15)], [r * 0.7, r, r, r * 0.6])
+	var arm := 0.5 + stage * 0.08 + (v % 3) * 0.04
+	var curve: float = [0.26, 0.42, 0.14, 0.34][v % 4]
 	for s in [-1.0, 1.0]:
 		if v % 4 == 2 and s < 0 and v < 12:  # satu sisi palu
-			_box(root, Vector3(0.2, 0.28, 0.24), Vector3(0, -0.24, 1.0), head, glow)
+			tube(parts, edge, [Vector3(0, -0.06, 1.0), Vector3(0, -0.2, 1.0), Vector3(0, -0.24, 1.0), Vector3(0, -0.36, 1.0), Vector3(0, -0.39, 1.0)], [0.08, 0.085, 0.14, 0.135, 0.0])
 			continue
-		for i in 4:
-			var t := (i + 1) / 4.0
-			_box(root, Vector3(0.11, arm / 3.6, 0.2 - t * 0.12 + stage * 0.015), Vector3(0, s * t * arm, 1.0 - t * t * curve), head, glow, s * t * curve * 2.0)
-			if v >= 6 and i == 1:
-				_box(root, Vector3(0.09, 0.09, 0.22), Vector3(0, s * t * arm, 1.14 - t * t * curve), trim, v >= 9, -s * 0.4)
-	if v >= 3:
-		_box(root, Vector3(0.24, 0.1, 0.1), Vector3(0, 0, 1.0), trim.lightened(0.3), true, PI / 4)
+		var path := []
+		var radii := []
+		for i in 7:
+			var t := i / 6.0
+			path.append(Vector3(0, s * (0.04 + t * arm), 1.0 - t * t * curve))
+			radii.append(Vector2(0.1 + stage * 0.008, 0.075) * (1.0 - pow(t, 1.6)))
+		tube(parts, edge, path, radii)
+		if v >= 6:  # duri kecil di punggung mata
+			var at: Vector3 = path[2]
+			tube(parts, deco, [at, at + Vector3(0, s * 0.06, 0.14), at + Vector3(0, s * 0.14, 0.24)], [0.05, 0.028, 0.0], 6)
+	if v >= 3:  # permata di kedua sisi
+		var gem := metal(trim.lightened(0.3), true)
+		tube(parts, gem, [Vector3(-r - 0.04, 0, 1.0), Vector3(-r, 0, 1.0), Vector3(r, 0, 1.0), Vector3(r + 0.04, 0, 1.0)], [0.0, 0.062, 0.062, 0.0], 6)
 	if v >= 10:
-		_box(root, Vector3(0.07, 0.07, 0.34), Vector3(0, 0, 1.24), head, true)
+		tube(parts, edge, [Vector3(0, 0, 1.12), Vector3(0, 0, 1.22), Vector3(0, 0, 1.46)], [0.07, 0.055, 0.0])
+	commit(root, parts)
 	_extras(root, v, trim, 0.6)
 	return root
