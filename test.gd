@@ -561,6 +561,10 @@ func _check_caves(game: Node3D) -> void:
 		var mobs: Array = game.targets.filter(func(t: Dictionary) -> bool: return t.enemy and t.biome == b and t.kind == "mob")
 		_check(bosses.size() == 1 and mobs.size() >= 8, "gua %d punya boss dan musuh khas" % b)
 		var boss: Dictionary = bosses[0]
+		for i in 2:
+			var at: float = boss.walk
+			game._enemy_anim(boss, 0.05, true, false)
+			_check(i == 0 or boss.walk == at, "musuh yang terhalang tidak meluncur kakinya")
 		for move in ["charge", "ring", "slam", "sweep", "rain"]:
 			game.combat.invuln = 1000.0
 			game.player.position = boss.node.position + Vector3(2, 0, 0)

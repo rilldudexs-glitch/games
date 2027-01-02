@@ -450,7 +450,10 @@ func _inertia(state: int, delta: float) -> void:
 	if changed:
 		_fade = 1.0
 	_fade = maxf(0.0, _fade - delta / 0.14)
-	for n: Node3D in [body, head, tool, off_tool] + arms + elbows + legs + knees:
+	inertia([body, head, tool, off_tool] + arms + elbows + legs + knees, changed, _fade)
+
+static func inertia(nodes: Array, changed: bool, fade: float) -> void:
+	for n: Node3D in nodes:
 		if n == null:
 			continue
 		if changed and n.has_meta("seen"):
@@ -459,8 +462,8 @@ func _inertia(state: int, delta: float) -> void:
 			n.set_meta("off", [Vector3(wrapf(r.x, -PI, PI), wrapf(r.y, -PI, PI), wrapf(r.z, -PI, PI)), seen[1] - n.position])
 		if n.has_meta("off"):
 			var off: Array = n.get_meta("off")
-			n.rotation += off[0] * _fade * _fade
-			n.position += off[1] * _fade * _fade
+			n.rotation += off[0] * fade * fade
+			n.position += off[1] * fade * fade
 		n.set_meta("seen", [n.rotation, n.position])
 
 # condong, langkah lebar, lutut tinggi, senjata ditenteng ke belakang

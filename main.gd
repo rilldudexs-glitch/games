@@ -650,8 +650,15 @@ func _limb(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> Array:
 func _enemy_anim(t: Dictionary, delta: float, moving: bool, near: bool) -> void:
 	t.idle_t += delta
 	t.blend = move_toward(t.blend, 1.0 if moving else 0.0, delta * 5.0)
+	var n: Node3D = t.node
+	# langkah mengikuti jarak nyata supaya kaki tidak meluncur
+	var moved: float = Vector2(n.position.x - t.get("last", n.position).x, n.position.z - t.get("last", n.position).z).length()
+	var turn: float = angle_difference(t.get("yaw", n.rotation.y), n.rotation.y) / maxf(delta, 0.001)
+	t.last = n.position
+	t.yaw = n.rotation.y
+	t.lean = lerpf(t.get("lean", 0.0), clampf(-turn * 0.05, -0.2, 0.2), minf(delta * 8.0, 1.0))
 	if moving:
-		t.walk += delta * t.speed * 3.2
+		t.walk += minf(moved, t.speed * delta * 3.0) * 3.2  # dibatasi: "last" bisa basi
 	t.flinch = maxf(t.flinch - delta * 4.0, 0.0)
 	var rig: Node3D = t.rig
 	var s: float = sin(t.walk) * t.blend
@@ -659,25 +666,47 @@ func _enemy_anim(t: Dictionary, delta: float, moving: bool, near: bool) -> void:
 	# angkat sebelum gigit (0.35 dtk), hantam sesudahnya
 	var wind: float = 1.0 - t.bite / 0.35 if near and t.bite > 0.0 and t.bite < 0.35 else 0.0
 	var slam: float = clampf((t.bite - 1.05) / 0.35, 0.0, 1.0)
+	var arm_slam: float = clampf((t.bite - 0.95) / 0.35, 0.0, 1.0)  # lengan menyusul belakangan
+	# serangan jurus: ancang-ancang ditahan, sesudah menghantam membungkuk
+	var state: String = t.state
+	if state in ["slam", "sweep", "ring", "rain", "aim"]:
+		wind = 1.0
+	elif state == "stun":
+		slam = 0.7
+		arm_slam = 0.7
+	var key := "%s%d%d%d" % [state, int(wind > 0), int(slam > 0), int(moving)]
+	var changed: bool = key != t.get("key", key)
+	t.key = key
+	if changed and state == "stun":
+		t.land = 1.0
+	t.land = maxf(t.get("land", 0.0) - delta * 3.5, 0.0)
+	var land: float = sin(t.land * PI)
+	t.fade = 1.0 if changed else maxf(t.get("fade", 0.0) - delta / 0.16, 0.0)
 	rig.position.z = 0.35 * slam - 0.12 * wind
 	if t.arms.is_empty():
-		var hop: float = absf(sin(t.walk * 0.8)) * t.blend
+		var hop: float = (1.0 - pow(absf(cos(t.walk * 0.8)), 3.0)) * t.blend  # menggantung di puncak
 		var squash: float = 0.05 * breath * (1.0 - t.blend) + 0.22 * hop - 0.12 * t.blend + 0.25 * wind - 0.2 * slam - 0.3 * t.flinch
 		rig.position.y = hop * 0.45
 		rig.scale = Vector3(1.0 - squash * 0.6, 1.0 + squash, 1.0 - squash * 0.6)
 		return
 	var ghost: bool = t.name == "Hantu"
-	rig.position.y = 0.2 + breath * 0.12 if ghost else absf(cos(t.walk)) * 0.09 * t.blend + breath * 0.015
-	rig.rotation = Vector3(0.12 * t.blend + 0.28 * slam - 0.18 * wind - 0.35 * t.flinch, s * 0.14, s * 0.06)
-	t.head.rotation = Vector3(breath * 0.05, sin(t.idle_t * 0.9) * 0.45 * (1.0 - t.blend) * (1.0 - wind), 0)
+	rig.position.y = 0.2 + breath * 0.12 if ghost else absf(cos(t.walk)) * 0.09 * t.blend + breath * 0.015 - land * 0.18
+	var start: float = ((1.0 if moving else 0.0) - t.blend) * 0.18  # condong saat mulai dan berhenti
+	rig.rotation = Vector3(0.12 * t.blend + start + (0.45 if state == "charge" else 0.0) + 0.28 * slam - 0.18 * wind - 0.35 * t.flinch, s * 0.14, s * 0.06 + t.lean)
+	# kepala menahan putaran badan supaya tetap menghadap sasaran
+	t.head.rotation = Vector3(breath * 0.05, sin(t.idle_t * 0.9) * 0.45 * (1.0 - t.blend) * (1.0 - wind) - rig.rotation.y * 0.7, 0)
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
 		t.legs[i][0].rotation.x = 0.25 + breath * 0.15 * side if ghost else s * side * 0.7
-		t.legs[i][1].rotation.x = 0.4 if ghost else maxf(0.0, -cos(t.walk) * side) * 1.0 * t.blend
+		t.legs[i][1].rotation.x = 0.4 if ghost else maxf(0.0, -cos(t.walk) * side) * 1.0 * t.blend + land * 0.6
 		var reach := -s * side * 0.6 - breath * 0.05
-		reach = lerpf(lerpf(reach, -2.7, wind), -0.7, slam)
+		reach = lerpf(lerpf(reach, -2.7, wind), -0.7, arm_slam)
 		t.arms[i][0].rotation = Vector3(reach, 0, side * -(0.08 + 0.03 * breath))
 		t.arms[i][1].rotation.x = -0.25 - 0.35 * t.blend - 0.5 * wind
+	var joints: Array = [rig, t.head]
+	for limb in t.arms + t.legs:
+		joints.append_array(limb)
+	Character.inertia(joints, changed, t.fade)
 
 func _enemy_tag(t: Dictionary) -> void:
 	var bars := clampi(ceili(10.0 * t.hp / t.max), 0, 10)
@@ -1588,7 +1617,11 @@ func _enemy_step(t: Dictionary, delta: float) -> void:
 			t.bite -= delta
 			if not near:
 				t.bite = maxf(t.bite, 0.35)  # sempat ancang-ancang sebelum gigitan pertama
-			elif t.bite <= 0 and t.state == "":
+			elif t.bite < 0.35 and t.state == "" and to.length() > gap:
+				var lunge := n.position.move_toward(player.position, 2.0 * delta)
+				if World.walkable(lunge):
+					n.position = lunge
+			if near and t.bite <= 0 and t.state == "":
 				t.bite = 1.4
 				_hurt_player(t.dmg)
 	else:
