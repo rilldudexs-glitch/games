@@ -15,6 +15,7 @@ func _check(ok: bool, what: String) -> void:
 func _new_game() -> Node3D:
 	var game: Node3D = load("res://main.tscn").instantiate()
 	game.save_path = SAVE
+	load("res://cine.gd").off = true
 	root.add_child(game)
 	return game
 
@@ -591,6 +592,14 @@ func _check_caves(game: Node3D) -> void:
 		_check(not boss.node.visible and absf(boss.rig.rotation.x) > 1.0, "gua %d boss ambruk lalu hilang" % b)
 		game._ragdoll_reset(boss)
 		_check(boss.rig.rotation == Vector3.ZERO, "gua %d boss bangkit tegak lagi" % b)
+	game.cine.off = false
+	game.cine.opening()
+	for i in 700:
+		if not game.cine.active:
+			break
+		game.cine._process(0.05)
+	_check(not game.cine.active and game.player.visible and game.player.position == game.SPAWN, "film pembuka selesai, pemain di desa")
+	game.cine.off = true
 	game.combat.invuln = 0.0
 
 func _enter(game: Node3D, b: int) -> void:

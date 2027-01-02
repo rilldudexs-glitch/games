@@ -9,6 +9,9 @@ const Forge := preload("res://forge.gd")
 const Tex := preload("res://tex.gd")
 const UI := preload("res://ui.gd")
 const Bag := preload("res://bag.gd")
+const BossModel := preload("res://boss_model.gd")
+const Cine := preload("res://cine.gd")
+var cine: Cine
 const Quests := preload("res://quests.gd")
 const Combat := preload("res://combat.gd")
 const Intro := preload("res://intro.gd")
@@ -167,6 +170,8 @@ func _ready() -> void:
 	_spawn_stands()
 	camera = Camera3D.new()
 	camera.far = 160.0
+	cine = Cine.new(self)
+	add_child(cine)
 	add_child(camera)
 	rng.randomize()
 	_load()
@@ -183,6 +188,9 @@ func _ready() -> void:
 		open_title()
 		add_child(Intro.new(sfx))
 	Title.skip = false
+	if Title.fresh:
+		Title.fresh = false
+		cine.opening()
 
 func hp_max() -> int:
 	var flat := 10 + 2 * pick + int(stats.vit) * 2
@@ -628,13 +636,23 @@ func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool, kind := "") 
 			"jantung":
 				for p in [Vector3(-0.3, 1.55, 0.5), Vector3(0.3, 1.55, 0.5), Vector3(0, 1.2, 0.5)]:
 					Character.box(rig, Vector3(0.55, 0.55, 0.2), p, Color(1.0, 0.25, 0.1), true)
+	var extras := {}
+	if boss:  # ganti badan kotak dengan model Blender
+		for c in rig.get_children():
+			c.free()
+		var model := BossModel.build(b, rig, eye)
+		head = model.head
+		arms = model.arms
+		legs = model.legs
+		extras = model.extras
+		prop = model.bell if kind == "mandor" else null
 	var hp_full := roundf(3.0 * pow(1.0 + b, 1.4)) * (6.0 if boss else 1.0)
 	if boss:
 		n.scale = Vector3.ONE * 1.8
 	var tag := _tag(n, "", top + 0.5, Color(1.0, 0.55, 0.45), 40)
 	Character.shadow(n, 3.4 if boss else 1.7)
 	_add_target(parent, n, b, pos, {"enemy": true, "kind": kind, "move": data[3] if kind == "mob" else "", "turn": 0, "spots": [], "state": "", "clock": 0.0, "rest": 1.0, "alert": 0.0, "phase": 1, "line": 0, "prop": prop, "boss": boss, "name": name, "hp": hp_full, "speed": speed, "tag": tag,
-		"rig": rig, "head": head, "arms": arms, "legs": legs, "walk": 0.0, "blend": 0.0, "idle_t": randf() * TAU, "flinch": 0.0,
+		"extras": extras, "rig": rig, "head": head, "arms": arms, "legs": legs, "walk": 0.0, "blend": 0.0, "idle_t": randf() * TAU, "flinch": 0.0,
 		"dmg": (1 + b / 3) * (2 if boss else 1), "money": int(5 * pow(b + 1.0, 1.5)) * (10 if boss else 1)})
 	_enemy_tag(targets.back())
 
@@ -661,6 +679,7 @@ func _enemy_anim(t: Dictionary, delta: float, moving: bool, near: bool) -> void:
 		t.walk += minf(moved, t.speed * delta * 3.0) * 3.2  # dibatasi: "last" bisa basi
 	t.flinch = maxf(t.flinch - delta * 4.0, 0.0)
 	var rig: Node3D = t.rig
+	BossModel.animate(t.extras, t.idle_t, t.walk)
 	var s: float = sin(t.walk) * t.blend
 	var breath: float = sin(t.idle_t * 2.4)
 	# angkat sebelum gigit (0.35 dtk), hantam sesudahnya
@@ -1350,7 +1369,7 @@ func _dialog(text: String, who := "Master Brom") -> void:
 
 # Kiri = stik jalan. Jari lain: geser = putar kamera, cubit = zoom. Aksi lewat tombol.
 func _input(event: InputEvent) -> void:
-	if bag.visible or forge.visible or journal != null or gacha.visible:
+	if cine.active or bag.visible or forge.visible or journal != null or gacha.visible:
 		_release_stick()
 		fingers.clear()
 		return
@@ -1942,6 +1961,9 @@ func _defeat(best: Dictionary) -> void:
 	best.dead = (60.0 if best.boss else 12.0) if best.enemy else (Village.ISLE_RESPAWN if best.get("isle", false) else 8.0)
 	if best.enemy:
 		_ragdoll_start(best)
+		if best.boss:
+			best.fall = 2.2
+			cine.play(best, Caves.DATA[best.biome].boss[6] if best.kind == "boss" else "Lonceng itu... bukan punyaku.", true)
 	else:
 		best.node.hide()
 	if best.enemy:
@@ -2645,6 +2667,8 @@ func _blocked(pos: Vector3) -> bool:
 	return false
 
 func _process(delta: float) -> void:
+	if cine.active:  # adegan boss: permainan berhenti
+		return
 	if journal != null:  # menu/jurnal terbuka: permainan berhenti
 		_update_hud(delta)
 		return
@@ -2710,6 +2734,9 @@ func _process(delta: float) -> void:
 					_restore(t)
 			continue
 		_enemy_step(t, delta)
+		if t.boss and not cine.seen.has(t.biome) and player.position.distance_to(t.node.position) < 14.0:
+			cine.seen[t.biome] = true
+			cine.play(t, Cine.INTRO[t.biome], false)
 	if b0_fire(player.position):
 		rest_heal += delta
 		if rest_heal >= 1.0:

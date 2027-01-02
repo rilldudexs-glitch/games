@@ -9,6 +9,7 @@ const GOLD := Color(1.0, 0.82, 0.38)
 const SAPPHIRE := Color(0.2, 0.55, 1.0)
 const RUBY := Color(0.95, 0.16, 0.3)
 const EMERALD := Color(0.1, 0.8, 0.5)
+static var fresh := false  # mulai baru: putar film pembuka
 static var skip := false  # sesudah "START GAME" adegan dimuat ulang tanpa layar judul
 
 var game: Node
@@ -251,10 +252,12 @@ func _click(action: Callable) -> void:
 
 func _continue() -> void:
 	game.close_journal()
+	if not FileAccess.file_exists(game.save_path):
+		game.cine.opening()
 
 func _start(has_save: bool) -> void:
 	if not has_save:
-		game.close_journal()
+		_continue()
 		return
 	_popup("MULAI DARI AWAL?", "Progress sekarang akan dihapus.\nSatu cadangan disimpan di HP.", [["BATAL", SAPPHIRE, _close], ["YA, MULAI", RUBY, _wipe]])
 
@@ -269,6 +272,7 @@ func _wipe() -> void:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(file)
 	skip = true
+	fresh = true
 	game.get_tree().reload_current_scene()
 
 func _settings() -> void:
