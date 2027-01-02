@@ -267,6 +267,15 @@ func _check_moves() -> void:
 	for f in 10:
 		c.animate(1.0 / 30.0, true)
 	_check(c.body.rotation.x > 0.4, "lari condong ke depan")
+	var arm: float = c.arms[1].rotation.x
+	c.start_swing(0)
+	c.animate(1.0 / 60.0, true)
+	_check(absf(c.arms[1].rotation.x - arm) < 0.5, "ganti gerakan tidak melompat")
+	c.swing = -1.0
+	c.stride = 0.0
+	var at: float = c.walk
+	c.animate(1.0 / 30.0, true)
+	_check(c.walk == at, "terhalang: kaki tidak meluncur")
 	c.queue_free()
 
 func _wipe() -> void:

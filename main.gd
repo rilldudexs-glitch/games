@@ -275,6 +275,16 @@ func _environment() -> void:
 	env.fog_depth_begin = 45.0
 	env.fog_depth_end = 140.0
 	_ambience()
+	# warna sinematik: ACES, kontras dan saturasi dinaikkan sedikit, pendar hanya untuk yang terang
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.92
+	env.tonemap_white = 2.2
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.12
+	env.glow_enabled = not thrifty
+	env.glow_intensity = 0.5
+	env.glow_hdr_threshold = 0.95
 	node.environment = env
 	add_child(node)
 	var sun := DirectionalLight3D.new()
@@ -622,6 +632,7 @@ func _spawn_enemy(parent: Node3D, b: int, pos: Vector3, boss: bool, kind := "") 
 	if boss:
 		n.scale = Vector3.ONE * 1.8
 	var tag := _tag(n, "", top + 0.5, Color(1.0, 0.55, 0.45), 40)
+	Character.shadow(n, 3.4 if boss else 1.7)
 	_add_target(parent, n, b, pos, {"enemy": true, "kind": kind, "move": data[3] if kind == "mob" else "", "turn": 0, "spots": [], "state": "", "clock": 0.0, "rest": 1.0, "alert": 0.0, "phase": 1, "line": 0, "prop": prop, "boss": boss, "name": name, "hp": hp_full, "speed": speed, "tag": tag,
 		"rig": rig, "head": head, "arms": arms, "legs": legs, "walk": 0.0, "blend": 0.0, "idle_t": randf() * TAU, "flinch": 0.0,
 		"dmg": (1 + b / 3) * (2 if boss else 1), "money": int(5 * pow(b + 1.0, 1.5)) * (10 if boss else 1)})
@@ -1732,6 +1743,20 @@ func _dust() -> void:
 	t.tween_property(m, "position:y", 0.7, 0.45)
 	t.chain().tween_callback(m.queue_free)
 
+# motion warping: selama ancang-ancang serangan, melangkah mendekati musuh yang agak jauh
+func _warp(delta: float) -> void:
+	if player.style < 0 or player.swing < 0 or player.swing >= player.hit_at or pending.is_empty() or not pending.enemy or pending.dead > 0:
+		return
+	var to: Vector3 = pending.node.position - player.position
+	to.y = 0
+	var gap := to.length() - (2.6 if pending.boss else 1.7)
+	if gap <= 0 or gap > 1.5:
+		return
+	var next := player.position + to.normalized() * minf(gap, 7.0 * delta)
+	if World.walkable(next) and not _blocked(next):
+		player.position = next
+		player.rotation.y = lerp_angle(player.rotation.y, atan2(to.x, to.z), minf(delta * 14.0, 1.0))
+
 func _impact() -> void:
 	var best := pending
 	pending = {}
@@ -2300,6 +2325,8 @@ func go_isle() -> void:
 func set_thrifty(on: bool) -> void:
 	thrifty = on
 	get_tree().call_group("deco", "set_visible", not on)
+	if env:
+		env.glow_enabled = not on
 	get_viewport().scaling_3d_scale = 0.65 if on else 0.9
 
 # ---------- ramuan ----------
@@ -2547,16 +2574,21 @@ func _process(delta: float) -> void:
 	var running: bool = combat.sprint(dir.length() > 0.1 and pace > 0, delta)
 	var move := dir * _move_speed() * (1.6 if running else 1.0) * pace * delta
 	# per sumbu supaya bisa meluncur di samping rintangan
+	var from := player.position
 	for step in [Vector3(move.x, 0, 0), Vector3(0, 0, move.z)]:
 		var next: Vector3 = player.position + step
 		if World.walkable(next) and (not _blocked(next) or _blocked(player.position)):
 			player.position = next
 	var moving: bool = move.length() > 0.01
+	player.stride = clampf(from.distance_to(player.position) / move.length(), 0.0, 1.0) if moving else 1.0
+	var turn := angle_difference(player.rotation.y, atan2(dir.x, dir.z)) if moving else 0.0
+	player.lean = lerpf(player.lean, clampf(-turn * 0.3, -0.2, 0.2), minf(delta * 8.0, 1.0))
 	if moving:
 		player.rotation.y = lerp_angle(player.rotation.y, atan2(dir.x, dir.z), minf(delta * 14.0, 1.0))
 	player.running = running and moving
 	if player.animate(delta * (1.35 if running and moving else 1.0), moving):
 		_impact()
+	_warp(delta)
 	dust_clock -= delta
 	if player.running and dust_clock <= 0:
 		dust_clock = 0.14

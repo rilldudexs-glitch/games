@@ -42,6 +42,11 @@ var swing := -1.0  # detik sejak ayunan dimulai, -1 = tidak mengayun
 var style := -1  # -1 = ayunan nambang, 0..4 = gerakan combo
 var swing_time := SWING_TIME
 var hit_at := HIT_AT
+var head: Node3D
+var stride := 1.0  # porsi jarak yang benar-benar ditempuh, supaya kaki tidak meluncur
+var lean := 0.0  # miring saat belok, diisi main.gd
+var _state := 0
+var _fade := 0.0
 
 static func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, glow := false) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
@@ -50,12 +55,43 @@ static func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, glow 
 	mat.albedo_color = color
 	if glow:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	else:  # fresnel: garis terang di tepi, karakter lepas dari latar
+		mat.rim_enabled = true
+		mat.rim = 0.2
+		mat.rim_tint = 0.6
 	mesh.material = mat
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
 	m.position = pos
 	parent.add_child(m)
 	return m
+
+static var _blob: QuadMesh
+
+static func shadow(parent: Node3D, width: float) -> void:
+	if _blob == null:
+		var fade := Gradient.new()
+		fade.set_color(0, Color(0, 0, 0, 0.65))
+		fade.set_color(1, Color(0, 0, 0, 0.0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = fade
+		tex.width = 64
+		tex.height = 64
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_texture = tex
+		_blob = QuadMesh.new()
+		_blob.orientation = PlaneMesh.FACE_Y
+		_blob.material = mat
+	var m := MeshInstance3D.new()
+	m.mesh = _blob
+	m.scale = Vector3(width, 1, width)
+	m.position.y = 0.09
+	parent.add_child(m)
 
 static func joint(parent: Node3D, pos: Vector3) -> Node3D:
 	var n := Node3D.new()
@@ -86,7 +122,7 @@ func dress(o: Dictionary, skin := SKIN, ava := {}, race := 0, armor := []) -> vo
 	body = joint(self, Vector3(0, 0.9, 0))
 	box(body, Vector3(0.9, 0.9, 0.45), Vector3(0, 0.45, 0), shirt)
 	box(body, Vector3(0.94, 0.14, 0.49), Vector3(0, 0.07, 0), o.trim)
-	var head := joint(body, Vector3(0, 0.9, 0))
+	head = joint(body, Vector3(0, 0.9, 0))
 	box(head, Vector3(0.55, 0.55, 0.55), Vector3(0, 0.29, 0), skin)
 	_face(head, ava.get("face", 0))
 	if not ava.is_empty():
@@ -126,6 +162,7 @@ func dress(o: Dictionary, skin := SKIN, ava := {}, race := 0, armor := []) -> vo
 		box(cape, Vector3(0.86, 1.35, 0.06), Vector3(0, -0.68, -0.03), o.trim.darkened(0.25))
 	if o.aura > 0:
 		_aura(o.color, o.aura)
+	shadow(self, 1.5)
 
 # slot: 0 helm, 1 zirah, 2 sepatu, 3 pelindung bahu (bagian zirah)
 static func armor_piece(slot: int, v: int, ore := -1) -> Node3D:
@@ -359,7 +396,7 @@ func animate(delta: float, moving: bool) -> bool:
 	idle += delta
 	blend = move_toward(blend, 1.0 if moving else 0.0, delta * 6.0)
 	if moving:
-		walk += delta * (8.0 if running else 9.5)
+		walk += delta * (8.0 if running else 9.5) * stride
 	var s := sin(walk) * blend
 	var breath := sin(idle * 2.2) * 0.02 * (1.0 - blend)
 	body.position.y = 0.9 + absf(cos(walk)) * 0.11 * blend + breath
@@ -379,26 +416,55 @@ func animate(delta: float, moving: bool) -> bool:
 		elbows[1].rotation.x = -0.7
 		tool.rotation = Vector3(-0.45, 0, 0)
 	if off_tool:
-		off_tool.rotation.x = -0.45
+		off_tool.rotation = Vector3(-0.45, 0, 0)
 		arms[0].rotation.x = -0.25 + s * 0.15
 		elbows[0].rotation.x = -0.7
 	if running and moving:
 		_pose_run(s)
+	# condong ke depan saat mulai jalan, ke belakang saat berhenti; miring saat belok
+	body.rotation.x += ((1.0 if moving else 0.0) - blend) * 0.18
+	body.rotation.z += lean
+	# kepala menahan putaran badan supaya tetap menghadap depan
+	head.rotation = Vector3(0, -body.rotation.y * 0.7, 0)
 	if cape:
 		cape.rotation.x = 0.1 + 0.55 * blend + sin(idle * 7.0) * 0.06 * (0.3 + blend)
 	if ring:
 		ring.rotation.y += delta * 1.5
-	if swing < 0:
-		return false
-	var before := swing
-	swing += delta
-	if style < 0:
-		_pose_swing()
-	else:
-		_pose_combo()
-	if swing >= swing_time:
-		swing = -1.0
-	return before < hit_at and before + delta >= hit_at
+	var state := 10 + style if swing >= 0 else (2 if running and moving else int(moving))
+	var hit := false
+	if swing >= 0:
+		var before := swing
+		swing += delta
+		head.rotation = Vector3.ZERO
+		if style < 0:
+			_pose_swing()
+		else:
+			_pose_combo()
+		if swing >= swing_time:
+			swing = -1.0
+		hit = before < hit_at and before + delta >= hit_at
+	_inertia(state, delta)
+	return hit
+
+# inertialization: saat gerakan berganti, selisih pose lama diluruhkan pelan, tidak lompat
+func _inertia(state: int, delta: float) -> void:
+	var changed := state != _state
+	_state = state
+	if changed:
+		_fade = 1.0
+	_fade = maxf(0.0, _fade - delta / 0.14)
+	for n: Node3D in [body, head, tool, off_tool] + arms + elbows + legs + knees:
+		if n == null:
+			continue
+		if changed and n.has_meta("seen"):
+			var seen: Array = n.get_meta("seen")
+			var r: Vector3 = seen[0] - n.rotation
+			n.set_meta("off", [Vector3(wrapf(r.x, -PI, PI), wrapf(r.y, -PI, PI), wrapf(r.z, -PI, PI)), seen[1] - n.position])
+		if n.has_meta("off"):
+			var off: Array = n.get_meta("off")
+			n.rotation += off[0] * _fade * _fade
+			n.position += off[1] * _fade * _fade
+		n.set_meta("seen", [n.rotation, n.position])
 
 # condong, langkah lebar, lutut tinggi, senjata ditenteng ke belakang
 func _pose_run(s: float) -> void:
@@ -426,10 +492,10 @@ func _pose_combo() -> void:
 	var m: Array = MOVES[move]
 	var k := clampf(swing / swing_time, 0.0, 1.0)
 	var wind := smoothstep(0.0, t[1], k)                        # ancang-ancang
-	var go := clampf((k - t[1] - 0.04) / (0.56 - t[1]), 0.0, 1.0)  # tebas, cepat
-	go = 1.0 - pow(1.0 - go, 3.0)
-	if move == "putar":
-		go = smoothstep(0.15, 0.75, k)
+	# kinetic chain: kaki mulai dulu, lalu badan, lengan paling akhir
+	var go := _go(k, t[1], move)
+	var go_body := _go(k + 0.035, t[1], move)
+	var go_legs := _go(k + 0.07, t[1], move)
 	var w := wind * (1.0 - smoothstep(0.76, 1.0, k))             # tahan, baru pulih
 	var a: Vector3 = (m[0] as Vector3).lerp(m[1], go)
 	var two: bool = t[2]
@@ -454,13 +520,16 @@ func _pose_combo() -> void:
 			elbows[0].rotation.x = elbows[1].rotation.x
 	if move == "tusuk":
 		arms[1].position.z = 0.45 * go * w
-	body.rotation.x = lerpf(body.rotation.x, lerpf(m[4], m[5], go), w)
-	body.rotation.y = lerpf(m[2], m[3], go) * (1.0 if move == "putar" else w)
-	var crouch: float = m[7] * w
-	var hop := sin(clampf(k / 0.56, 0.0, 1.0) * PI) * (0.75 if move == "lompat" else (0.4 if move in ["hantam", "terkam", "putar"] else 0.0))
+	body.rotation.x = lerpf(body.rotation.x, lerpf(m[4], m[5], go_body), w)
+	body.rotation.y = lerpf(m[2], m[3], go_body) * (1.0 if move == "putar" else w)
+	var height := 0.75 if move == "lompat" else (0.4 if move in ["hantam", "terkam", "putar"] else 0.0)
+	# hang time: puncaknya datar; lalu kaki menekuk sebentar saat mendarat
+	var hop := (1.0 - pow(absf(clampf(k / 0.56, 0.0, 1.0) * 2.0 - 1.0), 3.0)) * height
+	var land := sin(clampf((k - 0.56) / 0.2, 0.0, 1.0) * PI) * height
+	var crouch: float = m[7] * w + land
 	body.position.y = 0.9 - crouch * 0.24 + hop
-	legs[0].rotation.x = lerpf(legs[0].rotation.x, -0.8 * go, w)   # kaki kiri melangkah
-	legs[1].rotation.x = lerpf(legs[1].rotation.x, 0.55 * go, w)
+	legs[0].rotation.x = lerpf(legs[0].rotation.x, -0.8 * go_legs, w)   # kaki kiri melangkah
+	legs[1].rotation.x = lerpf(legs[1].rotation.x, 0.55 * go_legs, w)
 	knees[0].rotation.x = lerpf(knees[0].rotation.x, 0.85 * crouch, w)
 	knees[1].rotation.x = lerpf(knees[1].rotation.x, 0.4 * crouch, w)
 	for l in legs:
@@ -468,6 +537,12 @@ func _pose_combo() -> void:
 	for blade in [tool, off_tool]:
 		if blade:
 			blade.rotation.x = lerpf(-0.45, lerpf(0.3, 1.3, go), w)
+
+func _go(k: float, wind: float, move: String) -> float:
+	if move == "putar":
+		return smoothstep(0.15, 0.75, k)
+	var go := clampf((k - wind - 0.04) / (0.56 - wind), 0.0, 1.0)  # tebas, cepat
+	return 1.0 - pow(1.0 - go, 3.0)
 
 # Angkat tinggi dua tangan, tahan, hantam sekuat tenaga, bangkit.
 func _pose_swing() -> void:

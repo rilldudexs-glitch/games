@@ -128,7 +128,7 @@ func _lobby_scatter() -> void:
 	r.seed = 41
 	var petals := [Color(1.0, 0.45, 0.6), Color(1.0, 0.85, 0.3), Color(0.55, 0.7, 1.0)]
 	var made := 0
-	for attempt in 2000:
+	for attempt in 4000:
 		var at := Vector3(r.randf_range(LOBBY.position.x + 2, LOBBY.end.x - 2), 0, r.randf_range(LOBBY.position.y + 2, LOBBY.end.y - 2))
 		var flat := Vector2(at.x, at.z)
 		if RIVER.grow(0.8).has_point(flat) or Rect2(-10, -15, 22, 23).has_point(flat) or Rect2(-58, -6, 16, 12).has_point(flat):
@@ -143,7 +143,7 @@ func _lobby_scatter() -> void:
 		else:
 			flower(at, petals[r.randi() % 3], r)
 		made += 1
-		if made >= 600:
+		if made >= 1300:
 			break
 
 # jalan batu dengan batu pinggir
@@ -843,6 +843,21 @@ func _stone_cave(b: int, cell: Vector2i, open: Dictionary, holes: Dictionary, wa
 				tuft(spot, t6[2][1].lightened(0.15), deco)
 			else:
 				pebble(spot, warm.lightened(0.12), deco)
+		if not (holes.has(cell + Vector2i.UP) and holes.has(cell + Vector2i.DOWN)):
+			for k in 4:  # serakan kerikil dan rumput
+				var at := p + Vector3(deco.randf_range(-1.9, 1.9), 0, deco.randf_range(-1.9, 1.9))
+				if k == 0:
+					tuft(at, t6[2][1].lightened(0.1), deco)
+				else:
+					pebble(at, warm.lightened(deco.randf() * 0.2), deco)
+			for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				if open.has(cell + d) or holes.has(cell + d):
+					continue
+				for k in 3:  # stalagmit dan bongkahan di kaki dinding
+					var side := Vector3(d.y, 0, d.x) * deco.randf_range(-1.9, 1.9)
+					var h := deco.randf_range(0.4, 1.7)
+					var wide := deco.randf_range(0.35, 0.8)
+					put("deco", Vector3(wide, h, wide), p + Vector3(d.x, 0, d.y) * 1.75 + side + Vector3(0, h * 0.45, 0), warm.darkened(0.1 + deco.randf() * 0.25), deco.randf() * TAU, "cone")
 		if holes.has(cell + Vector2i.UP) and holes.has(cell + Vector2i.DOWN):
 			for k in 5:
 				put("plank", Vector3(0.7, 0.14, 4.0), p + Vector3(k * 0.8 - 1.6, 0.05, 0), _shade(WOOD, 0.25))
